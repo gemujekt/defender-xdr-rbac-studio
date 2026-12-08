@@ -1,0 +1,106 @@
+{
+  "kind": "defender-rbac-community-policy-pack",
+  "schemaVersion": "1.0.0",
+  "id": "community.defender-xdr.identity-least-privilege",
+  "version": "1.0.0",
+  "name": "Identity & Least Privilege",
+  "description": "Conservative findings on direct user targets, unclassified provider actions and assignment surfaces that are hard to oversee.",
+  "publisher": {
+    "name": "Defender XDR Access Assurance Community Maintainers"
+  },
+  "rules": [
+    {
+      "id": "direct-user-principal",
+      "title": "Review direct user identity",
+      "description": "User objects can indicate direct rather than group-based assignments and need an object-level review.",
+      "severity": "medium",
+      "target": "principals",
+      "condition": {
+        "path": "/type",
+        "operator": "equals",
+        "value": "user"
+      },
+      "message": "The permission model contains a user identity as a possible direct assignment target.",
+      "recommendation": "Review the specific access path and, where possible, replace direct assignments with security groups that have a traceable owner.",
+      "evidencePaths": [
+        "/displayName",
+        "/type",
+        "/userPrincipalName"
+      ],
+      "tags": [
+        "identity",
+        "least-privilege",
+        "review"
+      ]
+    },
+    {
+      "id": "unknown-resource-actions",
+      "title": "Unclassified provider actions",
+      "description": "Unknown actions prevent a complete least-privilege assessment.",
+      "severity": "high",
+      "target": "roles",
+      "condition": {
+        "path": "/unknownResourceActions",
+        "operator": "not-empty"
+      },
+      "message": "The role contains at least one provider action that has not been classified yet.",
+      "recommendation": "Classify the raw action and its provenance; until then, do not treat the role as completely assessed.",
+      "evidencePaths": [
+        "/name",
+        "/unknownResourceActions"
+      ],
+      "tags": [
+        "least-privilege",
+        "provider-drift",
+        "trust"
+      ]
+    },
+    {
+      "id": "assignment-fanout-review",
+      "title": "Review broad assignment surface",
+      "description": "Many assignments per role increase the number of identity and scope paths to review.",
+      "severity": "medium",
+      "target": "roles",
+      "condition": {
+        "path": "/assignments",
+        "operator": "length-greater-than-or-equal",
+        "value": 3
+      },
+      "message": "The role has at least three assignments and should be reviewed for unnecessary overlap.",
+      "recommendation": "Attest assignment targets, data sources and scopes individually and consolidate redundant paths.",
+      "evidencePaths": [
+        "/name",
+        "/assignments"
+      ],
+      "tags": [
+        "assignment",
+        "least-privilege",
+        "review"
+      ]
+    },
+    {
+      "id": "privileged-entra-role-review",
+      "title": "Privileged Entra role in the reviewed inventory",
+      "description": "Observed privileged Entra roles need a stated purpose and a separate lifecycle review.",
+      "severity": "medium",
+      "target": "importedEntraRoles",
+      "condition": {
+        "path": "/category",
+        "operator": "equals",
+        "value": "Privileged"
+      },
+      "message": "The reviewed inventory contains an Entra role classified as privileged.",
+      "recommendation": "Provide separate evidence for active and eligible assignments, PIM status, break-glass purpose and regular attestation.",
+      "evidencePaths": [
+        "/displayName",
+        "/category",
+        "/templateId"
+      ],
+      "tags": [
+        "entra",
+        "identity",
+        "privileged"
+      ]
+    }
+  ]
+}

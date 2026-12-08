@@ -1,0 +1,45 @@
+name: Graph contract
+
+# Compares the collectors' Microsoft Graph requests, the fields the workbench
+# reads and all Graph-shaped fixtures with Microsoft's published $metadata.
+# It runs on a schedule because Microsoft changes the metadata independently
+# of this repository; a failure means the contract needs a review.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graph-contract
+  cancel-in-progress: true
+
+jobs:
+  graph-contract:
+    name: Microsoft Graph $metadata contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Check against graph.microsoft.com $metadata
+        run: node scripts/check-graph-contract.mjs --json graph-contract-result.json
+
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graph-contract-result
+          path: graph-contract-result.json
+          if-no-files-found: ignore

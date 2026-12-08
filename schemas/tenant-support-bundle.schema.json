@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/tenant-support-bundle/1.1.0",
+  "title": "Defender XDR tenant support bundle",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "schemaVersion", "createdAt", "generator", "profile", "snapshot", "trust", "capability", "collections", "sources", "contractShapes", "unknownActions", "diagnostics", "privacy", "bundleId", "integrity"],
+  "properties": {
+    "kind": { "const": "defender-rbac-tenant-support-bundle" },
+    "schemaVersion": { "const": "1.1.0" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "generator": {
+      "type": "object", "additionalProperties": false, "required": ["name", "release"],
+      "properties": {
+        "name": { "const": "Defender XDR Access Assurance Workbench" },
+        "release": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cloud", "connector", "maturity", "supportMatrixVersion", "definitionPackVersion"],
+      "properties": {
+        "cloud": { "$ref": "#/$defs/token" },
+        "connector": { "$ref": "#/$defs/token" },
+        "maturity": { "enum": ["supported", "limited", "preview", "experimental", "unsupported"] },
+        "supportMatrixVersion": { "type": "string", "maxLength": 64, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "definitionPackVersion": { "type": ["string", "null"], "maxLength": 64 }
+      }
+    },
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "status", "capturedAt", "publishedAt", "producerRelease", "normalizerVersion"],
+      "properties": {
+        "schemaVersion": { "type": ["string", "null"], "maxLength": 64 },
+        "status": { "enum": ["complete", "partial", "stale", "failed"] },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+        "producerRelease": { "type": ["string", "null"], "maxLength": 64 },
+        "normalizerVersion": { "type": ["string", "null"], "maxLength": 64 }
+      }
+    },
+    "trust": {
+      "type": "object", "additionalProperties": false, "required": ["valid", "authoritative", "dimensions"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "authoritative": { "type": "boolean" },
+        "dimensions": {
+          "type": "object", "additionalProperties": false,
+          "required": ["schema", "semantics", "integrity", "completeness", "freshness", "authority"],
+          "properties": {
+            "schema": { "$ref": "#/$defs/trustDimension" },
+            "semantics": { "$ref": "#/$defs/trustDimension" },
+            "integrity": { "$ref": "#/$defs/trustDimension" },
+            "completeness": { "$ref": "#/$defs/trustDimension" },
+            "freshness": { "$ref": "#/$defs/trustDimension" },
+            "authority": { "$ref": "#/$defs/trustDimension" }
+          }
+        }
+      }
+    },
+    "capability": {
+      "type": "object", "additionalProperties": false,
+      "required": ["overall", "safeToAnalyze", "safeForAuthoritativeBaseline", "checks", "recommendations"],
+      "properties": {
+        "overall": { "$ref": "#/$defs/capabilityStatus" },
+        "safeToAnalyze": { "type": "boolean" },
+        "safeForAuthoritativeBaseline": { "type": "boolean" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "status"],
+            "properties": { "id": { "$ref": "#/$defs/token" }, "status": { "$ref": "#/$defs/capabilityStatus" } }
+          }
+        },
+        "recommendations": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["code", "severity"],
+            "properties": { "code": { "$ref": "#/$defs/token" }, "severity": { "enum": ["info", "warning", "error"] } }
+          }
+        }
+      }
+    },
+    "collections": {
+      "type": "object", "additionalProperties": false, "required": ["counts", "coverage"],
+      "properties": {
+        "counts": { "$ref": "#/$defs/collectionCounts" },
+        "coverage": { "$ref": "#/$defs/collectionCoverage" }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind", "collections", "apiVersion", "endpointTemplate", "status", "pages", "retries", "errorCodes"],
+        "properties": {
+          "kind": { "$ref": "#/$defs/token" },
+          "collections": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/collectionName" } },
+          "apiVersion": { "type": ["string", "null"], "maxLength": 64 },
+          "endpointTemplate": { "type": ["string", "null"], "maxLength": 256 },
+          "status": { "enum": ["complete", "partial", "forbidden", "unavailable", "failed"] },
+          "pages": { "type": "integer", "minimum": 0 },
+          "retries": { "type": "integer", "minimum": 0 },
+          "errorCodes": { "type": "array", "items": { "$ref": "#/$defs/token" } }
+        }
+      }
+    },
+    "contractShapes": {
+      "type": "object", "additionalProperties": false,
+      "required": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "principals", "groupMemberships", "devices", "deviceGroupObservations"],
+      "properties": {
+        "defenderRoleDefinitions": { "$ref": "#/$defs/contractShape" },
+        "defenderRoleAssignments": { "$ref": "#/$defs/contractShape" },
+        "defenderCustomAppScopes": { "$ref": "#/$defs/contractShape" },
+        "entraRoleDefinitions": { "$ref": "#/$defs/contractShape" },
+        "entraRoleAssignments": { "$ref": "#/$defs/contractShape" },
+        "pimActiveInstances": { "$ref": "#/$defs/contractShape" },
+        "pimEligibleInstances": { "$ref": "#/$defs/contractShape" },
+        "principals": { "$ref": "#/$defs/contractShape" },
+        "groupMemberships": { "$ref": "#/$defs/contractShape" },
+        "devices": { "$ref": "#/$defs/contractShape" },
+        "deviceGroupObservations": { "$ref": "#/$defs/contractShape" }
+      }
+    },
+    "unknownActions": {
+      "type": "object", "additionalProperties": false, "required": ["count", "exposed", "redactedCount"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "exposed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^microsoft\\.xdr/" } },
+        "redactedCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["code", "severity", "path"],
+        "properties": {
+          "code": { "$ref": "#/$defs/token" },
+          "severity": { "enum": ["info", "warning", "error"] },
+          "path": { "type": "string", "pattern": "^/", "maxLength": 512 }
+        }
+      }
+    },
+    "privacy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["classification", "directTenantIdentifiersIncluded", "entityValuesIncluded", "requestIdsIncluded", "rawErrorsIncluded", "rawActionTextIncluded"],
+      "properties": {
+        "classification": { "enum": ["sanitized-support-metadata", "untrusted-self-attested-action-metadata"] },
+        "directTenantIdentifiersIncluded": { "enum": [false, "not-assessed"] },
+        "entityValuesIncluded": { "type": "boolean" },
+        "requestIdsIncluded": { "const": false },
+        "rawErrorsIncluded": { "const": false },
+        "rawActionTextIncluded": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "type": "object", "properties": { "classification": { "const": "sanitized-support-metadata" } }, "required": ["classification"] },
+          "then": {
+            "properties": {
+              "directTenantIdentifiersIncluded": { "const": false },
+              "entityValuesIncluded": { "const": false },
+              "rawActionTextIncluded": { "const": false }
+            }
+          }
+        },
+        {
+          "if": { "type": "object", "properties": { "classification": { "const": "untrusted-self-attested-action-metadata" } }, "required": ["classification"] },
+          "then": {
+            "properties": {
+              "directTenantIdentifiersIncluded": { "const": "not-assessed" },
+              "entityValuesIncluded": { "const": true },
+              "rawActionTextIncluded": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "bundleId": { "type": "string", "pattern": "^support:[a-f0-9]{24}$" },
+    "integrity": {
+      "type": "object", "additionalProperties": false, "required": ["algorithm", "canonicalization", "digest"],
+      "properties": {
+        "algorithm": { "const": "SHA-256" },
+        "canonicalization": { "const": "RFC8785" },
+        "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "privacy": {
+            "type": "object",
+            "properties": { "classification": { "const": "sanitized-support-metadata" } },
+            "required": ["classification"]
+          }
+        },
+        "required": ["privacy"]
+      },
+      "then": {
+        "properties": {
+          "unknownActions": {
+            "type": "object",
+            "properties": { "exposed": { "type": "array", "maxItems": 0 } }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "token": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{0,127}$" },
+    "trustDimension": {
+      "type": "object", "additionalProperties": false, "required": ["status"],
+      "properties": { "status": { "enum": ["pass", "fail", "warning", "not-applicable", "unknown"] } }
+    },
+    "capabilityStatus": { "enum": ["ready", "limited", "blocked"] },
+    "collectionName": { "enum": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "principals", "groupMemberships", "devices", "deviceGroupObservations"] },
+    "collectionCounts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "principals", "groupMemberships", "devices", "deviceGroupObservations"],
+      "properties": {
+        "defenderRoleDefinitions": { "type": "integer", "minimum": 0 }, "defenderRoleAssignments": { "type": "integer", "minimum": 0 }, "defenderCustomAppScopes": { "type": "integer", "minimum": 0 }, "entraRoleDefinitions": { "type": "integer", "minimum": 0 }, "entraRoleAssignments": { "type": "integer", "minimum": 0 }, "pimActiveInstances": { "type": "integer", "minimum": 0 }, "pimEligibleInstances": { "type": "integer", "minimum": 0 }, "principals": { "type": "integer", "minimum": 0 }, "groupMemberships": { "type": "integer", "minimum": 0 }, "devices": { "type": "integer", "minimum": 0 }, "deviceGroupObservations": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "collectionCoverage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "principals", "groupMemberships", "devices", "deviceGroupObservations"],
+      "properties": {
+        "defenderRoleDefinitions": { "$ref": "#/$defs/coverageStatus" }, "defenderRoleAssignments": { "$ref": "#/$defs/coverageStatus" }, "defenderCustomAppScopes": { "$ref": "#/$defs/coverageStatus" }, "entraRoleDefinitions": { "$ref": "#/$defs/coverageStatus" }, "entraRoleAssignments": { "$ref": "#/$defs/coverageStatus" }, "pimActiveInstances": { "$ref": "#/$defs/coverageStatus" }, "pimEligibleInstances": { "$ref": "#/$defs/coverageStatus" }, "principals": { "$ref": "#/$defs/coverageStatus" }, "groupMemberships": { "$ref": "#/$defs/coverageStatus" }, "devices": { "$ref": "#/$defs/coverageStatus" }, "deviceGroupObservations": { "$ref": "#/$defs/coverageStatus" }
+      }
+    },
+    "coverageStatus": { "enum": ["complete", "partial", "missing", "forbidden", "unavailable", "failed"] },
+    "contractShape": {
+      "type": "object", "additionalProperties": false,
+      "required": ["entityCount", "paths", "redactedFieldNames", "truncated"],
+      "properties": {
+        "entityCount": { "type": "integer", "minimum": 0 },
+        "paths": {
+          "type": "array", "maxItems": 512,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path", "types", "observations"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^/", "maxLength": 1024 },
+              "types": { "type": "array", "uniqueItems": true, "items": { "enum": ["null", "array", "object", "string", "number", "boolean", "unsupported"] } },
+              "observations": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "redactedFieldNames": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" }
+      }
+    }
+  }
+}

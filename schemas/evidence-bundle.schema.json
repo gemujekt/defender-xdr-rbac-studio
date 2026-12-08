@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/evidence-bundle/1.0.0",
+  "title": "Defender XDR RBAC evidence bundle",
+  "type": "object",
+  "required": [
+    "kind",
+    "schemaVersion",
+    "generatedAt",
+    "tenant",
+    "project",
+    "integrity",
+    "evidenceHealth",
+    "findings",
+    "scenarioDiff",
+    "summary"
+  ],
+  "properties": {
+    "kind": { "const": "defender-rbac-evidence-bundle" },
+    "schemaVersion": { "const": "1.0.0" },
+    "generatedAt": { "$ref": "#/$defs/timestamp" },
+    "tenant": { "$ref": "#/$defs/tenantIdentity" },
+    "project": { "$ref": "#/$defs/projectIdentity" },
+    "integrity": { "$ref": "#/$defs/integrity" },
+    "evidenceHealth": { "$ref": "#/$defs/evidenceHealth" },
+    "findings": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "scenarioDiff": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/scenarioDiff" }
+      ]
+    },
+    "summary": { "$ref": "#/$defs/summary" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "nonBlankString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "\\S"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "tenantIdentity": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S"
+        },
+        "displayName": { "$ref": "#/$defs/nonBlankString" }
+      },
+      "additionalProperties": true
+    },
+    "projectIdentity": {
+      "type": "object",
+      "required": ["id", "schemaVersion"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S"
+        },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "schemaVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": true
+    },
+    "bindingHash": {
+      "type": "object",
+      "required": ["profile", "value"],
+      "properties": {
+        "profile": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "value": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
+    "integrity": {
+      "type": "object",
+      "required": ["canonicalization", "hashAlgorithm", "projectHash", "trustHash"],
+      "properties": {
+        "canonicalization": { "const": "RFC8785" },
+        "hashAlgorithm": { "const": "SHA-256" },
+        "projectHash": {
+          "allOf": [
+            { "$ref": "#/$defs/bindingHash" },
+            { "type": "object", "properties": { "profile": { "const": "defender-rbac-evidence-project/v1" } } }
+          ]
+        },
+        "trustHash": {
+          "allOf": [
+            { "$ref": "#/$defs/bindingHash" },
+            { "type": "object", "properties": { "profile": { "const": "defender-rbac-evidence-trust/v1" } } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "diagnostic": {
+      "type": "object",
+      "properties": {
+        "severity": { "enum": ["error", "warning", "info"] },
+        "code": { "type": "string" },
+        "path": { "type": "string" },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "healthDimension": {
+      "type": "object",
+      "required": ["id", "label", "status", "summary", "metrics", "findings"],
+      "properties": {
+        "id": { "enum": ["schema", "semantics", "authenticity", "completeness", "authority", "freshness"] },
+        "label": { "$ref": "#/$defs/nonBlankString" },
+        "status": { "enum": ["pass", "warning", "fail", "unknown"] },
+        "summary": { "$ref": "#/$defs/nonBlankString" },
+        "metrics": { "type": "object" },
+        "findings": {
+          "type": "array",
+          "maxItems": 50000,
+          "items": { "$ref": "#/$defs/diagnostic" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "evidenceHealth": {
+      "type": "object",
+      "required": ["apiVersion", "status", "readyForAuthoritativeUse", "counts", "dimensions", "findings"],
+      "properties": {
+        "apiVersion": { "const": "1.0.0" },
+        "status": { "enum": ["healthy", "degraded", "unhealthy", "unknown"] },
+        "readyForAuthoritativeUse": { "type": "boolean" },
+        "counts": {
+          "type": "object",
+          "required": ["pass", "warning", "fail", "unknown"],
+          "properties": {
+            "pass": { "type": "integer", "minimum": 0, "maximum": 6 },
+            "warning": { "type": "integer", "minimum": 0, "maximum": 6 },
+            "fail": { "type": "integer", "minimum": 0, "maximum": 6 },
+            "unknown": { "type": "integer", "minimum": 0, "maximum": 6 }
+          },
+          "additionalProperties": false
+        },
+        "dimensions": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/healthDimension" }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 50000,
+          "items": { "$ref": "#/$defs/diagnostic" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "origin": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S"
+        },
+        "artifactId": { "$ref": "#/$defs/nonBlankString" },
+        "artifactVersion": { "$ref": "#/$defs/nonBlankString" },
+        "ruleId": { "$ref": "#/$defs/nonBlankString" },
+        "uri": { "type": "string", "format": "uri", "maxLength": 2000 },
+        "capturedAt": { "$ref": "#/$defs/timestamp" }
+      },
+      "additionalProperties": true
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "severity", "title", "message", "origin", "review"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "severity": { "enum": ["critical", "high", "medium", "low", "error", "warning", "info"] },
+        "title": { "$ref": "#/$defs/nonBlankString" },
+        "message": { "$ref": "#/$defs/nonBlankString" },
+        "recommendation": { "type": "string", "maxLength": 8000 },
+        "origin": { "$ref": "#/$defs/origin" },
+        "review": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "https://schemas.defender-rbac-studio.invalid/finding-review/1.0.0" }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonBlankString" }
+        },
+        "subject": { "type": "object" },
+        "evidence": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "scenarioDiff": {
+      "type": "object",
+      "required": ["apiVersion", "valid", "hasChanges", "summary", "risk", "affected", "changes", "findings"],
+      "properties": {
+        "apiVersion": { "const": "1.0.0" },
+        "valid": { "type": "boolean" },
+        "hasChanges": { "type": "boolean" },
+        "summary": { "type": "object" },
+        "risk": { "type": "object" },
+        "affected": { "type": "object" },
+        "changes": { "type": "array", "maxItems": 100000 },
+        "findings": { "type": "array", "maxItems": 50000 }
+      },
+      "additionalProperties": true
+    },
+    "summary": {
+      "type": "object",
+      "required": ["evidenceStatus", "findingCount", "reviewedFindingCount", "scenarioIncluded"],
+      "properties": {
+        "evidenceStatus": { "enum": ["healthy", "degraded", "unhealthy", "unknown"] },
+        "findingCount": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "reviewedFindingCount": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "scenarioIncluded": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "kind": "defender-action-definition-pack",
+  "schemaVersion": "1.0.0",
+  "id": "microsoft-defender-xdr-unified-rbac",
+  "version": "3.0.0",
+  "reviewedAt": "2026-12-05",
+  "support": {
+    "clouds": ["global"],
+    "apiVersions": ["beta"],
+    "maturity": "reviewed"
+  },
+  "sources": [
+    {
+      "id": "microsoft-permission-catalog-2026-08-05",
+      "kind": "microsoft-documentation",
+      "title": "Permissions in Microsoft Defender unified RBAC",
+      "reference": "https://learn.microsoft.com/en-us/defender-xdr/custom-permissions-details",
+      "observedAt": "2026-08-05"
+    },
+    {
+      "id": "collective-action-strings-2026-08-04",
+      "kind": "sanitized-tenant-observation",
+      "title": "Sanitized inventory of collective Defender action strings",
+      "reference": "Collective Defender action strings without tenant data; classified exactly in tests/graph-action-mapping.test.mjs",
+      "observedAt": "2026-08-04"
+    },
+    {
+      "id": "microsoft-graph-roledefinition-example-2026-12-05",
+      "kind": "microsoft-documentation",
+      "title": "List roleDefinitions (Microsoft Graph beta), Defender provider example response",
+      "reference": "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roledefinitions?view=graph-rest-beta",
+      "observedAt": "2026-12-05"
+    }
+  ],
+  "actions": [
+    { "action": "microsoft.xdr/secops/rawdata/huntingschema/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "sec.data.basic", "level": "read" }] },
+    { "action": "microsoft.xdr/secops/securitydata/securitydata-basic/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "sec.data.basic", "level": "read" }] },
+    { "action": "microsoft.xdr/secops/securitydata/basics/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "sec.data.basic", "level": "read" }] },
+    { "action": "microsoft.xdr/secops/securitydata/*/read", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "sec.data.basic", "level": "read" }] },
+    { "action": "microsoft.xdr/secops/*/read", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "sec.data.basic", "level": "read" }, { "permissionId": "raw.email.metadata", "level": "read" }, { "permissionId": "raw.email.content", "level": "read" }, { "permissionId": "raw.email.alertContent", "level": "read" }, { "permissionId": "raw.email.quarantineContent", "level": "read" }] },
+    { "action": "microsoft.xdr/secops/securitydata/alerts/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "sec.alerts", "level": "manage" }] },
+    { "action": "microsoft.xdr/secops/securitydata/response/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "sec.response", "level": "manage" }] },
+    { "action": "microsoft.xdr/secops/securitydata/liveresponse-basic/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "sec.live.basic", "level": "manage" }] },
+    { "action": "microsoft.xdr/secops/securitydata/liveresponse-advanced/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "sec.live.advanced", "level": "manage" }] },
+    { "action": "microsoft.xdr/secops/securitydata/filecollection/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "sec.file.collection", "level": "manage" }] },
+    { "action": "microsoft.xdr/secops/securitydata/*/manage", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "sec.alerts", "level": "manage" }, { "permissionId": "sec.response", "level": "manage" }, { "permissionId": "sec.live.basic", "level": "manage" }, { "permissionId": "sec.live.advanced", "level": "manage" }, { "permissionId": "sec.file.collection", "level": "manage" }, { "permissionId": "sec.email.quarantine", "level": "manage" }, { "permissionId": "sec.email.advanced", "level": "manage" }] },
+    { "action": "microsoft.xdr/securityposture/posturemanagement/exceptionhandling/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "posture.exception", "level": "manage" }] },
+    { "action": "microsoft.xdr/securityposture/posturemanagement/remediate/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "posture.remediation", "level": "manage" }] },
+    { "action": "microsoft.xdr/securityposture/posturemanagement/applicationhandling/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "posture.application", "level": "manage" }] },
+    { "action": "microsoft.xdr/securityposture/posturemanagement/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "posture.vulnerability", "level": "read" }] },
+    { "action": "microsoft.xdr/securityposture/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "posture.exposure", "level": "read" }] },
+    { "action": "microsoft.xdr/configuration/authorization/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "auth.authorization", "level": "read" }] },
+    { "action": "microsoft.xdr/configuration/authorization/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "auth.authorization", "level": "manage" }] },
+    { "action": "microsoft.xdr/configuration/security/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "auth.core", "level": "read" }] },
+    { "action": "microsoft.xdr/configuration/security/*/read", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "auth.core", "level": "read" }] },
+    { "action": "microsoft.xdr/configuration/security/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05", "microsoft-graph-roledefinition-example-2026-12-05"], "grants": [{ "permissionId": "auth.core", "level": "manage" }] },
+    { "action": "microsoft.xdr/configuration/system/read", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "auth.system", "level": "read" }] },
+    { "action": "microsoft.xdr/configuration/system/manage", "status": "reviewed", "sourceRefs": ["microsoft-permission-catalog-2026-08-05"], "grants": [{ "permissionId": "auth.system", "level": "manage" }] },
+    { "action": "microsoft.xdr/configuration/*/manage", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "auth.authorization", "level": "manage" }, { "permissionId": "auth.core", "level": "manage" }, { "permissionId": "auth.detection", "level": "manage" }, { "permissionId": "auth.system", "level": "manage" }] },
+    { "action": "microsoft.xdr/configuration/*/read", "status": "reviewed", "sourceRefs": ["collective-action-strings-2026-08-04"], "grants": [{ "permissionId": "auth.authorization", "level": "read" }, { "permissionId": "auth.core", "level": "read" }, { "permissionId": "auth.system", "level": "read" }] }
+  ]
+}

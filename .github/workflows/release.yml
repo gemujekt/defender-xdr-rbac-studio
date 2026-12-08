@@ -1,0 +1,368 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify tagged source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload_release_bundle.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload_release_bundle.outputs.artifact-digest }}
+      manifest_sha256: ${{ steps.release_metadata.outputs.manifest_sha256 }}
+      payload_sha256: ${{ steps.release_metadata.outputs.payload_sha256 }}
+      source_date_epoch: ${{ steps.release_context.outputs.source_date_epoch }}
+      technical_zip_name: ${{ steps.release_metadata.outputs.technical_zip_name }}
+      technical_zip_sha256: ${{ steps.release_metadata.outputs.technical_zip_sha256 }}
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Require tag and package version parity
+        run: node -e "const p=require('./package.json'),tag=process.env.GITHUB_REF_NAME;if(!/^v(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$/.test(tag)){throw new Error('Tag '+tag+' is not a stable vX.Y.Z version')}if('v'+p.version!==tag){throw new Error('Tag '+tag+' does not match package version '+p.version)}"
+
+      - name: Resolve deterministic release context
+        id: release_context
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_date_epoch="$(git show -s --format=%ct "$GITHUB_SHA")"
+          [[ "$source_date_epoch" =~ ^(0|[1-9][0-9]*)$ ]]
+          echo "SOURCE_DATE_EPOCH=$source_date_epoch" >> "$GITHUB_ENV"
+          echo "source_date_epoch=$source_date_epoch" >> "$GITHUB_OUTPUT"
+
+      - name: Require a reviewed vulnerability statement for the current audit
+        run: npm run security:audit
+
+      - name: Enforce community release decisions
+        run: npm run release:check
+
+      - name: Build generated artifacts
+        run: npm run build
+
+      - name: Require tracked generated artifacts to be current
+        run: npm run generated:check-clean
+
+      - name: Verify project and reproducible build
+        run: npm run verify
+
+      - name: Install pinned Pester
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Verify Defender RBAC snapshot collector
+        run: npm run test:powershell
+
+      - name: Install Chromium, Firefox, and WebKit
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run browser E2E, axe, and cross-browser core
+        run: npm run test:e2e
+
+      - name: Build and double-verify the exact release bundle
+        run: npm run verify:release-reproducible -- --source-date-epoch "$SOURCE_DATE_EPOCH" --require-license --match-build-root .
+
+      - name: Verify portable release checksums
+        working-directory: dist/release-bundle
+        run: sha256sum -c RELEASE-SHA256SUMS
+
+      - name: Build and double-verify the technical delivery
+        run: npm run verify:technical-delivery-reproducible -- --source-date-epoch "$SOURCE_DATE_EPOCH"
+
+      - name: Record deterministic release metadata
+        id: release_metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest_sha256="$(sha256sum dist/release-bundle/release-bundle-manifest.json | cut -d ' ' -f 1)"
+          payload_sha256="$(jq -er '.payload.sha256 | select(test("^[a-f0-9]{64}$"))' dist/release-bundle/release-bundle-manifest.json)"
+          release_date="$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d)"
+          version="$(jq -er '.version | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' package.json)"
+          technical_zip_name="defender-xdr-rbac-studio-${version}-delivery-${release_date}.zip"
+          test -f "dist/$technical_zip_name"
+          test -f "dist/$technical_zip_name.sha256"
+          technical_zip_sha256="$(sha256sum "dist/$technical_zip_name" | cut -d ' ' -f 1)"
+          test "$(cut -d ' ' -f 1 "dist/$technical_zip_name.sha256")" = "$technical_zip_sha256"
+          echo "manifest_sha256=$manifest_sha256" >> "$GITHUB_OUTPUT"
+          echo "payload_sha256=$payload_sha256" >> "$GITHUB_OUTPUT"
+          echo "technical_zip_name=$technical_zip_name" >> "$GITHUB_OUTPUT"
+          echo "technical_zip_sha256=$technical_zip_sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the verified release bundle
+        id: upload_release_bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle-${{ github.sha }}
+          path: |
+            dist/release-bundle/
+            dist/*-delivery-*.zip
+            dist/*-delivery-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  powershell-windows:
+    name: Verify collector on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install runtime dependencies for import-contract tests
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install checksum-pinned PowerShell 7.4 LTS
+        shell: pwsh
+        env:
+          POWERSHELL_7416_SHA256: 4799A560B7C312FBC1AE5209724A5CDDD3F1E626257685AF43B6BB57112758E3
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'PowerShell-7.4.16-win-x64.zip'
+          $runtimeDirectory = Join-Path $env:RUNNER_TEMP 'PowerShell-7.4.16-win-x64'
+          Invoke-WebRequest -Uri 'https://github.com/PowerShell/PowerShell/releases/download/v7.4.16/PowerShell-7.4.16-win-x64.zip' -OutFile $archive
+          $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if (-not [string]::Equals($actualHash, $env:POWERSHELL_7416_SHA256, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "PowerShell 7.4.16 archive digest mismatch: $actualHash"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $runtimeDirectory
+          $runtime = Join-Path $runtimeDirectory 'pwsh.exe'
+          $version = (& $runtime -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()').Trim()
+          if ($version -ne '7.4.16') { throw "Expected PowerShell 7.4.16, found $version." }
+          "POWERSHELL_7416=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install pinned Pester
+        shell: pwsh
+        run: |
+          $install = @'
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 5.7.1 -Force
+          if ((Get-Module Pester).Version -ne [version]'5.7.1') { throw 'Pester 5.7.1 was not loaded.' }
+          '@
+          & $env:POWERSHELL_7416 -NoLogo -NoProfile -Command $install
+          if ($LASTEXITCODE -ne 0) { throw "Pester installation failed with exit code $LASTEXITCODE." }
+
+      - name: Verify Defender RBAC snapshot collector on Windows and PowerShell 7.4
+        shell: pwsh
+        run: |
+          & $env:POWERSHELL_7416 -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'
+          if ($LASTEXITCODE -ne 0) { throw "Pester failed with exit code $LASTEXITCODE." }
+
+  powershell-unix:
+    name: PowerShell collector on ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux x64
+            archive: powershell-7.4.16-linux-x64.tar.gz
+            sha256: a3c06b24b548224f1fd0054dc21120464fe5c0dc1709a74134c5eb515d763862
+          - os: ubuntu-24.04-arm
+            label: Linux arm64
+            archive: powershell-7.4.16-linux-arm64.tar.gz
+            sha256: 9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06
+          - os: macos-15
+            label: macOS arm64
+            archive: powershell-7.4.16-osx-arm64.tar.gz
+            sha256: d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8
+    permissions:
+      contents: read
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install runtime dependencies for import-contract tests
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install checksum-pinned PowerShell 7.4 LTS
+        shell: bash
+        env:
+          POWERSHELL_ARCHIVE: ${{ matrix.archive }}
+          POWERSHELL_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/$POWERSHELL_ARCHIVE"
+          runtime_directory="$RUNNER_TEMP/powershell-7.4.16"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            "https://github.com/PowerShell/PowerShell/releases/download/v7.4.16/$POWERSHELL_ARCHIVE"
+          if command -v sha256sum >/dev/null; then
+            actual_hash="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          else
+            actual_hash="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
+          fi
+          if [ "$actual_hash" != "$POWERSHELL_ARCHIVE_SHA256" ]; then
+            echo "PowerShell 7.4.16 archive digest mismatch: $actual_hash" >&2
+            exit 1
+          fi
+          mkdir -p "$runtime_directory"
+          tar -xzf "$archive" -C "$runtime_directory"
+          chmod +x "$runtime_directory/pwsh"
+          version="$("$runtime_directory/pwsh" -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' | tr -d '\r\n')"
+          if [ "$version" != "7.4.16" ]; then
+            echo "Expected PowerShell 7.4.16, found $version." >&2
+            exit 1
+          fi
+          echo "POWERSHELL_7416=$runtime_directory/pwsh" >> "$GITHUB_ENV"
+
+      - name: Install pinned Pester
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command "Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck; Import-Module Pester -RequiredVersion 5.7.1 -Force; if ((Get-Module Pester).Version -ne [version]'5.7.1') { throw 'Pester 5.7.1 was not loaded.' }"
+
+      - name: Verify Defender RBAC snapshot collector on ${{ matrix.label }} and PowerShell 7.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'
+
+  publish:
+    name: Publish versioned release assets
+    needs: [verify, powershell-windows, powershell-unix]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Verify GitHub artifact service identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          EXPECTED_ARTIFACT_DIGEST: ${{ needs.verify.outputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$EXPECTED_ARTIFACT_DIGEST" =~ ^(sha256:)?[a-f0-9]{64}$ ]]
+          artifact_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$EXPECTED_ARTIFACT_ID")"
+          server_digest="$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' <<< "$artifact_json")"
+          server_head_sha="$(jq -er '.workflow_run.head_sha | select(test("^[a-f0-9]{40}$"))' <<< "$artifact_json")"
+          test "${server_digest#sha256:}" = "${EXPECTED_ARTIFACT_DIGEST#sha256:}"
+          test "$server_head_sha" = "$GITHUB_SHA"
+
+      - name: Download the exact verified artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: dist
+          digest-mismatch: error
+
+      - name: Verify promoted artifact identity and closed bundle
+        shell: bash
+        env:
+          EXPECTED_ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          EXPECTED_MANIFEST_SHA256: ${{ needs.verify.outputs.manifest_sha256 }}
+          EXPECTED_PAYLOAD_SHA256: ${{ needs.verify.outputs.payload_sha256 }}
+          EXPECTED_SOURCE_DATE_EPOCH: ${{ needs.verify.outputs.source_date_epoch }}
+          EXPECTED_TECHNICAL_ZIP_NAME: ${{ needs.verify.outputs.technical_zip_name }}
+          EXPECTED_TECHNICAL_ZIP_SHA256: ${{ needs.verify.outputs.technical_zip_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$EXPECTED_MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED_PAYLOAD_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED_SOURCE_DATE_EPOCH" =~ ^(0|[1-9][0-9]*)$ ]]
+          [[ "$EXPECTED_TECHNICAL_ZIP_NAME" =~ ^defender-xdr-rbac-studio-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-delivery-[0-9]{8}\.zip$ ]]
+          [[ "$EXPECTED_TECHNICAL_ZIP_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          bundle="dist/release-bundle"
+          test -f "$bundle/LICENSE"
+          test "$(sha256sum "$bundle/release-bundle-manifest.json" | cut -d ' ' -f 1)" = "$EXPECTED_MANIFEST_SHA256"
+          test "$(jq -er '.payload.sha256' "$bundle/release-bundle-manifest.json")" = "$EXPECTED_PAYLOAD_SHA256"
+          test "$(jq -er '.sourceDateEpoch' "$bundle/release-bundle-manifest.json")" = "$EXPECTED_SOURCE_DATE_EPOCH"
+          version="$(jq -er '.package.version | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' "$bundle/release-bundle-manifest.json")"
+          test "v$version" = "$GITHUB_REF_NAME"
+          mapfile -t expected < <(jq -r '.artifacts[].name, .checksums.file, "release-bundle-manifest.json"' "$bundle/release-bundle-manifest.json" | LC_ALL=C sort)
+          mapfile -t actual < <(find "$bundle" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
+          test "${#expected[@]}" -eq "${#actual[@]}"
+          diff <(printf '%s\n' "${expected[@]}") <(printf '%s\n' "${actual[@]}")
+          test -z "$(find "$bundle" -mindepth 1 -maxdepth 1 ! -type f -print -quit)"
+          (cd "$bundle" && sha256sum -c RELEASE-SHA256SUMS)
+          technical_zip="dist/$EXPECTED_TECHNICAL_ZIP_NAME"
+          technical_checksum="$technical_zip.sha256"
+          test -f "$technical_zip"
+          test -f "$technical_checksum"
+          test "$(sha256sum "$technical_zip" | cut -d ' ' -f 1)" = "$EXPECTED_TECHNICAL_ZIP_SHA256"
+          test "$(cut -d ' ' -f 1 "$technical_checksum")" = "$EXPECTED_TECHNICAL_ZIP_SHA256"
+          test "$(cut -d ' ' -f 3- "$technical_checksum")" = "$EXPECTED_TECHNICAL_ZIP_NAME"
+          (cd dist && sha256sum -c "$EXPECTED_TECHNICAL_ZIP_NAME.sha256")
+          unzip -tq "$technical_zip"
+          mapfile -t actual_top < <(find dist -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)
+          mapfile -t expected_top < <(printf '%s\n' "$EXPECTED_TECHNICAL_ZIP_NAME" "$EXPECTED_TECHNICAL_ZIP_NAME.sha256" release-bundle | LC_ALL=C sort)
+          test "${#actual_top[@]}" -eq "${#expected_top[@]}"
+          diff <(printf '%s\n' "${expected_top[@]}") <(printf '%s\n' "${actual_top[@]}")
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TECHNICAL_ZIP_NAME: ${{ needs.verify.outputs.technical_zip_name }}
+        run: |
+          set -euo pipefail
+          bundle="dist/release-bundle"
+          assets=("$bundle/defender-xdr-rbac-studio.html" "$bundle/build-manifest.json" "$bundle/SHA256SUMS" "$bundle/LICENSE" "$bundle/THIRD_PARTY_NOTICES.txt" "$bundle/sbom.cdx.json" "$bundle/VEX.cdx.json" "$bundle/NPM-AUDIT-SUMMARY.json" "$bundle/SECURITY.md" "$bundle/PRIVACY.md" "$bundle/SUPPLY-CHAIN.md" "$bundle/release-bundle-manifest.json" "$bundle/RELEASE-SHA256SUMS" "dist/$EXPECTED_TECHNICAL_ZIP_NAME" "dist/$EXPECTED_TECHNICAL_ZIP_NAME.sha256")
+          if [[ -f "$bundle/NOTICE" ]]; then assets+=("$bundle/NOTICE"); fi
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --generate-notes \
+            --title "Defender XDR Access Assurance Workbench $GITHUB_REF_NAME"

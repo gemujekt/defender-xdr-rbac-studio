@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Strategic target mockup: Access Assurance review cockpit</title>
+  <desc id="desc">Desktop target picture with grouped navigation, review step chain, review priorities, evidence quality, and the next sensible action.</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#17212b" flood-opacity=".09"/></filter>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;fill:#17212b}.muted{fill:#62717e}.tiny{font-size:11px}.small{font-size:13px}.body{font-size:14px}.label{font-size:12px;font-weight:700;letter-spacing:.08em}.h1{font-size:30px;font-weight:760}.h2{font-size:18px;font-weight:720}.strong{font-weight:700}.nav{font-size:14px;font-weight:650}.card{fill:#fff;stroke:#dfe4ea}.pill{rx:12;ry:12}.line{stroke:#dfe4ea}.blue{fill:#0f6cbd}.green{fill:#245846}.amber{fill:#9a5b00}.red{fill:#b42318}.white{fill:#fff}
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#f4f6f8"/>
+  <rect width="1440" height="64" fill="#fff" stroke="#dfe4ea"/>
+  <rect x="24" y="16" width="32" height="32" rx="10" fill="#245846"/>
+  <path d="M33 32h14M40 25v14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="68" y="31" class="small strong">Access Assurance Workbench</text><text x="68" y="48" class="tiny muted">Defender XDR · strategic target picture</text>
+  <rect x="530" y="16" width="320" height="34" rx="9" fill="#faeeda" stroke="#ba7517"/><text x="548" y="38" class="small amber strong">DEMO · Contoso Security Lab</text>
+  <circle cx="1135" cy="32" r="5" fill="#16a34a"/><text x="1148" y="37" class="small muted">Saved locally</text>
+  <rect x="1280" y="15" width="136" height="36" rx="9" fill="#245846"/><text x="1310" y="38" class="small white strong">Start review</text>
+
+  <rect x="0" y="64" width="232" height="836" fill="#fff" stroke="#dfe4ea"/>
+  <text x="24" y="100" class="label muted">WORKSPACES</text>
+  <rect x="12" y="116" width="208" height="44" rx="9" fill="#e8f3ed"/><circle cx="34" cy="138" r="8" fill="#245846"/><text x="54" y="143" class="nav green">Overview</text>
+  <text x="24" y="188" class="label muted">REVIEW</text><text x="36" y="220" class="nav">Findings</text><rect x="174" y="204" width="30" height="22" rx="11" fill="#fcebeb"/><text x="184" y="219" class="tiny red strong">7</text><text x="36" y="252" class="nav">Evidence quality</text><text x="36" y="284" class="nav">Effective access</text>
+  <text x="24" y="326" class="label muted">INVENTORY</text><text x="36" y="358" class="nav">Roles &amp; assignments</text><text x="36" y="390" class="nav">Assignment targets</text><text x="36" y="422" class="nav">Device groups</text>
+  <text x="24" y="464" class="label muted">PLAN</text><text x="36" y="496" class="nav">Scenarios &amp; diff</text><text x="36" y="528" class="nav">Scope of impact</text><text x="36" y="560" class="nav">Restore plan</text>
+  <text x="24" y="602" class="label muted">EVIDENCE</text><text x="36" y="634" class="nav">Evidence bundles</text><text x="36" y="666" class="nav">Versions and audit log</text>
+  <text x="24" y="708" class="label muted">DATA AND SETTINGS</text><text x="36" y="740" class="nav">Import &amp; sources</text><text x="36" y="772" class="nav">Working context</text>
+  <rect x="16" y="812" width="200" height="64" rx="10" fill="#f8f9fb" stroke="#dfe4ea"/><text x="30" y="835" class="tiny muted">OFFLINE-FIRST</text><text x="30" y="857" class="small strong">0 tenant write requests</text>
+
+  <text x="268" y="108" class="h1">Review cockpit</text><text x="268" y="134" class="body muted">The next evidenced decision – not just the next screen.</text>
+  <rect x="1124" y="92" width="272" height="42" rx="9" fill="#fff" stroke="#c8d0da"/><text x="1142" y="118" class="small muted">Period · latest data state</text>
+
+  <g transform="translate(268 158)">
+    <rect width="1128" height="82" rx="13" class="card" filter="url(#shadow)"/>
+    <line x1="92" y1="36" x2="1034" y2="36" stroke="#c8d0da" stroke-width="2"/>
+    <g><circle cx="82" cy="36" r="16" fill="#245846"/><text x="77" y="41" class="small white strong">1</text><text x="44" y="66" class="tiny green strong">Import</text></g>
+    <g><circle cx="272" cy="36" r="16" fill="#245846"/><text x="267" y="41" class="small white strong">2</text><text x="238" y="66" class="tiny green strong">Trust</text></g>
+    <g><circle cx="462" cy="36" r="16" fill="#0f6cbd"/><text x="457" y="41" class="small white strong">3</text><text x="430" y="66" class="tiny blue strong">Explain</text></g>
+    <g><circle cx="652" cy="36" r="16" fill="#fff" stroke="#c8d0da" stroke-width="2"/><text x="647" y="41" class="small muted strong">4</text><text x="622" y="66" class="tiny muted strong">Decide</text></g>
+    <g><circle cx="842" cy="36" r="16" fill="#fff" stroke="#c8d0da" stroke-width="2"/><text x="837" y="41" class="small muted strong">5</text><text x="811" y="66" class="tiny muted strong">Simulate</text></g>
+    <g><circle cx="1032" cy="36" r="16" fill="#fff" stroke="#c8d0da" stroke-width="2"/><text x="1027" y="41" class="small muted strong">6</text><text x="1000" y="66" class="tiny muted strong">Evidence</text></g>
+  </g>
+
+  <g transform="translate(268 264)">
+    <rect width="720" height="146" rx="13" class="card" filter="url(#shadow)"/>
+    <rect x="18" y="18" width="106" height="25" rx="12" fill="#fcebeb"/><text x="32" y="35" class="tiny red strong">PRIORITY 1</text>
+    <text x="18" y="72" class="h2">Broad response permissions without complete scope evidence</text><text x="18" y="98" class="body muted">3 roles · 12 assignment targets · memberships only partially observed</text>
+    <rect x="18" y="112" width="168" height="30" rx="8" fill="#0f6cbd"/><text x="38" y="132" class="small white strong">Explain access</text>
+    <text x="540" y="34" class="tiny muted">FINDING ID</text><text x="540" y="55" class="small strong">baseline:broad-response</text><text x="540" y="89" class="tiny muted">OWNER</text><text x="540" y="110" class="small strong">Not yet assigned</text>
+  </g>
+
+  <g transform="translate(1010 264)">
+    <rect width="386" height="366" rx="13" class="card" filter="url(#shadow)"/><text x="20" y="36" class="h2">Evidence quality</text><text x="20" y="58" class="small muted">Six independent signals</text>
+    <g transform="translate(20 82)"><text y="14" class="small">Schema</text><rect x="220" width="126" height="24" rx="12" fill="#eaf7ee"/><text x="250" y="16" class="tiny green strong">CONFIRMED</text></g>
+    <g transform="translate(20 120)"><text y="14" class="small">Semantics</text><rect x="220" width="126" height="24" rx="12" fill="#eaf7ee"/><text x="250" y="16" class="tiny green strong">CONFIRMED</text></g>
+    <g transform="translate(20 158)"><text y="14" class="small">Authenticity</text><rect x="220" width="126" height="24" rx="12" fill="#faeeda"/><text x="251" y="16" class="tiny amber strong">UNCHECKED</text></g>
+    <g transform="translate(20 196)"><text y="14" class="small">Completeness</text><rect x="220" width="126" height="24" rx="12" fill="#faeeda"/><text x="259" y="16" class="tiny amber strong">PARTIAL</text></g>
+    <g transform="translate(20 234)"><text y="14" class="small">Authority</text><rect x="220" width="126" height="24" rx="12" fill="#fcebeb"/><text x="264" y="16" class="tiny red strong">NONE</text></g>
+    <g transform="translate(20 272)"><text y="14" class="small">Freshness</text><rect x="220" width="126" height="24" rx="12" fill="#eaf7ee"/><text x="250" y="16" class="tiny green strong">CONFIRMED</text></g>
+    <rect x="20" y="320" width="346" height="32" rx="8" fill="#f8f9fb"/><text x="34" y="341" class="tiny muted">Missing records must not be deleted.</text>
+  </g>
+
+  <g transform="translate(268 432)">
+    <rect width="352" height="198" rx="13" class="card"/><text x="18" y="34" class="h2">Review progress</text><text x="18" y="58" class="small muted">7 open findings · 2 overdue</text>
+    <rect x="18" y="80" width="316" height="12" rx="6" fill="#eef1f4"/><rect x="18" y="80" width="176" height="12" rx="6" fill="#245846"/>
+    <text x="18" y="122" class="small strong">4 of 7 decided on the merits</text><text x="18" y="148" class="small muted">Next expiry: exception in 5 days</text><text x="18" y="176" class="small blue strong">Open all findings →</text>
+  </g>
+  <g transform="translate(636 432)">
+    <rect width="352" height="198" rx="13" class="card"/><text x="18" y="34" class="h2">Scenario impact</text><text x="18" y="58" class="small muted">Open draft against secured baseline</text>
+    <text x="18" y="96" class="h1">+18</text><text x="90" y="96" class="small red strong">new effective paths</text><text x="18" y="126" class="small">2 privileged functions · 3 scopes</text><text x="18" y="154" class="small muted">Scope of impact not yet approved</text><text x="18" y="180" class="small blue strong">Review change plan →</text>
+  </g>
+
+  <g transform="translate(268 654)">
+    <rect width="1128" height="210" rx="13" class="card"/><text x="20" y="36" class="h2">Unified finding worklist</text><text x="20" y="60" class="small muted">Built-in and community · origin always visible · stable IDs</text>
+    <line x1="20" y1="84" x2="1108" y2="84" class="line"/>
+    <text x="24" y="112" class="small strong">HIGH</text><text x="104" y="112" class="small strong">Device group without access control</text><text x="530" y="112" class="small muted">Built-in · scope:ungrouped</text><text x="820" y="112" class="small amber strong">TRIAGE OPEN</text><text x="1018" y="112" class="small blue strong">Review →</text>
+    <line x1="20" y1="130" x2="1108" y2="130" class="line"/>
+    <text x="24" y="158" class="small strong">MEDIUM</text><text x="104" y="158" class="small strong">Direct user assignment</text><text x="530" y="158" class="small muted">Community · least-privilege@1</text><text x="820" y="158" class="small green strong">ACCEPTED</text><text x="1018" y="158" class="small blue strong">Open →</text>
+    <line x1="20" y1="176" x2="1108" y2="176" class="line"/>
+    <text x="24" y="202" class="small strong">LOW</text><text x="104" y="202" class="small strong">Future data sources automatically</text><text x="530" y="202" class="small muted">Built-in · role:soc-eu</text><text x="820" y="202" class="small muted strong">RESOLVED</text><text x="1018" y="202" class="small blue strong">Evidence →</text>
+  </g>
+</svg>

@@ -1,0 +1,86 @@
+name: Live demo
+
+# Publishes the single HTML file of the latest release as a live demo on
+# GitHub Pages. Nothing is rebuilt: the job downloads the released file, checks
+# it against the release checksums and deploys exactly those bytes. The
+# released file keeps its strict offline policy (connect-src 'none'), so the
+# demo cannot send data anywhere either.
+#
+# One-time setup: Settings → Pages → Build and deployment → Source:
+# "GitHub Actions".
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Prepare the released file
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release _site
+          gh release download --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern defender-xdr-rbac-studio.html \
+            --pattern RELEASE-SHA256SUMS \
+            --pattern LICENSE \
+            --pattern NOTICE \
+            --pattern THIRD_PARTY_NOTICES.txt
+
+      - name: Verify the release checksums
+        shell: bash
+        working-directory: release
+        run: |
+          set -euo pipefail
+          files=(defender-xdr-rbac-studio.html LICENSE THIRD_PARTY_NOTICES.txt)
+          if [[ -f NOTICE ]]; then files+=(NOTICE); fi
+          for file in "${files[@]}"; do
+            grep -E "^[0-9a-f]{64}  ${file//./\\.}\$" RELEASE-SHA256SUMS > "$file.sha256"
+            sha256sum -c "$file.sha256"
+          done
+          grep -q "connect-src 'none'" defender-xdr-rbac-studio.html
+
+      - name: Assemble the site
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp release/defender-xdr-rbac-studio.html _site/index.html
+          cp release/LICENSE release/THIRD_PARTY_NOTICES.txt _site/
+          if [[ -f release/NOTICE ]]; then cp release/NOTICE _site/; fi
+          touch _site/.nojekyll
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

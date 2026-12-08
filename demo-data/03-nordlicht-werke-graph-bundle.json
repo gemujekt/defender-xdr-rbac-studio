@@ -1,0 +1,270 @@
+{
+  "kind": "defender-rbac-graph-bundle",
+  "schemaVersion": "1.1.0",
+  "capturedAt": "2026-07-20T09:30:00.000Z",
+  "importedAt": "2026-07-20T09:31:00.000Z",
+  "producer": {
+    "name": "Nordlicht Demo Graph Export",
+    "release": "1.0.0"
+  },
+  "defender": {
+    "roleDefinitions": {
+      "value": [
+        {
+          "id": "22000000-0000-4000-8000-000000000001",
+          "displayName": "Nordlicht Incident Responder",
+          "description": "Active incident response for approved production areas.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/secops/securitydata/securitydata-basic/read",
+                "microsoft.xdr/secops/securitydata/alerts/manage",
+                "microsoft.xdr/secops/securitydata/response/manage",
+                "microsoft.xdr/secops/securitydata/liveresponse-basic/manage",
+                "microsoft.xdr/secops/securitydata/filecollection/manage"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "22000000-0000-4000-8000-000000000002",
+          "displayName": "Nordlicht Threat Hunter",
+          "description": "Read-only hunting access with a deliberately unknown preview action.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/secops/securitydata/securitydata-basic/read",
+                "microsoft.xdr/secops/rawdata/huntingschema/read",
+                "microsoft.xdr/provider-preview/hunting/not-yet-mapped/read"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "22000000-0000-4000-8000-000000000003",
+          "displayName": "Nordlicht Vulnerability Manager",
+          "description": "Vulnerabilities, exceptions and remediation.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/securityposture/posturemanagement/read",
+                "microsoft.xdr/securityposture/posturemanagement/exceptionhandling/manage",
+                "microsoft.xdr/securityposture/posturemanagement/remediate/manage"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "22000000-0000-4000-8000-000000000004",
+          "displayName": "Nordlicht RBAC Administrator",
+          "description": "Delegated configuration and role management.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/configuration/security/read",
+                "microsoft.xdr/configuration/security/manage"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "roleAssignments": {
+      "value": [
+        {
+          "id": "32000000-0000-4000-8000-000000000001",
+          "displayName": "Response, production",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000001",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000002",
+            "41000000-0000-4000-8000-000000000007"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000001",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002"
+          ]
+        },
+        {
+          "id": "32000000-0000-4000-8000-000000000002",
+          "displayName": "Global threat hunting",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000002",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000003",
+            "42000000-0000-4000-8000-000000000001"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000003",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000004"
+          ]
+        },
+        {
+          "id": "32000000-0000-4000-8000-000000000003",
+          "displayName": "Vulnerability management",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000003",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000004"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000003"
+          ]
+        },
+        {
+          "id": "32000000-0000-4000-8000-000000000004",
+          "displayName": "RBAC administration",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000004",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000006"
+          ],
+          "appScopeIds": [
+            "/"
+          ]
+        }
+      ]
+    },
+    "customAppScopes": {
+      "value": [
+        {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
+          "displayName": "Tier 0 Systeme",
+          "description": "Domain controllers and privileged administration systems.",
+          "type": "DeviceGroup"
+        },
+        {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+          "displayName": "Produktionsserver",
+          "description": "Production Windows and Linux servers.",
+          "type": "DeviceGroup"
+        },
+        {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
+          "displayName": "Arbeitsplätze Deutschland",
+          "description": "Managed client devices at the German sites.",
+          "type": "DeviceGroup"
+        },
+        {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
+          "displayName": "Security Labor",
+          "description": "Isolated analysis and evaluation systems.",
+          "type": "DeviceGroup"
+        }
+      ]
+    }
+  },
+  "entra": {
+    "roleDefinitions": {
+      "value": [
+        {
+          "id": "62000000-0000-4000-8000-000000000001",
+          "displayName": "Security Reader",
+          "templateId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+          "isBuiltIn": true,
+          "description": "Read-only security review."
+        },
+        {
+          "id": "62000000-0000-4000-8000-000000000002",
+          "displayName": "Security Administrator",
+          "templateId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+          "isBuiltIn": true,
+          "description": "Privileged security administration."
+        }
+      ]
+    },
+    "roleAssignments": {
+      "value": [
+        {
+          "id": "63000000-0000-4000-8000-000000000001",
+          "roleDefinitionId": "62000000-0000-4000-8000-000000000001",
+          "principalId": "41000000-0000-4000-8000-000000000008",
+          "directoryScopeId": "/"
+        }
+      ]
+    },
+    "activePimInstances": {
+      "value": []
+    },
+    "eligiblePimInstances": {
+      "value": [
+        {
+          "id": "63000000-0000-4000-8000-000000000002",
+          "roleDefinitionId": "62000000-0000-4000-8000-000000000002",
+          "principalId": "41000000-0000-4000-8000-000000000006",
+          "directoryScopeId": "/",
+          "startDateTime": "2026-07-20T09:30:00.000Z",
+          "endDateTime": null,
+          "displayName": "RBAC administration, PIM eligible"
+        }
+      ]
+    },
+    "principals": {
+      "value": [
+        {
+          "id": "41000000-0000-4000-8000-000000000001",
+          "displayName": "NW-SG-XDR-SOC-Level1",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000002",
+          "displayName": "NW-SG-XDR-SOC-Level2",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000003",
+          "displayName": "NW-SG-XDR-Threat-Hunting",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000004",
+          "displayName": "NW-SG-XDR-Vulnerability",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000005",
+          "displayName": "NW-SG-XDR-Mail-Security",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000006",
+          "displayName": "NW-SG-XDR-RBAC administration",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000007",
+          "displayName": "NW-SG-XDR-Tier0-Response",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "41000000-0000-4000-8000-000000000008",
+          "displayName": "NW-SG-Security-Audit",
+          "@odata.type": "#microsoft.graph.group"
+        },
+        {
+          "id": "42000000-0000-4000-8000-000000000001",
+          "displayName": "Mara Hoffmann",
+          "userPrincipalName": "mara.hoffmann@nordlicht.example",
+          "@odata.type": "#microsoft.graph.user"
+        },
+        {
+          "id": "42000000-0000-4000-8000-000000000002",
+          "displayName": "Jonas Weber",
+          "userPrincipalName": "jonas.weber@nordlicht.example",
+          "@odata.type": "#microsoft.graph.user"
+        }
+      ]
+    },
+    "transitiveGroupMemberships": {
+      "value": [
+        {
+          "memberId": "42000000-0000-4000-8000-000000000001",
+          "groupId": "41000000-0000-4000-8000-000000000003",
+          "relationship": "direct"
+        }
+      ]
+    }
+  }
+}

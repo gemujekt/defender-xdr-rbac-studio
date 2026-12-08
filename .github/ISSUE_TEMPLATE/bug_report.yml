@@ -1,0 +1,94 @@
+name: Report a bug
+description: Report a reproducible bug or regression
+title: "[Bug]: "
+labels: []
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Before submitting, remove tenant data,
+        tokens, certificates, keys, real object IDs and other confidential
+        content. Security vulnerabilities do not belong in a public issue;
+        report them only through the private channel described in
+        `SECURITY.md`.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - User interface and navigation
+        - Data import and review
+        - Roles, permissions and scopes
+        - Storage and versions
+        - Output and reports
+        - PowerShell exporter
+        - Collection service and retrieval service
+        - Command-line tools
+        - Documentation and community
+        - Other area
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Release version or full Git commit in which the bug occurs
+      placeholder: "e.g. 0.4.0 or 0123456789abcdef..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, browser with version and how the application was started (single file, `npm run dev`, `npm run dev:live`, `npm run dev:live:connected`); for Node.js-based operation, also the output of `npm run doctor -- --json` (it contains no paths or tenant data)
+      placeholder: "e.g. macOS 15, Firefox 128, npm run dev"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Describe the smallest sequence that reliably triggers the bug.
+      placeholder: |
+        1. Open the application
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized diagnostic information
+      description: Optional. Attach only anonymized messages, screenshots or minimal sample data, for example the "Diagnosis:" line or the error code from "Technical details".
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched for existing issues describing the same problem.
+          required: true
+        - label: The report contains no secrets, keys, tokens or confidential tenant data.
+          required: true
+        - label: This is not a publicly disclosed security vulnerability.
+          required: true

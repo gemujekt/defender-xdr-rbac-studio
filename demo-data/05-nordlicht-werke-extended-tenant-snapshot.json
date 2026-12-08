@@ -1,0 +1,730 @@
+{
+  "kind": "defender-rbac-tenant-snapshot",
+  "schemaVersion": "1.0.0",
+  "snapshotId": "11000000-0000-4000-8000-000000000005",
+  "capturedAt": "2026-07-20T09:30:00.000Z",
+  "publishedAt": "2026-07-20T09:31:00.000Z",
+  "status": "complete",
+  "producer": {
+    "name": "Nordlicht Demo Read-only Collector",
+    "release": "1.0.0",
+    "normalizerVersion": "defender-beta@1"
+  },
+  "requiredCollections": [
+    "defenderRoleDefinitions",
+    "defenderRoleAssignments",
+    "defenderCustomAppScopes",
+    "principals"
+  ],
+  "tenant": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "displayName": "Nordlicht Werke, Live-Demo",
+    "verifiedDomains": [
+      "nordlicht.example"
+    ]
+  },
+  "sources": [
+    {
+      "id": "defender-rbac",
+      "kind": "graph-defender",
+      "collections": [
+        "defenderRoleDefinitions",
+        "defenderRoleAssignments",
+        "defenderCustomAppScopes"
+      ],
+      "apiVersion": "beta",
+      "endpoint": "/roleManagement/defender",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:40.000Z",
+      "completedAt": "2026-07-20T09:30:55.000Z",
+      "pages": 3,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-defender-001"
+      ],
+      "errors": []
+    },
+    {
+      "id": "entra-principals",
+      "kind": "graph-entra",
+      "collections": [
+        "principals"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/directoryObjects/getByIds",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:30:05.000Z",
+      "completedAt": "2026-07-20T09:30:40.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-entra-001"
+      ],
+      "errors": []
+    },
+    {
+      "id": "entra-role-definitions",
+      "kind": "graph-entra",
+      "collections": [
+        "entraRoleDefinitions"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/roleManagement/directory/roleDefinitions",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-entra-role-definitions"
+      ],
+      "errors": []
+    },
+    {
+      "id": "entra-role-assignments",
+      "kind": "graph-entra",
+      "collections": [
+        "entraRoleAssignments"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/roleManagement/directory/roleAssignments",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-entra-role-assignments"
+      ],
+      "errors": []
+    },
+    {
+      "id": "pim-active-instances",
+      "kind": "graph-pim",
+      "collections": [
+        "pimActiveInstances"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/roleManagement/directory/roleAssignmentScheduleInstances",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-pim-active-instances"
+      ],
+      "errors": []
+    },
+    {
+      "id": "pim-eligible-instances",
+      "kind": "graph-pim",
+      "collections": [
+        "pimEligibleInstances"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/roleManagement/directory/roleEligibilityScheduleInstances",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-pim-eligible-instances"
+      ],
+      "errors": []
+    },
+    {
+      "id": "entra-groups",
+      "kind": "graph-groups",
+      "collections": [
+        "groupMemberships"
+      ],
+      "apiVersion": "v1.0",
+      "endpoint": "/groups",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-entra-groups"
+      ],
+      "errors": []
+    },
+    {
+      "id": "mde-machines",
+      "kind": "mde-machines",
+      "collections": [
+        "devices",
+        "deviceGroupObservations"
+      ],
+      "apiVersion": "v1",
+      "endpoint": "/api/machines",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-20T09:29:45.000Z",
+      "completedAt": "2026-07-20T09:30:50.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [
+        "demo-request-mde-machines"
+      ],
+      "errors": []
+    }
+  ],
+  "data": {
+    "defenderRoleDefinitions": [
+      {
+        "sourceId": "22000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "22000000-0000-4000-8000-000000000001",
+          "displayName": "Nordlicht Incident Responder",
+          "description": "Active incident response for approved production areas.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/secops/securitydata/securitydata-basic/read",
+                "microsoft.xdr/secops/securitydata/alerts/manage",
+                "microsoft.xdr/secops/securitydata/response/manage",
+                "microsoft.xdr/secops/securitydata/liveresponse-basic/manage",
+                "microsoft.xdr/secops/securitydata/filecollection/manage"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sourceId": "22000000-0000-4000-8000-000000000002",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "22000000-0000-4000-8000-000000000002",
+          "displayName": "Nordlicht Threat Hunter",
+          "description": "Read-only hunting access with a deliberately unknown preview action.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/secops/securitydata/securitydata-basic/read",
+                "microsoft.xdr/secops/rawdata/huntingschema/read",
+                "microsoft.xdr/provider-preview/hunting/not-yet-mapped/read"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sourceId": "22000000-0000-4000-8000-000000000003",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "22000000-0000-4000-8000-000000000003",
+          "displayName": "Nordlicht Vulnerability Manager",
+          "description": "Vulnerabilities, exceptions and remediation.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/securityposture/posturemanagement/read",
+                "microsoft.xdr/securityposture/posturemanagement/exceptionhandling/manage",
+                "microsoft.xdr/securityposture/posturemanagement/remediate/manage"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sourceId": "22000000-0000-4000-8000-000000000004",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "22000000-0000-4000-8000-000000000004",
+          "displayName": "Nordlicht RBAC Administrator",
+          "description": "Delegated configuration and role management.",
+          "isBuiltIn": false,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.xdr/configuration/security/read",
+                "microsoft.xdr/configuration/security/manage"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "defenderRoleAssignments": [
+      {
+        "sourceId": "32000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "32000000-0000-4000-8000-000000000001",
+          "displayName": "Response, production",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000001",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000002",
+            "41000000-0000-4000-8000-000000000007"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000001",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002"
+          ]
+        }
+      },
+      {
+        "sourceId": "32000000-0000-4000-8000-000000000002",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "32000000-0000-4000-8000-000000000002",
+          "displayName": "Global threat hunting",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000002",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000003",
+            "42000000-0000-4000-8000-000000000001"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000003",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000004"
+          ]
+        }
+      },
+      {
+        "sourceId": "32000000-0000-4000-8000-000000000003",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "32000000-0000-4000-8000-000000000003",
+          "displayName": "Vulnerability management",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000003",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000004"
+          ],
+          "appScopeIds": [
+            "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+            "/DeviceGroup/52000000-0000-4000-8000-000000000003"
+          ]
+        }
+      },
+      {
+        "sourceId": "32000000-0000-4000-8000-000000000004",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "32000000-0000-4000-8000-000000000004",
+          "displayName": "RBAC administration",
+          "roleDefinitionId": "22000000-0000-4000-8000-000000000004",
+          "principalIds": [
+            "41000000-0000-4000-8000-000000000006"
+          ],
+          "appScopeIds": [
+            "/"
+          ]
+        }
+      }
+    ],
+    "defenderCustomAppScopes": [
+      {
+        "sourceId": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
+          "displayName": "Tier 0 Systeme",
+          "description": "Domain controllers and privileged administration systems.",
+          "type": "DeviceGroup"
+        }
+      },
+      {
+        "sourceId": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
+          "displayName": "Produktionsserver",
+          "description": "Production Windows and Linux servers.",
+          "type": "DeviceGroup"
+        }
+      },
+      {
+        "sourceId": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
+          "displayName": "Arbeitsplätze Deutschland",
+          "description": "Managed client devices at the German sites.",
+          "type": "DeviceGroup"
+        }
+      },
+      {
+        "sourceId": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
+          "displayName": "Security Labor",
+          "description": "Isolated analysis and evaluation systems.",
+          "type": "DeviceGroup"
+        }
+      }
+    ],
+    "entraRoleDefinitions": [
+      {
+        "sourceId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "5d6b6bb7-de71-4623-b4af-96380a352509",
+          "templateId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+          "displayName": "Security Reader",
+          "description": "Read-only access to security information and reports.",
+          "isBuiltIn": true,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.directory/auditLogs/allProperties/read",
+                "microsoft.directory/signInReports/allProperties/read"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "sourceId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+          "templateId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+          "displayName": "Security Administrator",
+          "description": "Manages security features and configuration.",
+          "isBuiltIn": true,
+          "rolePermissions": [
+            {
+              "allowedResourceActions": [
+                "microsoft.directory/applications/policies/update",
+                "microsoft.directory/auditLogs/allProperties/read"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "entraRoleAssignments": [
+      {
+        "sourceId": "71000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "71000000-0000-4000-8000-000000000001",
+          "roleDefinitionId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+          "principalId": "41000000-0000-4000-8000-000000000008",
+          "directoryScopeId": "/",
+          "appScopeId": null
+        }
+      }
+    ],
+    "pimActiveInstances": [
+      {
+        "sourceId": "72000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-pim",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "72000000-0000-4000-8000-000000000001",
+          "roleDefinitionId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+          "principalId": "41000000-0000-4000-8000-000000000006",
+          "directoryScopeId": "/",
+          "appScopeId": null,
+          "startDateTime": "2026-07-20T06:00:00.000Z",
+          "endDateTime": "2026-07-20T14:00:00.000Z",
+          "assignmentType": "Activated",
+          "memberType": "Direct"
+        }
+      }
+    ],
+    "pimEligibleInstances": [
+      {
+        "sourceId": "73000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-pim",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "73000000-0000-4000-8000-000000000001",
+          "roleDefinitionId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+          "principalId": "41000000-0000-4000-8000-000000000007",
+          "directoryScopeId": "/",
+          "appScopeId": null,
+          "startDateTime": "2026-06-01T08:00:00.000Z",
+          "endDateTime": null,
+          "memberType": "Direct"
+        }
+      }
+    ],
+    "principals": [
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000001",
+          "displayName": "NW-SG-XDR-SOC-Level1",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000002",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000002",
+          "displayName": "NW-SG-XDR-SOC-Level2",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000003",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000003",
+          "displayName": "NW-SG-XDR-Threat-Hunting",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000004",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000004",
+          "displayName": "NW-SG-XDR-Vulnerability",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000005",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000005",
+          "displayName": "NW-SG-XDR-Mail-Security",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000006",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000006",
+          "displayName": "NW-SG-XDR-RBAC administration",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000007",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000007",
+          "displayName": "NW-SG-XDR-Tier0-Response",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000008",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000008",
+          "displayName": "NW-SG-Security-Audit",
+          "@odata.type": "#microsoft.graph.group"
+        }
+      },
+      {
+        "sourceId": "42000000-0000-4000-8000-000000000001",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "42000000-0000-4000-8000-000000000001",
+          "displayName": "Mara Hoffmann",
+          "userPrincipalName": "mara.hoffmann@nordlicht.example",
+          "@odata.type": "#microsoft.graph.user"
+        }
+      },
+      {
+        "sourceId": "42000000-0000-4000-8000-000000000002",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "42000000-0000-4000-8000-000000000002",
+          "displayName": "Jonas Weber",
+          "userPrincipalName": "jonas.weber@nordlicht.example",
+          "@odata.type": "#microsoft.graph.user"
+        }
+      }
+    ],
+    "groupMemberships": [
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000003",
+        "sourceKind": "graph-groups",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000003",
+          "groupId": "41000000-0000-4000-8000-000000000003",
+          "memberIds": [
+            "42000000-0000-4000-8000-000000000001"
+          ],
+          "relationship": "transitive"
+        }
+      },
+      {
+        "sourceId": "41000000-0000-4000-8000-000000000007",
+        "sourceKind": "graph-groups",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "41000000-0000-4000-8000-000000000007",
+          "groupId": "41000000-0000-4000-8000-000000000007",
+          "memberIds": [
+            "42000000-0000-4000-8000-000000000002"
+          ],
+          "relationship": "direct"
+        }
+      }
+    ],
+    "devices": [
+      {
+        "sourceId": "aabbccdd00112233445566778899aabbccdd0001",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "aabbccdd00112233445566778899aabbccdd0001",
+          "computerDnsName": "ws-de-0001.nordlicht.example",
+          "osPlatform": "Windows11",
+          "healthStatus": "Active",
+          "rbacGroupId": 140,
+          "rbacGroupName": "Arbeitsplätze Deutschland"
+        }
+      },
+      {
+        "sourceId": "aabbccdd00112233445566778899aabbccdd0002",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "aabbccdd00112233445566778899aabbccdd0002",
+          "computerDnsName": "ws-de-0002.nordlicht.example",
+          "osPlatform": "Windows11",
+          "healthStatus": "Active",
+          "rbacGroupId": 140,
+          "rbacGroupName": "Arbeitsplätze Deutschland"
+        }
+      },
+      {
+        "sourceId": "aabbccdd00112233445566778899aabbccdd0003",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "aabbccdd00112233445566778899aabbccdd0003",
+          "computerDnsName": "dc-priv-0001.priv.nordlicht.example",
+          "osPlatform": "WindowsServer2022",
+          "healthStatus": "Active",
+          "rbacGroupId": 10,
+          "rbacGroupName": "Tier 0 Systeme"
+        }
+      },
+      {
+        "sourceId": "aabbccdd00112233445566778899aabbccdd0004",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "aabbccdd00112233445566778899aabbccdd0004",
+          "computerDnsName": "lab-0001.nordlicht.example",
+          "osPlatform": "Windows11",
+          "healthStatus": "Active",
+          "rbacGroupId": 0,
+          "rbacGroupName": ""
+        }
+      }
+    ],
+    "deviceGroupObservations": [
+      {
+        "sourceId": "10",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "10",
+          "rbacGroupId": 10,
+          "rbacGroupName": "Tier 0 Systeme",
+          "deviceIds": [
+            "aabbccdd00112233445566778899aabbccdd0003"
+          ],
+          "deviceCount": 1
+        }
+      },
+      {
+        "sourceId": "140",
+        "sourceKind": "mde-machines",
+        "capturedAt": "2026-07-20T09:30:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "140",
+          "rbacGroupId": 140,
+          "rbacGroupName": "Arbeitsplätze Deutschland",
+          "deviceIds": [
+            "aabbccdd00112233445566778899aabbccdd0001",
+            "aabbccdd00112233445566778899aabbccdd0002"
+          ],
+          "deviceCount": 2
+        }
+      }
+    ]
+  },
+  "contentHash": "sha256:ba546a808e8d0000a457e03af3ad4be5ba60629c95a04e0bb64a94ce2aaf06be"
+}

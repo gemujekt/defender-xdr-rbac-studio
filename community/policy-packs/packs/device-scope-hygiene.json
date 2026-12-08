@@ -1,0 +1,85 @@
+{
+  "kind": "defender-rbac-community-policy-pack",
+  "schemaVersion": "1.0.0",
+  "id": "community.defender-xdr.device-scope-hygiene",
+  "version": "1.0.0",
+  "name": "Device scope hygiene",
+  "description": "Findings for empty access controls, undetermined membership rules and particularly large device scopes.",
+  "publisher": {
+    "name": "Defender XDR Access Assurance Community Maintainers"
+  },
+  "rules": [
+    {
+      "id": "device-group-without-access-group",
+      "title": "Device scope without access group",
+      "description": "A device scope without an assigned Entra access group has no stated group-based access path.",
+      "severity": "high",
+      "target": "deviceGroups",
+      "condition": {
+        "path": "/accessGroupIds",
+        "operator": "empty"
+      },
+      "message": "No access group is assigned to the device scope.",
+      "recommendation": "Assign a security group with a business owner, or attest the exception with owner, reason and expiry date.",
+      "evidencePaths": [
+        "/name",
+        "/rank",
+        "/accessGroupIds"
+      ],
+      "tags": [
+        "access-group",
+        "device-scope",
+        "least-privilege"
+      ]
+    },
+    {
+      "id": "device-group-without-membership-rules",
+      "title": "Device scope without membership rule",
+      "description": "Empty rules can be intentional for default or fallback groups but must be explained explicitly.",
+      "severity": "medium",
+      "target": "deviceGroups",
+      "condition": {
+        "path": "/rules",
+        "operator": "empty"
+      },
+      "message": "The device scope contains no evaluable membership rule.",
+      "recommendation": "Document the default/fallback semantics or define at least one precise, verifiable membership rule.",
+      "evidencePaths": [
+        "/name",
+        "/isDefault",
+        "/locked",
+        "/rules"
+      ],
+      "tags": [
+        "device-scope",
+        "membership",
+        "review"
+      ]
+    },
+    {
+      "id": "large-device-group-review",
+      "title": "Review large device scope",
+      "description": "Very large device scopes increase the potential blast radius of an assignment.",
+      "severity": "medium",
+      "target": "deviceGroups",
+      "condition": {
+        "path": "/deviceCount",
+        "operator": "greater-than-or-equal",
+        "value": 5000
+      },
+      "message": "The device scope covers at least 5,000 observed devices.",
+      "recommendation": "Explicitly review blast radius, ranking, overlaps and assigned access groups before approval.",
+      "evidencePaths": [
+        "/name",
+        "/rank",
+        "/deviceCount",
+        "/accessGroupIds"
+      ],
+      "tags": [
+        "blast-radius",
+        "device-scope",
+        "scale"
+      ]
+    }
+  ]
+}

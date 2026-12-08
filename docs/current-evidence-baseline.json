@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "1.0.0",
+  "statusAt": "2026-12-06",
+  "application": {
+    "name": "Defender XDR Access Assurance Workbench",
+    "packageName": "defender-xdr-rbac-studio",
+    "version": "0.4.0",
+    "snapshotSchemaVersion": "1.0.0",
+    "actionMappingVersion": "3.0.0"
+  },
+  "validation": {
+    "recordedAt": "2026-12-06",
+    "revalidation": {
+      "required": false
+    },
+    "projectVerification": "passed",
+    "chromiumE2e": {
+      "passed": 168,
+      "skipped": 2,
+      "failed": 0
+    },
+    "crossBrowserCore": {
+      "passed": 3,
+      "failed": 0,
+      "engines": [
+        "Chromium",
+        "Firefox",
+        "WebKit"
+      ]
+    },
+    "powershell": {
+      "runtime": "7.5.0",
+      "pester": "5.7.1",
+      "passed": 166,
+      "failed": 0,
+      "recordedAt": "2026-12-14"
+    },
+    "browserImportSlo": {
+      "principals": 20000,
+      "deviceGroups": 2000,
+      "samples": 20,
+      "medianMs": 2657.55,
+      "p95Ms": 2827.83,
+      "maxMs": 2847.81,
+      "budgetMs": 5000,
+      "browser": "Chromium 149.0.7827.55",
+      "runner": "Node.js 24.14.1 on macOS arm64"
+    },
+    "releaseBundle": {
+      "files": 14,
+      "reproducible": true,
+      "verified": true
+    },
+    "externalTenant": "not-performed-no-test-tenant"
+  },
+  "evidenceClasses": {
+    "implemented": "Present in the current source and locatable by source review.",
+    "automated": "Covered by a named automated test against synthetic or fixture data.",
+    "liveTenantAccepted": "Confirmed by a controlled run against a real Microsoft tenant and portal sampling."
+  },
+  "limitations": [
+    "The action mapping and the import path were tested locally with synthetic data; no live Microsoft Graph call was performed.",
+    "The first operational rollout still requires a controlled read-only acceptance run in the target tenant.",
+    "Portal-only device-group rules, ranking, remediation settings and access lists require separate portal or CSV evidence.",
+    "Unknown Defender beta actions remain losslessly visible and are not classified as known permissions.",
+    "Fifteen of the 35 catalog permissions have no reviewed Graph action string because Microsoft publishes none; see docs/product/defender-coverage-validation-2026-12.md.",
+    "The PowerShell exporter separates Global, USGov, USGovDoD and China by fixed profiles and exports national clouds only with -AllowPartial; the Node collector, the Node reference transport and the MDE path remain Global-only; sovereign-cloud operation is not accepted.",
+    "This independent Apache-2.0 community project is not a Microsoft product, approval or support commitment."
+  ],
+  "assumptionIds": [
+    "A1-unified-rbac-scope",
+    "A2-read-permissions-and-consent",
+    "A3-provider-identifiers",
+    "A4-defender-beta-contract",
+    "A5-missing-evidence-is-unknown",
+    "A6-partial-has-no-deletion-authority",
+    "A7-local-replacement-is-not-tenant-write",
+    "A8-device-groups-need-portal-evidence",
+    "A9-action-mapping-is-exact",
+    "A10-no-live-tenant-acceptance",
+    "A11-independent-community-project",
+    "A12-explicit-cloud-boundary"
+  ],
+  "referenceUrls": [
+    "https://learn.microsoft.com/en-us/defender-xdr/manage-rbac",
+    "https://learn.microsoft.com/en-us/defender-xdr/custom-permissions-details",
+    "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roledefinitions?view=graph-rest-beta",
+    "https://learn.microsoft.com/en-us/defender-xdr/scoping",
+    "https://learn.microsoft.com/en-us/defender-xdr/compare-rbac-roles",
+    "https://learn.microsoft.com/en-us/defender-xdr/create-custom-rbac-roles",
+    "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roledefinitions?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleassignments?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleassignmentscheduleinstances?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/graph/api/directoryobject-getbyids?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/graph/api/group-list-transitivemembers?view=graph-rest-1.0",
+    "https://learn.microsoft.com/en-us/defender-endpoint/machine-groups",
+    "https://www.rfc-editor.org/rfc/rfc8785"
+  ]
+}

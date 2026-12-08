@@ -1,0 +1,75 @@
+{
+  "kind": "defender-rbac-tenant-snapshot",
+  "schemaVersion": "1.0.0",
+  "snapshotId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+  "capturedAt": "2026-07-17T11:40:00.000Z",
+  "publishedAt": "2026-07-17T11:40:03.000Z",
+  "status": "complete",
+  "contentHash": "sha256:7000000000000000000000000000000000000000000000000000000000000002",
+  "producer": {
+    "name": "Defender RBAC Fixture Collector",
+    "release": "1.0.0",
+    "normalizerVersion": "defender-beta@1"
+  },
+  "requiredCollections": [
+    "defenderRoleDefinitions",
+    "defenderRoleAssignments",
+    "defenderCustomAppScopes"
+  ],
+  "tenant": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "displayName": "Contoso Security Lab",
+    "verifiedDomains": ["contoso.example"]
+  },
+  "sources": [
+    {
+      "id": "defender-rbac",
+      "kind": "graph-defender",
+      "collections": [
+        "defenderRoleDefinitions",
+        "defenderRoleAssignments",
+        "defenderCustomAppScopes"
+      ],
+      "apiVersion": "beta",
+      "endpoint": "/roleManagement/defender/roleDefinitions",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-17T11:39:55.000Z",
+      "completedAt": "2026-07-17T11:40:02.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [],
+      "errors": []
+    }
+  ],
+  "data": {
+    "defenderRoleDefinitions": [
+      {
+        "sourceId": "22222222-2222-4222-8222-222222222222",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-17T11:40:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "displayName": "Provider changed collection to object",
+          "isBuiltIn": false,
+          "rolePermissions": {
+            "allowedResourceActions": [
+              "microsoft.xdr/secops/securitydata/securitydata-basic/read"
+            ]
+          }
+        }
+      }
+    ],
+    "defenderRoleAssignments": [],
+    "defenderCustomAppScopes": [],
+    "entraRoleDefinitions": [],
+    "entraRoleAssignments": [],
+    "pimActiveInstances": [],
+    "pimEligibleInstances": [],
+    "principals": [],
+    "groupMemberships": [],
+    "devices": [],
+    "deviceGroupObservations": []
+  }
+}

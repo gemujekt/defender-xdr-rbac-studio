@@ -1,0 +1,239 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Node.js verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Build generated artifacts
+        run: npm run build
+
+      - name: Require tracked generated artifacts to be current
+        run: npm run generated:check-clean
+
+      - name: Verify project
+        run: npm run verify
+
+      - name: Install pinned Pester
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+
+      - name: Verify Defender RBAC snapshot collector
+        run: npm run test:powershell
+
+  browser-e2e:
+    name: Chromium UI plus Firefox/WebKit core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install Chromium, Firefox, and WebKit
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Install poppler for the printable manual raster check
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Run browser E2E, axe, and cross-browser core
+        run: npm run test:e2e
+
+      - name: Verify the read-only BFF contract without a local listener
+        run: npm run test:e2e:bff:no-server
+
+      - name: Verify the printable user manual as A4 PDF
+        run: npm run manual:pdf:check
+
+  powershell-windows:
+    name: PowerShell collector on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install runtime dependencies for import-contract tests
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install checksum-pinned PowerShell 7.4 LTS
+        shell: pwsh
+        env:
+          POWERSHELL_7416_SHA256: 4799A560B7C312FBC1AE5209724A5CDDD3F1E626257685AF43B6BB57112758E3
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'PowerShell-7.4.16-win-x64.zip'
+          $runtimeDirectory = Join-Path $env:RUNNER_TEMP 'PowerShell-7.4.16-win-x64'
+          Invoke-WebRequest -Uri 'https://github.com/PowerShell/PowerShell/releases/download/v7.4.16/PowerShell-7.4.16-win-x64.zip' -OutFile $archive
+          $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if (-not [string]::Equals($actualHash, $env:POWERSHELL_7416_SHA256, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "PowerShell 7.4.16 archive digest mismatch: $actualHash"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $runtimeDirectory
+          $runtime = Join-Path $runtimeDirectory 'pwsh.exe'
+          $version = (& $runtime -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()').Trim()
+          if ($version -ne '7.4.16') { throw "Expected PowerShell 7.4.16, found $version." }
+          "POWERSHELL_7416=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install pinned Pester
+        shell: pwsh
+        run: |
+          $install = @'
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 5.7.1 -Force
+          if ((Get-Module Pester).Version -ne [version]'5.7.1') { throw 'Pester 5.7.1 was not loaded.' }
+          '@
+          & $env:POWERSHELL_7416 -NoLogo -NoProfile -Command $install
+          if ($LASTEXITCODE -ne 0) { throw "Pester installation failed with exit code $LASTEXITCODE." }
+
+      - name: Verify Defender RBAC snapshot collector on Windows and PowerShell 7.4
+        shell: pwsh
+        run: |
+          & $env:POWERSHELL_7416 -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'
+          if ($LASTEXITCODE -ne 0) { throw "Pester failed with exit code $LASTEXITCODE." }
+
+  powershell-unix:
+    name: PowerShell collector on ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: Linux x64
+            archive: powershell-7.4.16-linux-x64.tar.gz
+            sha256: a3c06b24b548224f1fd0054dc21120464fe5c0dc1709a74134c5eb515d763862
+          - os: ubuntu-24.04-arm
+            label: Linux arm64
+            archive: powershell-7.4.16-linux-arm64.tar.gz
+            sha256: 9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06
+          - os: macos-15
+            label: macOS arm64
+            archive: powershell-7.4.16-osx-arm64.tar.gz
+            sha256: d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install runtime dependencies for import-contract tests
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install checksum-pinned PowerShell 7.4 LTS
+        shell: bash
+        env:
+          POWERSHELL_ARCHIVE: ${{ matrix.archive }}
+          POWERSHELL_ARCHIVE_SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/$POWERSHELL_ARCHIVE"
+          runtime_directory="$RUNNER_TEMP/powershell-7.4.16"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            "https://github.com/PowerShell/PowerShell/releases/download/v7.4.16/$POWERSHELL_ARCHIVE"
+          if command -v sha256sum >/dev/null; then
+            actual_hash="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          else
+            actual_hash="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
+          fi
+          if [ "$actual_hash" != "$POWERSHELL_ARCHIVE_SHA256" ]; then
+            echo "PowerShell 7.4.16 archive digest mismatch: $actual_hash" >&2
+            exit 1
+          fi
+          mkdir -p "$runtime_directory"
+          tar -xzf "$archive" -C "$runtime_directory"
+          chmod +x "$runtime_directory/pwsh"
+          version="$("$runtime_directory/pwsh" -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' | tr -d '\r\n')"
+          if [ "$version" != "7.4.16" ]; then
+            echo "Expected PowerShell 7.4.16, found $version." >&2
+            exit 1
+          fi
+          echo "POWERSHELL_7416=$runtime_directory/pwsh" >> "$GITHUB_ENV"
+
+      - name: Install pinned Pester
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command "Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck; Import-Module Pester -RequiredVersion 5.7.1 -Force; if ((Get-Module Pester).Version -ne [version]'5.7.1') { throw 'Pester 5.7.1 was not loaded.' }"
+
+      - name: Verify Defender RBAC snapshot collector on ${{ matrix.label }} and PowerShell 7.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'

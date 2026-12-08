@@ -1,0 +1,549 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/project-envelope/2",
+  "title": "Defender XDR RBAC project envelope",
+  "type": "object",
+  "required": ["kind", "envelopeVersion", "exportedAt", "producer", "project"],
+  "properties": {
+    "kind": { "const": "defender-rbac-project" },
+    "envelopeVersion": { "const": 2 },
+    "exportedAt": { "type": "string", "format": "date-time" },
+    "producer": { "$ref": "#/$defs/producer" },
+    "project": { "$ref": "#/$defs/project" }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "nonBlankString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "boundedString": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "semanticVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "nullableDateTime": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "sourcePresence": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["observed", "absent-non-authoritative"] },
+        "observedAt": { "type": "string", "format": "date-time" },
+        "absentAt": { "type": "string", "format": "date-time" },
+        "sourceName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "sourceRevision": { "type": "integer", "minimum": 0 },
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 240 }
+      },
+      "additionalProperties": false
+    },
+    "stringSet": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/nonBlankString" },
+      "uniqueItems": true,
+      "maxItems": 20000
+    },
+    "producer": {
+      "type": "object",
+      "required": ["name", "release", "schemaVersion"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "release": { "$ref": "#/$defs/nonBlankString" },
+        "schemaVersion": { "$ref": "#/$defs/semanticVersion" }
+      },
+      "additionalProperties": true
+    },
+    "project": {
+      "type": "object",
+      "required": ["schemaVersion", "meta", "principals", "roles", "deviceGroups", "importedEntraRoles"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/semanticVersion" },
+        "meta": { "$ref": "#/$defs/meta" },
+        "appearance": { "$ref": "#/$defs/appearance" },
+        "settings": { "$ref": "#/$defs/settings" },
+        "workloads": { "$ref": "#/$defs/workloads" },
+        "catalogOverrides": { "$ref": "#/$defs/catalogOverrides" },
+        "principals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/principal" },
+          "maxItems": 20000
+        },
+        "roles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/role" },
+          "maxItems": 5000
+        },
+        "deviceGroups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deviceGroup" },
+          "maxItems": 2000
+        },
+        "importedEntraRoles": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/importedEntraRole" },
+          "maxItems": 5000
+        },
+        "communityPolicyPacks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/communityPolicyPackRecord" },
+          "maxItems": 50
+        },
+        "findingReviews": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/findingReviewRecord" },
+          "maxItems": 5000
+        },
+        "evidenceVerifications": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidenceVerificationReceipt" },
+          "maxItems": 25
+        },
+        "sync": { "$ref": "#/$defs/sync" },
+        "graphImports": { "$ref": "#/$defs/graphImports" },
+        "audit": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/auditEvent" },
+          "maxItems": 150
+        }
+      },
+      "additionalProperties": true
+    },
+    "meta": {
+      "type": "object",
+      "required": ["tenantName"],
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 240 },
+        "tenantName": { "$ref": "#/$defs/nonBlankString" },
+        "contextKind": { "enum": ["demo", "local", "file", "live", "scenario"] },
+        "mode": { "enum": ["design", "actual", "review", "simulation", "snapshot-readonly", "live-readonly"] },
+        "catalogDate": { "type": "string", "format": "date" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": true
+    },
+    "appearance": {
+      "type": "object",
+      "properties": {
+        "appName": { "$ref": "#/$defs/nonBlankString" },
+        "subtitle": { "$ref": "#/$defs/boundedString" },
+        "colorPreset": { "$ref": "#/$defs/nonBlankString" },
+        "defaultTheme": { "enum": ["light", "dark"] },
+        "lightAction": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "lightInteraction": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "darkAction": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "darkInteraction": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "logoDataUrl": { "type": "string", "maxLength": 760000 },
+        "logoFileName": { "type": "string", "maxLength": 180 }
+      },
+      "additionalProperties": true
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "activeView": { "enum": ["overview", "matrix", "access", "plan", "graph", "scopes", "entra", "io", "audit", "manual"] },
+        "theme": { "enum": ["light", "dark"] },
+        "matrixSource": { "type": "string" },
+        "matrixSources": { "$ref": "#/$defs/stringSet" },
+        "matrixWorkload": { "type": "string" },
+        "matrixWorkloads": { "$ref": "#/$defs/stringSet" },
+        "matrixRoleIds": { "$ref": "#/$defs/stringSet" },
+        "matrixQuery": { "type": "string", "maxLength": 500 },
+        "matrixHideEmpty": { "type": "boolean" },
+        "entraQuery": { "type": "string", "maxLength": 500 },
+        "entraCategory": { "type": "string" },
+        "entraCategories": { "$ref": "#/$defs/stringSet" },
+        "entraRoleIds": { "$ref": "#/$defs/stringSet" },
+        "scopeQuery": { "type": "string", "maxLength": 500 },
+        "scopeGroupIds": { "$ref": "#/$defs/stringSet" },
+        "scopePage": { "type": "integer", "minimum": 0, "maximum": 39 },
+        "selectedGraphRoleId": { "type": ["string", "null"] },
+        "selectedGraphRoleIds": { "$ref": "#/$defs/stringSet" },
+        "selectedGraphNodeId": { "type": ["string", "null"] },
+        "graphRoleQuery": { "type": "string", "maxLength": 300 },
+        "graphQuery": { "type": "string", "maxLength": 500 },
+        "effectiveAccessPrincipalId": { "type": ["string", "null"] },
+        "effectiveAccessQuery": { "type": "string", "maxLength": 500 },
+        "effectiveAccessEffect": { "enum": ["all", "effective", "inactive", "indeterminate"] }
+      },
+      "additionalProperties": true
+    },
+    "workloads": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["active", "status"],
+        "properties": {
+          "active": { "type": "boolean" },
+          "status": { "$ref": "#/$defs/nonBlankString" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "catalogOverrides": {
+      "type": "object",
+      "required": ["permissions", "dataSources"],
+      "properties": {
+        "permissions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "label": { "$ref": "#/$defs/nonBlankString" },
+              "short": { "$ref": "#/$defs/nonBlankString" },
+              "description": { "$ref": "#/$defs/boundedString" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "dataSources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "name": { "$ref": "#/$defs/nonBlankString" },
+              "short": { "$ref": "#/$defs/nonBlankString" },
+              "note": { "$ref": "#/$defs/boundedString" }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "principal": {
+      "type": "object",
+      "required": ["id", "type", "displayName"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "type": { "enum": ["group", "user"] },
+        "displayName": { "$ref": "#/$defs/nonBlankString" },
+        "members": { "type": "integer", "minimum": 0 },
+        "upn": { "type": "string" },
+        "userPrincipalName": { "type": "string" },
+        "unresolved": { "type": "boolean" },
+        "sourcePresence": { "$ref": "#/$defs/sourcePresence" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "permissionMap": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/nonBlankString" },
+      "additionalProperties": { "enum": ["read", "manage", "read-manage"] }
+    },
+    "assignment": {
+      "type": "object",
+      "required": ["id", "name", "principalIds", "dataSources"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "principalIds": { "$ref": "#/$defs/stringSet" },
+        "dataSources": { "$ref": "#/$defs/stringSet" },
+        "includeFutureSources": { "type": "boolean" },
+        "dataCollections": { "$ref": "#/$defs/stringSet" },
+        "deviceScopes": { "$ref": "#/$defs/stringSet" },
+        "identityScopes": { "$ref": "#/$defs/stringSet" },
+        "cloudScopes": { "$ref": "#/$defs/stringSet" },
+        "scopeNotes": { "$ref": "#/$defs/stringSet" },
+        "assignmentType": { "$ref": "#/$defs/nonBlankString" },
+        "validFrom": { "$ref": "#/$defs/nullableDateTime" },
+        "validTo": { "$ref": "#/$defs/nullableDateTime" },
+        "reviewRequired": { "type": "boolean" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "role": {
+      "type": "object",
+      "required": ["id", "name", "permissions", "assignments"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "source": { "$ref": "#/$defs/nonBlankString" },
+        "kind": { "$ref": "#/$defs/nonBlankString" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "description": { "$ref": "#/$defs/boundedString" },
+        "permissions": { "$ref": "#/$defs/permissionMap" },
+        "assignments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/assignment" },
+          "maxItems": 5000
+        },
+        "unknownResourceActions": { "$ref": "#/$defs/stringSet" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "copiedFrom": { "type": "object" },
+        "sourcePresence": { "$ref": "#/$defs/sourcePresence" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "deviceRule": {
+      "type": "object",
+      "required": ["property", "operator", "values"],
+      "properties": {
+        "property": { "$ref": "#/$defs/nonBlankString" },
+        "operator": { "$ref": "#/$defs/nonBlankString" },
+        "values": { "$ref": "#/$defs/stringSet" }
+      },
+      "additionalProperties": true
+    },
+    "deviceGroup": {
+      "type": "object",
+      "required": ["id", "name", "rank", "rules", "accessGroupIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "description": { "$ref": "#/$defs/boundedString" },
+        "rank": { "type": ["integer", "null"], "minimum": 1, "maximum": 2000 },
+        "remediation": { "$ref": "#/$defs/nonBlankString" },
+        "rules": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/deviceRule" },
+          "maxItems": 200
+        },
+        "accessGroupIds": { "$ref": "#/$defs/stringSet" },
+        "deviceCount": { "type": "integer", "minimum": 0 },
+        "locked": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "sourcePresence": { "$ref": "#/$defs/sourcePresence" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "entraAssignment": {
+      "type": "object",
+      "required": ["id", "name", "principalIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "kind": { "$ref": "#/$defs/nonBlankString" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "principalIds": { "$ref": "#/$defs/stringSet" },
+        "directoryScopeId": { "type": ["string", "null"] },
+        "appScopeId": { "type": ["string", "null"] },
+        "startDateTime": { "$ref": "#/$defs/nullableDateTime" },
+        "endDateTime": { "$ref": "#/$defs/nullableDateTime" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "importedEntraRole": {
+      "type": "object",
+      "required": ["id"],
+      "anyOf": [
+        {
+          "required": ["displayName"],
+          "properties": { "displayName": { "$ref": "#/$defs/nonBlankString" } }
+        },
+        {
+          "required": ["name"],
+          "properties": { "name": { "$ref": "#/$defs/nonBlankString" } }
+        }
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "externalId": { "type": "string" },
+        "displayName": { "$ref": "#/$defs/nonBlankString" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "templateId": { "type": ["string", "null"] },
+        "category": { "type": "string" },
+        "effect": { "$ref": "#/$defs/boundedString" },
+        "permissions": { "$ref": "#/$defs/permissionMap" },
+        "assignments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/entraAssignment" },
+          "maxItems": 20000
+        },
+        "unknownResourceActions": { "$ref": "#/$defs/stringSet" },
+        "imported": { "type": "boolean" },
+        "sourcePresence": { "$ref": "#/$defs/sourcePresence" },
+        "raw": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "syncIssue": {
+      "type": "object",
+      "required": ["severity", "message"],
+      "properties": {
+        "severity": { "enum": ["info", "warning", "error"] },
+        "code": { "type": "string" },
+        "message": { "$ref": "#/$defs/nonBlankString" }
+      },
+      "additionalProperties": true
+    },
+    "communityPolicyPackRecord": {
+      "type": "object",
+      "required": ["kind", "schemaVersion", "id", "version", "name", "rules"],
+      "properties": {
+        "kind": { "const": "defender-rbac-community-policy-pack" },
+        "schemaVersion": { "const": "1.0.0" },
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "version": { "$ref": "#/$defs/semanticVersion" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "rules": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "type": "object" } }
+      },
+      "additionalProperties": true
+    },
+    "findingReviewRecord": {
+      "type": "object",
+      "required": ["kind", "schemaVersion", "findingId", "status", "attestations", "audit"],
+      "properties": {
+        "kind": { "const": "defender-rbac-finding-review" },
+        "schemaVersion": { "const": "1.0.0" },
+        "findingId": { "$ref": "#/$defs/nonBlankString" },
+        "status": { "enum": ["open", "triaged", "accepted-risk", "remediated", "exception"] },
+        "attestations": { "type": "array", "maxItems": 10000, "items": { "type": "object" } },
+        "audit": { "type": "array", "maxItems": 10000, "items": { "type": "object" } }
+      },
+      "additionalProperties": true
+    },
+    "evidenceVerificationReceipt": {
+      "type": "object",
+      "required": [
+        "kind",
+        "schemaVersion",
+        "id",
+        "status",
+        "verifiedAt",
+        "tenantId",
+        "projectId",
+        "bundleHash",
+        "signedAt",
+        "keyId",
+        "projectHash",
+        "trustHash",
+        "reviewStateHash",
+        "sourceProjectUpdatedAt",
+        "findingCount",
+        "reviewedFindingCount",
+        "evidenceStatus"
+      ],
+      "properties": {
+        "kind": { "const": "defender-rbac-signed-evidence-verification" },
+        "schemaVersion": { "const": "1.0.0" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "status": { "const": "verified" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "tenantId": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "bundleHash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "signedAt": { "type": "string", "format": "date-time" },
+        "keyId": { "type": "string", "pattern": "^ed25519:[A-Za-z0-9_-]{43}$" },
+        "projectHash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "trustHash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "reviewStateHash": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "sourceProjectUpdatedAt": { "$ref": "#/$defs/nullableDateTime" },
+        "findingCount": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "reviewedFindingCount": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "evidenceStatus": { "enum": ["healthy", "degraded", "unhealthy", "unknown"] }
+      },
+      "additionalProperties": false
+    },
+    "sync": {
+      "type": "object",
+      "properties": {
+        "mode": { "enum": ["local", "file", "bff", "scenario"] },
+        "status": { "enum": ["complete", "partial", "stale", "failed"] },
+        "lastUpdatedAt": { "type": "string", "format": "date-time" },
+        "sourceName": { "$ref": "#/$defs/nonBlankString" },
+        "sourceSchemaVersion": { "type": "string" },
+        "sourceRelease": { "type": "string" },
+        "snapshotId": { "type": ["string", "null"] },
+        "parentSnapshotId": { "type": ["string", "null"] },
+        "trust": { "type": "object" },
+        "bffTenantId": { "type": "string", "maxLength": 160 },
+        "bffRecordRevision": { "type": ["integer", "null"], "minimum": 0 },
+        "bffSelection": { "enum": ["latest", "last-complete"] },
+        "bffApiVersion": { "type": "string", "maxLength": 40 },
+        "publicationAvailable": { "type": "boolean" },
+        "publicationBindingMatches": { "type": "boolean" },
+        "publicationAuthenticity": { "enum": ["verified", "unverified"] },
+        "issues": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/syncIssue" },
+          "maxItems": 100
+        }
+      },
+      "additionalProperties": true
+    },
+    "graphImports": {
+      "type": "object",
+      "properties": {
+        "roleDefinitions": { "type": "array", "items": { "$ref": "#/$defs/graphRoleDefinition" }, "maxItems": 5000 },
+        "roleAssignments": { "type": "array", "items": { "$ref": "#/$defs/graphRoleAssignment" }, "maxItems": 20000 },
+        "importedAt": { "$ref": "#/$defs/nullableDateTime" }
+      },
+      "additionalProperties": true
+    },
+    "graphRoleDefinition": {
+      "type": "object",
+      "required": ["id"],
+      "anyOf": [
+        {
+          "required": ["displayName"],
+          "properties": { "displayName": { "$ref": "#/$defs/nonBlankString" } }
+        },
+        {
+          "required": ["name"],
+          "properties": { "name": { "$ref": "#/$defs/nonBlankString" } }
+        }
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "displayName": { "$ref": "#/$defs/nonBlankString" },
+        "name": { "$ref": "#/$defs/nonBlankString" },
+        "description": { "$ref": "#/$defs/boundedString" },
+        "isBuiltIn": { "type": "boolean" },
+        "rolePermissions": { "type": "array", "items": { "type": "object" }, "maxItems": 5000 },
+        "raw": { "type": "object" },
+        "provenance": { "type": "object" },
+        "sourceRecord": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "graphRoleAssignment": {
+      "type": "object",
+      "required": ["id", "roleDefinitionId"],
+      "anyOf": [
+        { "required": ["principalId"], "properties": { "principalId": { "$ref": "#/$defs/nonBlankString" } } },
+        { "required": ["principalIds"], "properties": { "principalIds": { "$ref": "#/$defs/stringSet" } } }
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "roleDefinitionId": { "$ref": "#/$defs/nonBlankString" },
+        "principalId": { "$ref": "#/$defs/nonBlankString" },
+        "principalIds": { "$ref": "#/$defs/stringSet" },
+        "displayName": { "type": "string" },
+        "appScopeIds": { "$ref": "#/$defs/stringSet" },
+        "directoryScopeId": { "type": ["string", "null"] },
+        "raw": { "type": "object" },
+        "provenance": { "type": "object" },
+        "sourceRecord": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "auditEvent": {
+      "type": "object",
+      "required": ["id", "at", "type", "title", "detail"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlankString" },
+        "at": { "type": "string", "format": "date-time" },
+        "type": { "$ref": "#/$defs/nonBlankString" },
+        "title": { "$ref": "#/$defs/nonBlankString" },
+        "detail": { "$ref": "#/$defs/boundedString" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

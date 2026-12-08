@@ -1,0 +1,126 @@
+{
+  "kind": "defender-rbac-community-policy-pack",
+  "schemaVersion": "1.0.0",
+  "id": "community.defender-xdr.change-evidence-hygiene",
+  "version": "1.0.0",
+  "name": "Change & Evidence Hygiene",
+  "description": "Project-wide findings on demo context, incomplete source coverage, missing collection time and decisions that are not yet documented.",
+  "publisher": {
+    "name": "Defender XDR Access Assurance Community Maintainers"
+  },
+  "rules": [
+    {
+      "id": "demo-context-review",
+      "title": "Do not use demo context as tenant evidence",
+      "description": "Demo data is suitable for exploration but is not evidence of a real tenant state.",
+      "severity": "info",
+      "target": "project",
+      "condition": {
+        "path": "/meta/contextKind",
+        "operator": "equals",
+        "value": "demo"
+      },
+      "message": "The project is marked as demo context.",
+      "recommendation": "Before an evidence-based approval, use a separate file snapshot or a live read-only data state with a visible trust assessment.",
+      "evidencePaths": [
+        "/meta/tenantName",
+        "/meta/contextKind",
+        "/meta/mode"
+      ],
+      "tags": [
+        "context",
+        "evidence",
+        "trust"
+      ]
+    },
+    {
+      "id": "source-status-not-complete",
+      "title": "Incomplete source coverage",
+      "description": "A source status other than complete limits conclusions about unobserved objects.",
+      "severity": "high",
+      "target": "project",
+      "condition": {
+        "path": "/sync/status",
+        "operator": "not-equals",
+        "value": "complete"
+      },
+      "message": "The project state does not report a complete source status.",
+      "recommendation": "Explain missing collections and collector errors; until authoritative evidence exists, do not interpret absence as deletion.",
+      "evidencePaths": [
+        "/sync/mode",
+        "/sync/status",
+        "/sync/issues"
+      ],
+      "tags": [
+        "completeness",
+        "evidence",
+        "trust"
+      ]
+    },
+    {
+      "id": "source-timestamp-missing",
+      "title": "Source timestamp missing",
+      "description": "Without a collection time, the freshness of the analyzed data state cannot be assessed reliably.",
+      "severity": "medium",
+      "target": "project",
+      "condition": {
+        "path": "/sync/lastUpdatedAt",
+        "operator": "not-exists"
+      },
+      "message": "The project state contains no timestamp of the last source collection.",
+      "recommendation": "Preserve a canonical UTC collection timestamp from the source and assess freshness separately from completeness and authority.",
+      "evidencePaths": [
+        "/sync/sourceName",
+        "/sync/sourceSchemaVersion",
+        "/sync/lastUpdatedAt"
+      ],
+      "tags": [
+        "evidence",
+        "freshness",
+        "trust"
+      ]
+    },
+    {
+      "id": "audit-trail-empty",
+      "title": "Change log is empty",
+      "description": "An empty audit history contains no local evidence of model or review decisions yet.",
+      "severity": "medium",
+      "target": "project",
+      "condition": {
+        "path": "/audit",
+        "operator": "empty"
+      },
+      "message": "No local change event is documented in the project.",
+      "recommendation": "Record changes and review decisions through the intended workflows and bind them in an evidence bundle.",
+      "evidencePaths": [
+        "/audit"
+      ],
+      "tags": [
+        "audit",
+        "change",
+        "evidence"
+      ]
+    },
+    {
+      "id": "finding-decisions-empty",
+      "title": "No finding decision yet",
+      "description": "Findings without an attested decision do not yet form a completed evidence-based review.",
+      "severity": "info",
+      "target": "project",
+      "condition": {
+        "path": "/findingReviews",
+        "operator": "empty"
+      },
+      "message": "The project contains no finding review attestation yet.",
+      "recommendation": "Process at least one relevant finding with evidence, owner, decision and next review step.",
+      "evidencePaths": [
+        "/findingReviews"
+      ],
+      "tags": [
+        "attestation",
+        "evidence",
+        "review"
+      ]
+    }
+  ]
+}

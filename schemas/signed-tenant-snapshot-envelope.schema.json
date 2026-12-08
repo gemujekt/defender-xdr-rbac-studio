@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/signed-tenant-snapshot-envelope/1.0.0",
+  "title": "Signed Defender XDR RBAC tenant snapshot envelope",
+  "type": "object",
+  "required": [
+    "kind",
+    "schemaVersion",
+    "tenantId",
+    "snapshotId",
+    "contentHash",
+    "signedAt",
+    "snapshot",
+    "signature"
+  ],
+  "properties": {
+    "kind": {
+      "const": "defender-rbac-signed-tenant-snapshot"
+    },
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "snapshotId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "signedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "snapshot": {
+      "$ref": "https://schemas.defender-rbac-studio.invalid/tenant-snapshot/1.0.0"
+    },
+    "signature": {
+      "type": "object",
+      "required": ["algorithm", "canonicalization", "keyId", "value"],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "canonicalization": {
+          "const": "RFC8785"
+        },
+        "keyId": {
+          "type": "string",
+          "pattern": "^ed25519:[A-Za-z0-9_-]{43}$"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{86}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

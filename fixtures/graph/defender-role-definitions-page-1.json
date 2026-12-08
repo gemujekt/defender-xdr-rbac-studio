@@ -1,0 +1,21 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#roleManagement/defender/roleDefinitions",
+  "@odata.nextLink": "https://graph.microsoft.com/beta/roleManagement/defender/roleDefinitions?$skiptoken=fixture-page-2",
+  "value": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "displayName": "SOC Incident Responder",
+      "description": "Fixture role",
+      "isBuiltIn": false,
+      "rolePermissions": [
+        {
+          "allowedResourceActions": [
+            "microsoft.xdr/secops/securitydata/securitydata-basic/read",
+            "microsoft.xdr/secops/securitydata/alerts/manage"
+          ],
+          "futureProviderField": "retained"
+        }
+      ]
+    }
+  ]
+}

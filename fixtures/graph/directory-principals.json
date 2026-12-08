@@ -1,0 +1,17 @@
+{
+  "value": [
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "displayName": "SG-XDR-SOC-EU",
+      "mail": "soc-eu@contoso.example",
+      "@odata.type": "#microsoft.graph.group"
+    },
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "displayName": "Ada Analyst",
+      "userPrincipalName": "ada.analyst@contoso.example",
+      "mail": "ada.analyst@contoso.example",
+      "@odata.type": "#microsoft.graph.user"
+    }
+  ]
+}

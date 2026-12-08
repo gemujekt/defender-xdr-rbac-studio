@@ -1,0 +1,37 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#roleManagement/directory/roleDefinitions",
+  "value": [
+    {
+      "id": "5d6b6bb7-de71-4623-b4af-96380a352509",
+      "templateId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+      "displayName": "Security Reader",
+      "description": "Can read security information and reports in Microsoft Entra ID and Microsoft 365.",
+      "isBuiltIn": true,
+      "isEnabled": true,
+      "rolePermissions": [
+        {
+          "allowedResourceActions": [
+            "microsoft.directory/auditLogs/allProperties/read",
+            "microsoft.directory/signInReports/allProperties/read"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+      "templateId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+      "displayName": "Security Administrator",
+      "description": "Can read security information and reports, and manage configuration in Microsoft Entra ID and Office 365.",
+      "isBuiltIn": true,
+      "isEnabled": true,
+      "rolePermissions": [
+        {
+          "allowedResourceActions": [
+            "microsoft.directory/applications/policies/update",
+            "microsoft.directory/auditLogs/allProperties/read"
+          ]
+        }
+      ]
+    }
+  ]
+}

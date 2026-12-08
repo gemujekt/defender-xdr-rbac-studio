@@ -1,0 +1,16 @@
+Role ID,Role external ID,Role name,Role description,Role kind,Permissions included in the role,Unmapped resource actions,Assignment ID,Assignment name,Assignment type,Principal IDs,Principal names,Data source IDs,Assigned data sources,Include future data sources,Valid from,Valid to,Device scopes,Identity scopes,Cloud scopes,Sentinel scopes,Scope evidence,Review required
+role-soc-level1,21000000-0000-4000-8000-000000000001,SOC Level 1 Analyst,"Triage and management of alerts without active remediation",custom,"Security data basics (read)
+Alerts (manage)
+Email & collaboration metadata (read)
+Vulnerability management (read)",,assignment-soc-level1-de,"Level 1, Germany",direct,grp-soc-level1,NW-SG-XDR-SOC-Level1,"endpoint; vulnerability; office; identity","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Office 365; Microsoft Defender for Identity",No,,,Arbeitsplätze Deutschland,,,,"Synthetic demo scope",No
+role-incident-responder,21000000-0000-4000-8000-000000000002,Incident Responder,"Active response for approved production areas",custom,"Security data basics (read)
+Alerts (manage)
+Response (manage)
+Basic live response (manage)
+File collection (manage)
+Vulnerability management (read)",,assignment-response-production,"Response, production",direct,"grp-soc-level2; grp-tier0-response","NW-SG-XDR-SOC-Level2; NW-SG-XDR-Tier0-Response","endpoint; vulnerability; identity; cloud","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Identity; Microsoft Defender for Cloud",No,,,"Produktionsserver; Tier 0 Systeme",ad.nordlicht.example/Operations,/subscriptions/nordlicht-production,,"Synthetic demo scope",No
+role-threat-hunter,21000000-0000-4000-8000-000000000003,Threat Hunter,"Broad read access for advanced hunting",custom,"Security data basics (read)
+Email & collaboration metadata (read)
+Email & collaboration content: Emails associated with alerts (read)
+Vulnerability management (read)
+Exposure Management (read)",,assignment-hunting-global,Global threat hunting,direct,"grp-threat-hunting; usr-mara-hoffmann","NW-SG-XDR-Threat-Hunting; mara.hoffmann@nordlicht.example","endpoint; vulnerability; office; identity; cloudApps; cloud; sentinel",All,No,,,,,,"sentinel-de; sentinel-eu","Direct user target, deliberately included for review demonstration",Yes

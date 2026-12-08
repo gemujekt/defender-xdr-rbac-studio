@@ -1,0 +1,748 @@
+{
+  "kind": "defender-rbac-project",
+  "envelopeVersion": 2,
+  "exportedAt": "2026-07-20T09:31:00.000Z",
+  "producer": {
+    "name": "Defender XDR Access Assurance Workbench Demo Data Builder",
+    "release": "0.3.0",
+    "schemaVersion": "1.1.0"
+  },
+  "project": {
+    "schemaVersion": "1.1.0",
+    "meta": {
+      "tenantId": "10000000-0000-4000-8000-000000000001",
+      "tenantName": "Nordlicht Werke, Live-Demo",
+      "contextKind": "file",
+      "mode": "review",
+      "catalogDate": "2026-12-05",
+      "createdAt": "2026-07-20T09:30:00.000Z",
+      "updatedAt": "2026-07-20T09:31:00.000Z"
+    },
+    "appearance": {
+      "appName": "RBAC Studio",
+      "subtitle": "Nordlicht Werke, synthetic live demo",
+      "colorPreset": "enterprise",
+      "defaultTheme": "light",
+      "lightAction": "#245846",
+      "lightInteraction": "#0f6cbd",
+      "darkAction": "#7bc8a3",
+      "darkInteraction": "#60a5fa",
+      "logoDataUrl": "",
+      "logoFileName": ""
+    },
+    "settings": {
+      "activeView": "overview",
+      "theme": "light",
+      "selectedGraphRoleId": "role-incident-responder",
+      "selectedGraphRoleIds": [
+        "role-incident-responder"
+      ],
+      "selectedGraphNodeId": null,
+      "effectiveAccessPrincipalId": "usr-mara-hoffmann",
+      "effectiveAccessQuery": "",
+      "effectiveAccessEffect": "all"
+    },
+    "workloads": {
+      "endpoint": {
+        "active": true,
+        "status": "active"
+      },
+      "vulnerability": {
+        "active": true,
+        "status": "active"
+      },
+      "office": {
+        "active": true,
+        "status": "active"
+      },
+      "identity": {
+        "active": true,
+        "status": "active"
+      },
+      "cloudApps": {
+        "active": false,
+        "status": "preview"
+      },
+      "cloud": {
+        "active": true,
+        "status": "always"
+      },
+      "exposure": {
+        "active": true,
+        "status": "automatic"
+      },
+      "threatIntelligence": {
+        "active": false,
+        "status": "unknown"
+      },
+      "sentinel": {
+        "active": true,
+        "status": "active"
+      }
+    },
+    "catalogOverrides": {
+      "permissions": {},
+      "dataSources": {}
+    },
+    "principals": [
+      {
+        "id": "grp-soc-level1",
+        "externalId": "41000000-0000-4000-8000-000000000001",
+        "type": "group",
+        "displayName": "NW-SG-XDR-SOC-Level1",
+        "members": 18
+      },
+      {
+        "id": "grp-soc-level2",
+        "externalId": "41000000-0000-4000-8000-000000000002",
+        "type": "group",
+        "displayName": "NW-SG-XDR-SOC-Level2",
+        "members": 9
+      },
+      {
+        "id": "grp-threat-hunting",
+        "externalId": "41000000-0000-4000-8000-000000000003",
+        "type": "group",
+        "displayName": "NW-SG-XDR-Threat-Hunting",
+        "members": 6
+      },
+      {
+        "id": "grp-vulnerability",
+        "externalId": "41000000-0000-4000-8000-000000000004",
+        "type": "group",
+        "displayName": "NW-SG-XDR-Vulnerability",
+        "members": 5
+      },
+      {
+        "id": "grp-mail-security",
+        "externalId": "41000000-0000-4000-8000-000000000005",
+        "type": "group",
+        "displayName": "NW-SG-XDR-Mail-Security",
+        "members": 7
+      },
+      {
+        "id": "grp-rbac-admin",
+        "externalId": "41000000-0000-4000-8000-000000000006",
+        "type": "group",
+        "displayName": "NW-SG-XDR-RBAC administration",
+        "members": 3
+      },
+      {
+        "id": "grp-tier0-response",
+        "externalId": "41000000-0000-4000-8000-000000000007",
+        "type": "group",
+        "displayName": "NW-SG-XDR-Tier0-Response",
+        "members": 4
+      },
+      {
+        "id": "grp-security-audit",
+        "externalId": "41000000-0000-4000-8000-000000000008",
+        "type": "group",
+        "displayName": "NW-SG-Security-Audit",
+        "members": 4
+      },
+      {
+        "id": "usr-mara-hoffmann",
+        "externalId": "42000000-0000-4000-8000-000000000001",
+        "type": "user",
+        "displayName": "Mara Hoffmann",
+        "upn": "mara.hoffmann@nordlicht.example"
+      },
+      {
+        "id": "usr-jonas-weber",
+        "externalId": "42000000-0000-4000-8000-000000000002",
+        "type": "user",
+        "displayName": "Jonas Weber",
+        "upn": "jonas.weber@nordlicht.example"
+      }
+    ],
+    "roles": [
+      {
+        "id": "role-soc-level1",
+        "externalId": "21000000-0000-4000-8000-000000000001",
+        "source": "unified",
+        "kind": "custom",
+        "name": "SOC Level 1 Analyst",
+        "description": "Triage and management of alerts without active remediation on devices or in email.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "sec.alerts": "manage",
+          "raw.email.metadata": "read",
+          "posture.vulnerability": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-soc-level1-de",
+            "name": "Level 1, Germany",
+            "principalIds": [
+              "grp-soc-level1"
+            ],
+            "dataSources": [
+              "endpoint",
+              "vulnerability",
+              "office",
+              "identity"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [],
+            "deviceScopes": [
+              "Arbeitsplätze Deutschland"
+            ],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-incident-responder",
+        "externalId": "21000000-0000-4000-8000-000000000002",
+        "source": "unified",
+        "kind": "custom",
+        "name": "Incident Responder",
+        "description": "Investigation and active response for endpoints, identities and XDR incidents.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "sec.alerts": "manage",
+          "sec.response": "manage",
+          "sec.live.basic": "manage",
+          "sec.file.collection": "manage",
+          "posture.vulnerability": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-response-production",
+            "name": "Response, production",
+            "principalIds": [
+              "grp-soc-level2",
+              "grp-tier0-response"
+            ],
+            "dataSources": [
+              "endpoint",
+              "vulnerability",
+              "identity",
+              "cloud"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [],
+            "deviceScopes": [
+              "Produktionsserver",
+              "Tier 0 Systeme"
+            ],
+            "identityScopes": [
+              "ad.nordlicht.example/Operations"
+            ],
+            "cloudScopes": [
+              "/subscriptions/nordlicht-production"
+            ],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-threat-hunter",
+        "externalId": "21000000-0000-4000-8000-000000000003",
+        "source": "unified",
+        "kind": "custom",
+        "name": "Threat Hunter",
+        "description": "Broad read access to security and raw data for advanced hunting.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "raw.email.metadata": "read",
+          "raw.email.alertContent": "read",
+          "posture.vulnerability": "read",
+          "posture.exposure": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-hunting-global",
+            "name": "Global threat hunting",
+            "principalIds": [
+              "grp-threat-hunting",
+              "usr-mara-hoffmann"
+            ],
+            "dataSources": [
+              "endpoint",
+              "vulnerability",
+              "office",
+              "identity",
+              "cloudApps",
+              "cloud",
+              "sentinel"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [
+              "sentinel-de",
+              "sentinel-eu"
+            ],
+            "deviceScopes": [],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-live-response-pilot",
+        "externalId": "21000000-0000-4000-8000-000000000004",
+        "source": "unified",
+        "kind": "custom",
+        "name": "Advanced Live Response Pilot",
+        "description": "Targeted pilot profile that deliberately contains a permission combination that needs review.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "sec.live.advanced": "manage"
+        },
+        "assignments": [
+          {
+            "id": "assignment-live-response-lab",
+            "name": "Live response, security lab",
+            "principalIds": [
+              "usr-jonas-weber"
+            ],
+            "dataSources": [
+              "endpoint"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [],
+            "deviceScopes": [
+              "Security Labor"
+            ],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-vulnerability-manager",
+        "externalId": "21000000-0000-4000-8000-000000000005",
+        "source": "unified",
+        "kind": "custom",
+        "name": "Vulnerability Manager",
+        "description": "Vulnerability management with exceptions, remediation and security baselines.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "posture.vulnerability": "read",
+          "posture.exception": "manage",
+          "posture.remediation": "manage",
+          "posture.application": "manage",
+          "posture.baseline": "manage",
+          "posture.exposure": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-vulnerability",
+            "name": "Vulnerability management",
+            "principalIds": [
+              "grp-vulnerability"
+            ],
+            "dataSources": [
+              "endpoint",
+              "vulnerability",
+              "exposure"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [],
+            "deviceScopes": [
+              "Produktionsserver",
+              "Arbeitsplätze Deutschland"
+            ],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-mail-incident-specialist",
+        "externalId": "21000000-0000-4000-8000-000000000006",
+        "source": "unified",
+        "kind": "custom",
+        "name": "Mail Incident Specialist",
+        "description": "Email investigation, quarantine and targeted response actions in Defender for Office 365.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "sec.alerts": "manage",
+          "sec.response": "manage",
+          "sec.email.quarantine": "manage",
+          "sec.email.advanced": "manage",
+          "raw.email.metadata": "read",
+          "raw.email.content": "read",
+          "raw.email.alertContent": "read",
+          "raw.email.quarantineContent": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-mail-response",
+            "name": "Mail Response",
+            "principalIds": [
+              "grp-mail-security"
+            ],
+            "dataSources": [
+              "office"
+            ],
+            "includeFutureSources": false,
+            "dataCollections": [],
+            "deviceScopes": [],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      },
+      {
+        "id": "role-rbac-administrator",
+        "externalId": "21000000-0000-4000-8000-000000000007",
+        "source": "unified",
+        "kind": "custom",
+        "name": "XDR RBAC Administrator",
+        "description": "Delegated maintenance of Unified RBAC roles without operational response permissions.",
+        "permissions": {
+          "auth.authorization": "manage",
+          "auth.core": "read",
+          "auth.system": "read"
+        },
+        "assignments": [
+          {
+            "id": "assignment-rbac-administration",
+            "name": "RBAC administration",
+            "principalIds": [
+              "grp-rbac-admin"
+            ],
+            "dataSources": [
+              "endpoint",
+              "vulnerability",
+              "office",
+              "identity",
+              "cloudApps",
+              "cloud",
+              "exposure",
+              "sentinel"
+            ],
+            "includeFutureSources": true,
+            "dataCollections": [
+              "sentinel-de",
+              "sentinel-eu"
+            ],
+            "deviceScopes": [],
+            "identityScopes": [],
+            "cloudScopes": [],
+            "scopeNotes": [
+              "Synthetic demo scope; review before adopting into a tenant"
+            ],
+            "assignmentType": "direct",
+            "validFrom": null,
+            "validTo": null,
+            "reviewRequired": false
+          }
+        ],
+        "unknownResourceActions": [],
+        "createdAt": "2026-07-20T09:30:00.000Z",
+        "updatedAt": "2026-07-20T09:30:00.000Z"
+      }
+    ],
+    "deviceGroups": [
+      {
+        "id": "device-group-tier0",
+        "externalId": "51000000-0000-4000-8000-000000000001",
+        "name": "Tier 0 Systeme",
+        "description": "Domain controllers and privileged administration systems.",
+        "rank": 1,
+        "remediation": "Semi - approval required for all folders",
+        "rules": [
+          {
+            "property": "tag",
+            "operator": "equals",
+            "values": [
+              "Tier0"
+            ]
+          },
+          {
+            "property": "domain",
+            "operator": "endsWith",
+            "values": [
+              "priv.nordlicht.example"
+            ]
+          }
+        ],
+        "accessGroupIds": [
+          "grp-tier0-response"
+        ],
+        "deviceCount": 34,
+        "locked": false,
+        "isDefault": false
+      },
+      {
+        "id": "device-group-production",
+        "externalId": "51000000-0000-4000-8000-000000000002",
+        "name": "Produktionsserver",
+        "description": "Production Windows and Linux servers.",
+        "rank": 2,
+        "remediation": "Semi - approval required for system folders",
+        "rules": [
+          {
+            "property": "tag",
+            "operator": "equals",
+            "values": [
+              "Produktion"
+            ]
+          },
+          {
+            "property": "osPlatform",
+            "operator": "in",
+            "values": [
+              "WindowsServer",
+              "Linux"
+            ]
+          }
+        ],
+        "accessGroupIds": [
+          "grp-soc-level2",
+          "grp-tier0-response"
+        ],
+        "deviceCount": 412,
+        "locked": false,
+        "isDefault": false
+      },
+      {
+        "id": "device-group-workstations-de",
+        "externalId": "51000000-0000-4000-8000-000000000003",
+        "name": "Arbeitsplätze Deutschland",
+        "description": "Managed client devices at the German sites.",
+        "rank": 3,
+        "remediation": "Full remediation",
+        "rules": [
+          {
+            "property": "tag",
+            "operator": "startsWith",
+            "values": [
+              "DE-"
+            ]
+          },
+          {
+            "property": "osPlatform",
+            "operator": "in",
+            "values": [
+              "Windows10",
+              "Windows11",
+              "macOS"
+            ]
+          }
+        ],
+        "accessGroupIds": [
+          "grp-soc-level1",
+          "grp-soc-level2",
+          "grp-threat-hunting"
+        ],
+        "deviceCount": 5378,
+        "locked": false,
+        "isDefault": false
+      },
+      {
+        "id": "device-group-security-lab",
+        "externalId": "51000000-0000-4000-8000-000000000004",
+        "name": "Security Labor",
+        "description": "Isolated analysis and evaluation systems.",
+        "rank": 4,
+        "remediation": "No automated response",
+        "rules": [
+          {
+            "property": "tag",
+            "operator": "equals",
+            "values": [
+              "Security-Lab"
+            ]
+          }
+        ],
+        "accessGroupIds": [
+          "grp-threat-hunting",
+          "grp-soc-level2"
+        ],
+        "deviceCount": 73,
+        "locked": false,
+        "isDefault": false
+      },
+      {
+        "id": "device-group-ungrouped",
+        "externalId": "51000000-0000-4000-8000-000000000005",
+        "name": "Nicht gruppierte Geräte",
+        "description": "Catch-all group for devices that match no higher-ranked rule.",
+        "rank": null,
+        "remediation": "Semi - approval required for all folders",
+        "rules": [],
+        "accessGroupIds": [],
+        "deviceCount": 196,
+        "locked": true,
+        "isDefault": true
+      }
+    ],
+    "importedEntraRoles": [
+      {
+        "id": "entra-security-reader-demo",
+        "externalId": "61000000-0000-4000-8000-000000000001",
+        "displayName": "Security Reader",
+        "templateId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+        "category": "Security",
+        "effect": "Read-only portal access with documented workload-specific exceptions.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "raw.email.metadata": "read",
+          "posture.vulnerability": "read",
+          "posture.exposure": "read",
+          "auth.core": "read",
+          "auth.system": "read"
+        },
+        "assignments": [
+          {
+            "id": "entra-assignment-security-reader",
+            "kind": "direct",
+            "name": "Security audit, direct",
+            "principalIds": [
+              "grp-security-audit"
+            ],
+            "directoryScopeId": "/",
+            "appScopeId": null,
+            "startDateTime": null,
+            "endDateTime": null
+          }
+        ],
+        "unknownResourceActions": [],
+        "imported": true
+      },
+      {
+        "id": "entra-security-admin-demo",
+        "externalId": "61000000-0000-4000-8000-000000000002",
+        "displayName": "Security Administrator",
+        "templateId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+        "category": "Privileged",
+        "effect": "Privileged security administration; eligible through PIM only in the demo.",
+        "permissions": {
+          "sec.data.basic": "read",
+          "sec.alerts": "manage",
+          "sec.response": "manage",
+          "auth.authorization": "manage",
+          "auth.core": "manage",
+          "auth.system": "manage"
+        },
+        "assignments": [
+          {
+            "id": "entra-assignment-security-admin-eligible",
+            "kind": "pim-eligible",
+            "name": "RBAC administration, PIM eligible",
+            "principalIds": [
+              "grp-rbac-admin"
+            ],
+            "directoryScopeId": "/",
+            "appScopeId": null,
+            "startDateTime": "2026-07-20T09:30:00.000Z",
+            "endDateTime": null
+          }
+        ],
+        "unknownResourceActions": [],
+        "imported": true
+      }
+    ],
+    "communityPolicyPacks": [],
+    "findingReviews": [],
+    "evidenceVerifications": [],
+    "sync": {
+      "mode": "file",
+      "status": "complete",
+      "lastUpdatedAt": "2026-07-20T09:31:00.000Z",
+      "sourceName": "Nordlicht Werke demo import",
+      "sourceSchemaVersion": "1.1.0",
+      "sourceRelease": "0.3.0",
+      "snapshotId": null,
+      "parentSnapshotId": null,
+      "issues": [
+        {
+          "severity": "info",
+          "code": "synthetic-demo-data",
+          "message": "This data state contains only fictitious demonstration data."
+        }
+      ]
+    },
+    "graphImports": {
+      "roleDefinitions": [],
+      "roleAssignments": [],
+      "importedAt": null,
+      "evidence": {
+        "transitiveMemberships": [
+          {
+            "memberId": "usr-mara-hoffmann",
+            "groupId": "grp-threat-hunting",
+            "relationship": "direct",
+            "provenance": {
+              "source": "Nordlicht demo directory",
+              "evidenceId": "demo-membership-mara-hunting"
+            }
+          }
+        ]
+      }
+    },
+    "audit": [
+      {
+        "id": "audit-demo-import-created",
+        "at": "2026-07-20T09:30:00.000Z",
+        "type": "demo",
+        "title": "Live demo data state created",
+        "detail": "Synthetic project with seven Unified RBAC roles, ten assignment targets and five device scopes."
+      }
+    ]
+  }
+}

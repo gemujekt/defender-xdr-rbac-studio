@@ -1,0 +1,21 @@
+{
+  "value": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "displayName": "Duplicate page overlap",
+      "rolePermissions": []
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222223",
+      "displayName": "Security Reader Fixture",
+      "isBuiltIn": true,
+      "rolePermissions": [
+        {
+          "allowedResourceActions": [
+            "microsoft.xdr/secops/securitydata/securitydata-basic/read"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+  "value": [
+    {
+      "id": "aabbccdd00112233445566778899aabbccdd0001",
+      "computerDnsName": "ws-eu-0001.contoso.example",
+      "osPlatform": "Windows11",
+      "lastIpAddress": "10.10.20.31",
+      "lastExternalIpAddress": "203.0.113.71",
+      "healthStatus": "Active",
+      "rbacGroupId": 140,
+      "rbacGroupName": "EU Workstations"
+    },
+    {
+      "id": "aabbccdd00112233445566778899aabbccdd0002",
+      "computerDnsName": "ws-eu-0002.contoso.example",
+      "osPlatform": "Windows11",
+      "lastIpAddress": "10.10.20.32",
+      "lastExternalIpAddress": "203.0.113.72",
+      "healthStatus": "Active",
+      "rbacGroupId": 140,
+      "rbacGroupName": "EU Workstations"
+    },
+    {
+      "id": "aabbccdd00112233445566778899aabbccdd0003",
+      "computerDnsName": "srv-lab-0001.contoso.example",
+      "osPlatform": "WindowsServer2022",
+      "lastIpAddress": "10.10.30.11",
+      "lastExternalIpAddress": "203.0.113.73",
+      "healthStatus": "Active",
+      "rbacGroupId": 0,
+      "rbacGroupName": ""
+    }
+  ]
+}

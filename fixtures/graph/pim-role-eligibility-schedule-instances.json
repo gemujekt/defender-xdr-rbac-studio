@@ -1,0 +1,16 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#roleManagement/directory/roleEligibilityScheduleInstances",
+  "value": [
+    {
+      "id": "5wuT_meJvEqDLYRKL6l9VUVERERERES0r5Y4CjUlCQ-1",
+      "principalId": "44444444-4444-4444-8444-444444444444",
+      "roleDefinitionId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+      "directoryScopeId": "/",
+      "appScopeId": null,
+      "startDateTime": "2026-06-01T08:00:00Z",
+      "endDateTime": "2026-12-01T08:00:00Z",
+      "memberType": "Direct",
+      "roleEligibilityScheduleId": "5wuT_meJvEqDLYRKL6l9VUVERERERES0r5Y4CjUlCQ-1"
+    }
+  ]
+}

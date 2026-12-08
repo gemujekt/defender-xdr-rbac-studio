@@ -1,0 +1,451 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/defender-action-candidate-report/1.2.0",
+  "title": "Microsoft Defender XDR action candidate review report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schemaVersion",
+    "definitionPack",
+    "inputs",
+    "observationWindow",
+    "sourceBundles",
+    "sourceDocuments",
+    "summary",
+    "candidates",
+    "workflow",
+    "privacy",
+    "reportId",
+    "integrity"
+  ],
+  "properties": {
+    "kind": { "const": "defender-action-candidate-report" },
+    "schemaVersion": { "const": "1.2.0" },
+    "definitionPack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "actionCount", "digest"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{2,127}$" },
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "actionCount": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providedBundleCount",
+        "validatedBundleCount",
+        "uniqueBundleCount",
+        "duplicateBundleCount",
+        "providedDocumentCount",
+        "validatedDocumentCount",
+        "uniqueDocumentCount",
+        "duplicateDocumentCount"
+      ],
+      "properties": {
+        "providedBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "validatedBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "uniqueBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "duplicateBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "providedDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "validatedDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "uniqueDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "duplicateDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      },
+      "anyOf": [
+        { "properties": { "providedBundleCount": { "type": "integer", "minimum": 1 } } },
+        { "properties": { "providedDocumentCount": { "type": "integer", "minimum": 1 } } }
+      ]
+    },
+    "observationWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first", "last"],
+      "properties": {
+        "first": { "type": ["string", "null"], "format": "date-time" },
+        "last": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "sourceBundles": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/sourceBundle" }
+    },
+    "sourceDocuments": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/sourceDocument" }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unknownActionObservations",
+        "exposedActionObservations",
+        "redactedActionObservations",
+        "knownActionObservationsExcluded",
+        "candidateActionObservations",
+        "candidateCount",
+        "authenticatedBundleCount",
+        "selfAttestedBundleCount",
+        "selfAttestedDocumentCount",
+        "wordRawObservationCount",
+        "wordCandidateObservationCount",
+        "wordKnownObservationCount",
+        "wordRejectedObservationCount"
+      ],
+      "properties": {
+        "unknownActionObservations": { "$ref": "#/$defs/count" },
+        "exposedActionObservations": { "$ref": "#/$defs/count" },
+        "redactedActionObservations": { "$ref": "#/$defs/count" },
+        "knownActionObservationsExcluded": { "$ref": "#/$defs/count" },
+        "candidateActionObservations": { "$ref": "#/$defs/count" },
+        "candidateCount": { "type": "integer", "minimum": 0, "maximum": 50000 },
+        "authenticatedBundleCount": { "const": 0 },
+        "selfAttestedBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "selfAttestedDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "wordRawObservationCount": { "$ref": "#/$defs/count" },
+        "wordCandidateObservationCount": { "$ref": "#/$defs/count" },
+        "wordKnownObservationCount": { "$ref": "#/$defs/count" },
+        "wordRejectedObservationCount": { "$ref": "#/$defs/count" }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 50000,
+      "items": { "$ref": "#/$defs/candidate" }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source",
+        "inputAuthenticity",
+        "evidenceCountsAreTrustScores",
+        "reviewDecision",
+        "grantsInferred",
+        "definitionPackMutationPerformed",
+        "tenantConnectionUsed",
+        "networkRequestsPerformed"
+      ],
+      "properties": {
+        "mode": { "const": "read-only-candidate-review" },
+        "source": {
+          "enum": [
+            "sanitized-support-bundles",
+            "unassessed-action-support-bundles",
+            "microsoft-word-documents",
+            "sanitized-support-bundles-and-microsoft-word-documents",
+            "unassessed-action-support-bundles-and-microsoft-word-documents"
+          ]
+        },
+        "inputAuthenticity": { "const": "self-attested-not-verified" },
+        "evidenceCountsAreTrustScores": { "const": false },
+        "reviewDecision": { "const": "manual-primary-source-review-required" },
+        "grantsInferred": { "const": false },
+        "definitionPackMutationPerformed": { "const": false },
+        "tenantConnectionUsed": { "const": false },
+        "networkRequestsPerformed": { "const": false }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "directTenantIdentifiersIncluded",
+        "entityValuesIncluded",
+        "requestIdsIncluded",
+        "rawErrorsIncluded",
+        "inputPathsIncluded",
+        "rawActionTextIncluded"
+      ],
+      "properties": {
+        "classification": {
+          "enum": [
+            "sanitized-action-contract-metadata",
+            "untrusted-self-attested-action-metadata"
+          ]
+        },
+        "directTenantIdentifiersIncluded": { "enum": [false, "not-assessed"] },
+        "entityValuesIncluded": { "type": "boolean" },
+        "requestIdsIncluded": { "const": false },
+        "rawErrorsIncluded": { "const": false },
+        "inputPathsIncluded": { "const": false },
+        "rawActionTextIncluded": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "type": "object", "properties": { "classification": { "const": "sanitized-action-contract-metadata" } }, "required": ["classification"] },
+          "then": {
+            "properties": {
+              "directTenantIdentifiersIncluded": { "const": false },
+              "entityValuesIncluded": { "const": false },
+              "rawActionTextIncluded": { "const": false }
+            }
+          }
+        },
+        {
+          "if": { "type": "object", "properties": { "classification": { "const": "untrusted-self-attested-action-metadata" } }, "required": ["classification"] },
+          "then": {
+            "properties": {
+              "directTenantIdentifiersIncluded": { "const": "not-assessed" },
+              "entityValuesIncluded": { "const": true },
+              "rawActionTextIncluded": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "reportId": { "type": "string", "pattern": "^candidate-report:[a-f0-9]{24}$" },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "canonicalization", "profile", "digest"],
+      "properties": {
+        "algorithm": { "const": "SHA-256" },
+        "canonicalization": { "const": "RFC8785" },
+        "profile": { "const": "defender-action-candidate-report-base-v2" },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0, "maximum": 10000000 },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "bundleId": { "type": "string", "pattern": "^support:[a-f0-9]{24}$" },
+    "documentId": { "type": "string", "pattern": "^word:[a-f0-9]{24}$" },
+    "action": {
+      "type": "string",
+      "minLength": 15,
+      "maxLength": 512,
+      "pattern": "^microsoft\\.xdr/(?:\\*|[a-z0-9._-]+)(?:/(?:\\*|[a-z0-9._-]+))+$"
+    },
+    "diagnosticCode": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9.-]+$"
+    },
+    "cloud": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+    "connector": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+    "maturity": { "enum": ["supported", "limited", "preview", "experimental", "unsupported"] },
+    "authenticity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "verified"],
+      "properties": {
+        "classification": { "const": "self-attested" },
+        "verified": { "const": false }
+      }
+    },
+    "sourceBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bundleId",
+        "digest",
+        "observedAt",
+        "cloud",
+        "connector",
+        "maturity",
+        "supportMatrixVersion",
+        "definitionPackVersion",
+        "authenticity",
+        "exposedUnknownActionCount",
+        "redactedUnknownActionCount"
+      ],
+      "properties": {
+        "bundleId": { "$ref": "#/$defs/bundleId" },
+        "digest": { "$ref": "#/$defs/digest" },
+        "observedAt": { "type": "string", "format": "date-time" },
+        "cloud": { "$ref": "#/$defs/cloud" },
+        "connector": { "$ref": "#/$defs/connector" },
+        "maturity": { "$ref": "#/$defs/maturity" },
+        "supportMatrixVersion": { "type": "string", "maxLength": 64, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "definitionPackVersion": { "type": ["string", "null"], "maxLength": 64, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "authenticity": { "$ref": "#/$defs/authenticity" },
+        "exposedUnknownActionCount": { "$ref": "#/$defs/count" },
+        "redactedUnknownActionCount": { "$ref": "#/$defs/count" }
+      }
+    },
+    "sourceDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "apiVersion",
+        "documentId",
+        "digest",
+        "format",
+        "authenticity",
+        "extraction",
+        "observations",
+        "diagnostics",
+        "safety"
+      ],
+      "properties": {
+        "kind": { "const": "defender-action-word-source" },
+        "apiVersion": { "const": "1.0.0" },
+        "documentId": { "$ref": "#/$defs/documentId" },
+        "digest": { "$ref": "#/$defs/digest" },
+        "format": { "const": "docx" },
+        "authenticity": { "$ref": "#/$defs/authenticity" },
+        "extraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "archiveEntryCount",
+            "declaredUncompressedBytes",
+            "paragraphCount",
+            "tableCellCount",
+            "blockCount",
+            "actionObservationCount"
+          ],
+          "properties": {
+            "archiveEntryCount": { "type": "integer", "minimum": 1, "maximum": 512 },
+            "declaredUncompressedBytes": { "type": "integer", "minimum": 1, "maximum": 67108864 },
+            "paragraphCount": { "$ref": "#/$defs/count" },
+            "tableCellCount": { "$ref": "#/$defs/count" },
+            "blockCount": { "type": "integer", "minimum": 0, "maximum": 50000 },
+            "actionObservationCount": { "type": "integer", "minimum": 0, "maximum": 10000 }
+          }
+        },
+        "observations": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": { "$ref": "#/$defs/wordObservation" }
+        },
+        "diagnostics": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/wordDiagnostic" }
+        },
+        "safety": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "officeExecuted",
+            "macrosExecuted",
+            "externalRelationshipsResolved",
+            "embeddedObjectsExecuted",
+            "networkRequestsPerformed",
+            "archiveMembersWrittenToDisk"
+          ],
+          "properties": {
+            "officeExecuted": { "const": false },
+            "macrosExecuted": { "const": false },
+            "externalRelationshipsResolved": { "const": false },
+            "embeddedObjectsExecuted": { "const": false },
+            "networkRequestsPerformed": { "const": false },
+            "archiveMembersWrittenToDisk": { "const": false }
+          }
+        }
+      }
+    },
+    "wordObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rawAction", "normalizedAction", "classification", "location", "diagnosticCodes"],
+      "properties": {
+        "rawAction": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "normalizedAction": { "anyOf": [{ "$ref": "#/$defs/action" }, { "type": "null" }] },
+        "classification": { "enum": ["candidate", "known", "rejected"] },
+        "location": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["part", "kind", "blockIndex", "tableIndex", "cellIndex"],
+          "properties": {
+            "part": { "const": "word/document.xml" },
+            "kind": { "enum": ["paragraph", "table-cell"] },
+            "blockIndex": { "type": "integer", "minimum": 0, "maximum": 49999 },
+            "tableIndex": { "type": ["integer", "null"], "minimum": 0, "maximum": 49999 },
+            "cellIndex": { "type": ["integer", "null"], "minimum": 0, "maximum": 49999 }
+          }
+        },
+        "diagnosticCodes": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/diagnosticCode" }
+        }
+      }
+    },
+    "wordDiagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/diagnosticCode" },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "count": { "$ref": "#/$defs/count" }
+      }
+    },
+    "profileEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cloud", "connector", "bundleCount"],
+      "properties": {
+        "cloud": { "$ref": "#/$defs/cloud" },
+        "connector": { "$ref": "#/$defs/connector" },
+        "bundleCount": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "evidenceBundleCount",
+        "authenticatedEvidenceBundleCount",
+        "selfAttestedEvidenceBundleCount",
+        "evidenceDocumentCount",
+        "selfAttestedEvidenceDocumentCount",
+        "sourceBundleIds",
+        "sourceDocumentIds",
+        "profiles",
+        "rawActions",
+        "reviewState"
+      ],
+      "properties": {
+        "action": { "$ref": "#/$defs/action" },
+        "evidenceBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "authenticatedEvidenceBundleCount": { "const": 0 },
+        "selfAttestedEvidenceBundleCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "evidenceDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "selfAttestedEvidenceDocumentCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "sourceBundleIds": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/bundleId" }
+        },
+        "sourceDocumentIds": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/documentId" }
+        },
+        "profiles": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/profileEvidence" }
+        },
+        "rawActions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "reviewState": { "const": "manual-review-required" }
+      }
+    }
+  }
+}

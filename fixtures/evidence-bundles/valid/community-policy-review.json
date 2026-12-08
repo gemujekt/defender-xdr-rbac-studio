@@ -1,0 +1,434 @@
+{
+  "kind": "defender-rbac-evidence-bundle",
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-07-19T12:05:00.000Z",
+  "tenant": {
+    "displayName": "Contoso",
+    "id": "11111111-1111-4111-8111-111111111111"
+  },
+  "project": {
+    "id": "project-contoso-baseline",
+    "name": "Contoso RBAC baseline",
+    "schemaVersion": "1.1.0"
+  },
+  "integrity": {
+    "canonicalization": "RFC8785",
+    "hashAlgorithm": "SHA-256",
+    "projectHash": {
+      "profile": "defender-rbac-evidence-project/v1",
+      "value": "sha256:853f536d0c747af9c6ad81ba1b4f271a13b225ee9b60192df44aae4fb60aa41f"
+    },
+    "trustHash": {
+      "profile": "defender-rbac-evidence-trust/v1",
+      "value": "sha256:deba474f0297591f75bfeab6ada117808b40e9642268f2595ef74d08fddb232e"
+    }
+  },
+  "evidenceHealth": {
+    "apiVersion": "1.0.0",
+    "counts": {
+      "fail": 0,
+      "pass": 6,
+      "unknown": 0,
+      "warning": 0
+    },
+    "dimensions": [
+      {
+        "findings": [],
+        "id": "schema",
+        "label": "Schema",
+        "metrics": {
+          "valid": true
+        },
+        "status": "pass",
+        "summary": "Schema check passed."
+      },
+      {
+        "findings": [],
+        "id": "semantics",
+        "label": "Semantics",
+        "metrics": {
+          "valid": true
+        },
+        "status": "pass",
+        "summary": "Semantics check passed."
+      },
+      {
+        "findings": [],
+        "id": "authenticity",
+        "label": "Authenticity and integrity",
+        "metrics": {
+          "algorithm": "Ed25519",
+          "signer": "ed25519:collector-key-reference",
+          "verified": true
+        },
+        "status": "pass",
+        "summary": "Authenticity and integrity of the evidence are confirmed."
+      },
+      {
+        "findings": [],
+        "id": "completeness",
+        "label": "Completeness",
+        "metrics": {
+          "availableCollections": [
+            "deviceGroups",
+            "principals",
+            "roles"
+          ],
+          "coverage": 1,
+          "missingCollections": [],
+          "requiredCollections": [
+            "deviceGroups",
+            "principals",
+            "roles"
+          ]
+        },
+        "status": "pass",
+        "summary": "All required data collections are completely available."
+      },
+      {
+        "findings": [],
+        "id": "authority",
+        "label": "Deletion authority",
+        "metrics": {
+          "authoritative": true,
+          "authoritativeCollections": [
+            "deviceGroups",
+            "principals",
+            "roles"
+          ],
+          "coverage": 1,
+          "missingCollections": [],
+          "requiredCollections": [
+            "deviceGroups",
+            "principals",
+            "roles"
+          ]
+        },
+        "status": "pass",
+        "summary": "Deletion authority is documented for all required data collections."
+      },
+      {
+        "findings": [],
+        "id": "freshness",
+        "label": "Freshness",
+        "metrics": {
+          "ageMs": 300000,
+          "evaluatedAt": "2026-07-19T12:05:00.000Z",
+          "maxAgeMs": 900000,
+          "maxFutureSkewMs": 300000,
+          "observedAt": "2026-07-19T12:00:00.000Z",
+          "warnAfterMs": 720000
+        },
+        "status": "pass",
+        "summary": "The evidence is within the permitted freshness period."
+      }
+    ],
+    "findings": [],
+    "readyForAuthoritativeUse": true,
+    "status": "healthy"
+  },
+  "findings": [
+    {
+      "evidence": {
+        "observations": [
+          {
+            "exists": true,
+            "path": "/id",
+            "value": "user-1"
+          },
+          {
+            "exists": true,
+            "path": "/type",
+            "value": "user"
+          }
+        ],
+        "type": "policy-evaluation"
+      },
+      "id": "community-policy/community.baseline@1.2.3/direct-user/principals/user-1",
+      "message": "Use a group-based assignment for stable governance.",
+      "policyPackId": "community.baseline",
+      "policyPackVersion": "1.2.3",
+      "recommendation": "Replace the direct assignment with a reviewed group.",
+      "ruleId": "direct-user",
+      "severity": "high",
+      "source": "community-policy-pack",
+      "subject": {
+        "id": "user-1",
+        "label": "Alex",
+        "target": "principals"
+      },
+      "tags": [
+        "governance",
+        "identity"
+      ],
+      "title": "Direct user assignment",
+      "origin": {
+        "kind": "community-policy-pack",
+        "artifactId": "community.baseline",
+        "artifactVersion": "1.2.3",
+        "ruleId": "direct-user"
+      },
+      "review": {
+        "attestations": [
+          {
+            "action": "triage",
+            "actor": {
+              "displayName": "Review Lead",
+              "id": "reviewer-1"
+            },
+            "at": "2026-07-19T12:04:00.000Z",
+            "decision": "Assigned for remediation analysis",
+            "evidence": [],
+            "exception": null,
+            "findingId": "community-policy/community.baseline@1.2.3/direct-user/principals/user-1",
+            "fromStatus": "open",
+            "id": "finding-review/community-policy%2Fcommunity.baseline%401.2.3%2Fdirect-user%2Fprincipals%2Fuser-1/attestation/000001",
+            "owner": {
+              "displayName": "SOC Lead",
+              "id": "owner-soc"
+            },
+            "reReview": {
+              "dueAt": null,
+              "lastReviewedAt": "2026-07-19T12:04:00.000Z"
+            },
+            "sequence": 1,
+            "toStatus": "triaged",
+            "type": "finding-review-attestation"
+          }
+        ],
+        "audit": [
+          {
+            "action": "triage",
+            "actorId": "reviewer-1",
+            "at": "2026-07-19T12:04:00.000Z",
+            "attestationId": "finding-review/community-policy%2Fcommunity.baseline%401.2.3%2Fdirect-user%2Fprincipals%2Fuser-1/attestation/000001",
+            "findingId": "community-policy/community.baseline@1.2.3/direct-user/principals/user-1",
+            "fromStatus": "open",
+            "id": "finding-review/community-policy%2Fcommunity.baseline%401.2.3%2Fdirect-user%2Fprincipals%2Fuser-1/audit/000001",
+            "sequence": 1,
+            "toStatus": "triaged",
+            "type": "finding-review.transition"
+          }
+        ],
+        "decision": "Assigned for remediation analysis",
+        "evidence": [],
+        "exception": null,
+        "finding": {
+          "subject": {
+            "id": "user-1",
+            "label": "Alex"
+          },
+          "title": "Direct user assignment"
+        },
+        "findingId": "community-policy/community.baseline@1.2.3/direct-user/principals/user-1",
+        "kind": "defender-rbac-finding-review",
+        "owner": {
+          "displayName": "SOC Lead",
+          "id": "owner-soc"
+        },
+        "reReview": {
+          "dueAt": null,
+          "lastReviewedAt": "2026-07-19T12:04:00.000Z"
+        },
+        "schemaVersion": "1.0.0",
+        "status": "triaged"
+      }
+    },
+    {
+      "id": "built-in/broad-response/role-responder",
+      "message": "The responder role spans multiple data sources.",
+      "origin": {
+        "artifactVersion": "1.0.0",
+        "kind": "built-in-analysis"
+      },
+      "severity": "medium",
+      "subject": {
+        "id": "role-responder",
+        "label": "Security Responder",
+        "target": "roles"
+      },
+      "tags": [
+        "response",
+        "scope"
+      ],
+      "title": "Broad response surface",
+      "review": null
+    }
+  ],
+  "scenarioDiff": {
+    "affected": {
+      "assignments": [
+        {
+          "direct": false,
+          "id": "assignment-eu",
+          "qualifiedId": "roles/role-responder/assignments/assignment-eu",
+          "roleCollection": "roles",
+          "roleId": "role-responder"
+        }
+      ],
+      "counts": {
+        "assignments": 1,
+        "deviceGroups": 1,
+        "principals": 1,
+        "roles": 1,
+        "scopes": 2
+      },
+      "deviceGroups": [
+        {
+          "direct": false,
+          "id": "devices-eu",
+          "qualifiedId": "deviceGroups/devices-eu"
+        }
+      ],
+      "principals": [
+        {
+          "direct": false,
+          "id": "group-soc",
+          "qualifiedId": "principals/group-soc"
+        }
+      ],
+      "roles": [
+        {
+          "collection": "roles",
+          "direct": true,
+          "id": "role-responder",
+          "qualifiedId": "roles/role-responder"
+        }
+      ],
+      "scopes": [
+        {
+          "assignmentId": "assignment-eu",
+          "direct": false,
+          "field": "dataSources",
+          "id": "endpoint",
+          "qualifiedId": "roles/role-responder/assignments/assignment-eu/scopes/dataSources/endpoint",
+          "roleCollection": "roles",
+          "roleId": "role-responder",
+          "scopeId": "endpoint",
+          "scopeType": "data-source"
+        },
+        {
+          "assignmentId": "assignment-eu",
+          "direct": false,
+          "field": "dataSources",
+          "id": "office",
+          "qualifiedId": "roles/role-responder/assignments/assignment-eu/scopes/dataSources/office",
+          "roleCollection": "roles",
+          "roleId": "role-responder",
+          "scopeId": "office",
+          "scopeType": "data-source"
+        }
+      ]
+    },
+    "apiVersion": "1.0.0",
+    "changes": [
+      {
+        "action": "change",
+        "after": {
+          "id": "role-responder",
+          "name": "Security Responder",
+          "permissions": {
+            "alerts": "manage"
+          }
+        },
+        "before": {
+          "id": "role-responder",
+          "name": "Security Responder",
+          "permissions": {
+            "alerts": "read"
+          }
+        },
+        "changedPaths": [
+          "/permissions/alerts"
+        ],
+        "collection": "roles",
+        "id": "role-responder",
+        "path": "/roles/role-responder",
+        "qualifiedId": "roles/role-responder",
+        "resourceGroup": "roles",
+        "resourceType": "role",
+        "risk": {
+          "factors": [
+            {
+              "code": "role-permissions-expanded",
+              "level": "critical",
+              "message": "Role permissions were expanded."
+            }
+          ],
+          "level": "critical",
+          "score": 95
+        }
+      }
+    ],
+    "findings": [],
+    "hasChanges": true,
+    "risk": {
+      "factors": [
+        {
+          "code": "role-permissions-expanded",
+          "level": "critical",
+          "message": "Role permissions were expanded.",
+          "resources": [
+            "roles/role-responder"
+          ]
+        }
+      ],
+      "level": "critical",
+      "score": 95
+    },
+    "summary": {
+      "actions": {
+        "add": 0,
+        "change": 1,
+        "remove": 0
+      },
+      "affected": {
+        "assignments": 1,
+        "deviceGroups": 1,
+        "principals": 1,
+        "roles": 1,
+        "scopes": 2
+      },
+      "resources": {
+        "assignments": {
+          "add": 0,
+          "change": 0,
+          "remove": 0,
+          "total": 0
+        },
+        "deviceGroups": {
+          "add": 0,
+          "change": 0,
+          "remove": 0,
+          "total": 0
+        },
+        "principals": {
+          "add": 0,
+          "change": 0,
+          "remove": 0,
+          "total": 0
+        },
+        "roles": {
+          "add": 0,
+          "change": 1,
+          "remove": 0,
+          "total": 1
+        },
+        "scopes": {
+          "add": 0,
+          "change": 0,
+          "remove": 0,
+          "total": 0
+        }
+      },
+      "total": 1
+    },
+    "valid": true
+  },
+  "summary": {
+    "evidenceStatus": "healthy",
+    "findingCount": 2,
+    "reviewedFindingCount": 1,
+    "scenarioIncluded": true
+  }
+}

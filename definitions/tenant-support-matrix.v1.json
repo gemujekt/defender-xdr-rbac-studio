@@ -1,0 +1,59 @@
+{
+  "kind": "tenant-support-matrix",
+  "schemaVersion": "1.0.0",
+  "id": "defender-rbac-studio-tenant-support",
+  "version": "1.0.0",
+  "reviewedAt": "2026-12-05",
+  "defaults": {
+    "cloud": "global",
+    "connector": "file-snapshot"
+  },
+  "clouds": [
+    {
+      "id": "global",
+      "label": "Microsoft Global Cloud",
+      "maturity": "supported",
+      "graphOrigin": "https://graph.microsoft.com"
+    },
+    {
+      "id": "usgov",
+      "label": "Microsoft US Government L4",
+      "maturity": "experimental",
+      "graphOrigin": "https://graph.microsoft.us"
+    },
+    {
+      "id": "dod",
+      "label": "Microsoft US Government L5 (DoD)",
+      "maturity": "experimental",
+      "graphOrigin": "https://dod-graph.microsoft.us"
+    },
+    {
+      "id": "china",
+      "label": "Microsoft 365 operated by 21Vianet",
+      "maturity": "experimental",
+      "graphOrigin": "https://microsoftgraph.chinacloudapi.cn"
+    }
+  ],
+  "connectors": [
+    {
+      "id": "file-snapshot",
+      "label": "Reviewed data state from file",
+      "maturity": "supported"
+    },
+    {
+      "id": "portal-csv",
+      "label": "Microsoft portal CSV",
+      "maturity": "limited"
+    },
+    {
+      "id": "powershell-collector",
+      "label": "PowerShell exporter (read-only)",
+      "maturity": "preview"
+    },
+    {
+      "id": "connected-node",
+      "label": "Connected collection service (read-only)",
+      "maturity": "preview"
+    }
+  ]
+}

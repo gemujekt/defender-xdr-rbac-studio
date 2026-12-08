@@ -1,0 +1,18 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#roleManagement/directory/roleAssignmentScheduleInstances",
+  "value": [
+    {
+      "id": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1",
+      "principalId": "55555555-5555-4555-8555-555555555555",
+      "roleDefinitionId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
+      "directoryScopeId": "/",
+      "appScopeId": null,
+      "startDateTime": "2026-07-01T08:00:00Z",
+      "endDateTime": null,
+      "assignmentType": "Activated",
+      "memberType": "Direct",
+      "roleAssignmentOriginId": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1",
+      "roleAssignmentScheduleId": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1"
+    }
+  ]
+}

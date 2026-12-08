@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/gemujekt/defender-xdr-rbac-studio/security/advisories/new
+    about: Report vulnerabilities privately through GitHub Private Vulnerability Reporting, never as a public issue.
+  - name: Get help with setup or a data state
+    url: https://github.com/gemujekt/defender-xdr-rbac-studio/blob/main/SUPPORT.md
+    about: Read the support guide first; it explains what diagnostic data to include and what never to post publicly.
+  - name: Microsoft Defender XDR product support
+    url: https://learn.microsoft.com/defender-xdr/
+    about: This is an independent community project. Questions about Microsoft licensing, tenants or the Defender portal belong with Microsoft.

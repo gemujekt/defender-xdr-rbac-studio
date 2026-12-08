@@ -1,0 +1,50 @@
+{
+  "kind": "defender-rbac-tenant-snapshot",
+  "schemaVersion": "1.0.0",
+  "snapshotId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6",
+  "capturedAt": "2026-07-17T10:45:00.000Z",
+  "publishedAt": "2026-07-17T10:45:03.000Z",
+  "status": "complete",
+  "contentHash": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+  "producer": {
+    "name": "Defender RBAC Fixture Collector",
+    "release": "1.0.0",
+    "normalizerVersion": "defender-beta@1"
+  },
+  "requiredCollections": ["defenderRoleAssignments"],
+  "tenant": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "displayName": "Contoso Endpoint Mismatch Lab",
+    "verifiedDomains": []
+  },
+  "sources": [
+    {
+      "id": "defender-role-assignments",
+      "kind": "graph-defender",
+      "collections": ["defenderRoleAssignments"],
+      "apiVersion": "beta",
+      "endpoint": "/roleManagement/defender/roleDefinitions",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-17T10:44:55.000Z",
+      "completedAt": "2026-07-17T10:45:02.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": [],
+      "errors": []
+    }
+  ],
+  "data": {
+    "defenderRoleDefinitions": [],
+    "defenderRoleAssignments": [],
+    "defenderCustomAppScopes": [],
+    "entraRoleDefinitions": [],
+    "entraRoleAssignments": [],
+    "pimActiveInstances": [],
+    "pimEligibleInstances": [],
+    "principals": [],
+    "groupMemberships": [],
+    "devices": [],
+    "deviceGroupObservations": []
+  }
+}

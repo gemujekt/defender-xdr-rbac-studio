@@ -1,0 +1,75 @@
+name: Suggest a feature
+description: Suggest a well-founded product or quality improvement
+title: "[Feature]: "
+labels: []
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Good suggestions start with the problem and the review workflow they
+        should improve. Please do not include confidential tenant data.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Product area
+      options:
+        - Findings and review decisions
+        - Effective access and traceability
+        - Change plan, scenario comparison and scope of impact
+        - Data trust and evidence
+        - Data import, output and portability
+        - Tenant connection
+        - User interface and accessibility
+        - Community and extensibility
+        - Operations and quality
+        - Other area
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or need
+      description: Who has which problem, in which workflow and with what impact?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Desired outcome
+      description: Describe the observable outcome, not just a technical implementation.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Which workaround or other solution have you already evaluated?
+
+  - type: textarea
+    id: assurance
+    attributes:
+      label: Impact on trust and security
+      description: What does the suggestion mean for read-only operation, data provenance, unknown actions, offline use or privacy?
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Possible acceptance criteria
+      description: Optional. How can we tell that the need has been met?
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched for existing suggestions with the same goal.
+          required: true
+        - label: The suggestion contains no secrets or confidential tenant data.
+          required: true
+        - label: The suggestion does not require write access to the tenant.
+          required: true

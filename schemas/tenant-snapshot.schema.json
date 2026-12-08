@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.defender-rbac-studio.invalid/tenant-snapshot/1.0.0",
+  "title": "Defender XDR RBAC tenant snapshot",
+  "type": "object",
+  "required": [
+    "kind",
+    "schemaVersion",
+    "snapshotId",
+    "capturedAt",
+    "publishedAt",
+    "status",
+    "contentHash",
+    "producer",
+    "tenant",
+    "requiredCollections",
+    "sources",
+    "data"
+  ],
+  "properties": {
+    "kind": {
+      "const": "defender-rbac-tenant-snapshot"
+    },
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "snapshotId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "publishedAt": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "status": {
+      "enum": ["complete", "partial", "stale", "failed"]
+    },
+    "contentHash": {
+      "$ref": "#/$defs/sha256"
+    },
+    "producer": {
+      "type": "object",
+      "required": ["name", "release", "normalizerVersion"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "release": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "normalizerVersion": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "catalogVersion": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "contractFingerprint": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "tenant": {
+      "type": "object",
+      "required": ["id", "displayName"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "displayName": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "verifiedDomains": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "requiredCollections": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/collectionName" }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "collections", "apiVersion", "endpoint", "readOnly", "status", "startedAt", "completedAt", "pages", "retries", "requestIds", "errors"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "kind": {
+            "enum": ["graph-defender", "graph-entra", "graph-pim", "graph-groups", "mde-machines", "portal-evidence"]
+          },
+          "collections": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/collectionName" }
+          },
+          "apiVersion": { "type": ["string", "null"] },
+          "endpoint": { "type": ["string", "null"] },
+          "readOnly": { "const": true },
+          "status": {
+            "enum": ["complete", "partial", "forbidden", "unavailable", "failed"]
+          },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": ["string", "null"], "format": "date-time" },
+          "pages": { "type": "integer", "minimum": 0 },
+          "retries": { "type": "integer", "minimum": 0 },
+          "requestIds": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "uniqueItems": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["code", "message"],
+              "properties": {
+                "code": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                "message": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                "retryable": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "defenderRoleDefinitions",
+        "defenderRoleAssignments",
+        "defenderCustomAppScopes",
+        "entraRoleDefinitions",
+        "entraRoleAssignments",
+        "pimActiveInstances",
+        "pimEligibleInstances",
+        "principals",
+        "groupMemberships",
+        "devices",
+        "deviceGroupObservations"
+      ],
+      "properties": {
+        "defenderRoleDefinitions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defenderRoleDefinitionEntity" }
+        },
+        "defenderRoleAssignments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defenderRoleAssignmentEntity" }
+        },
+        "defenderCustomAppScopes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/defenderCustomAppScopeEntity" }
+        },
+        "entraRoleDefinitions": { "$ref": "#/$defs/entityArray" },
+        "entraRoleAssignments": { "$ref": "#/$defs/entityArray" },
+        "pimActiveInstances": { "$ref": "#/$defs/entityArray" },
+        "pimEligibleInstances": { "$ref": "#/$defs/entityArray" },
+        "principals": { "$ref": "#/$defs/entityArray" },
+        "groupMemberships": { "$ref": "#/$defs/entityArray" },
+        "devices": { "$ref": "#/$defs/entityArray" },
+        "deviceGroupObservations": { "$ref": "#/$defs/entityArray" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "collectionName": {
+      "enum": [
+        "defenderRoleDefinitions",
+        "defenderRoleAssignments",
+        "defenderCustomAppScopes",
+        "entraRoleDefinitions",
+        "entraRoleAssignments",
+        "pimActiveInstances",
+        "pimEligibleInstances",
+        "principals",
+        "groupMemberships",
+        "devices",
+        "deviceGroupObservations"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "entityMetadata": {
+      "type": "object",
+      "required": ["sourceId", "sourceKind", "capturedAt", "payload"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "sourceKind": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "rawRef": { "type": ["string", "null"] },
+        "payload": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "entityArray": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entityMetadata" }
+    },
+    "defenderRoleDefinitionEntity": {
+      "type": "object",
+      "required": ["sourceId", "sourceKind", "capturedAt", "payload"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "sourceKind": { "enum": ["graph-defender", "portal-evidence"] },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "rawRef": { "type": ["string", "null"] },
+        "payload": {
+          "type": "object",
+          "required": ["id", "displayName", "rolePermissions"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "displayName": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "description": { "type": ["string", "null"] },
+            "isBuiltIn": { "type": "boolean" },
+            "rolePermissions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["allowedResourceActions"],
+                "properties": {
+                  "allowedResourceActions": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+                  },
+                  "excludedResourceActions": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "defenderRoleAssignmentEntity": {
+      "type": "object",
+      "required": ["sourceId", "sourceKind", "capturedAt", "payload"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "sourceKind": { "enum": ["graph-defender", "portal-evidence"] },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "rawRef": { "type": ["string", "null"] },
+        "payload": {
+          "type": "object",
+          "required": ["id", "roleDefinitionId", "principalIds", "appScopeIds"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "displayName": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "roleDefinitionId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "principalIds": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+            },
+            "appScopeIds": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "defenderCustomAppScopeEntity": {
+      "type": "object",
+      "required": ["sourceId", "sourceKind", "capturedAt", "payload"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "sourceKind": { "enum": ["graph-defender", "portal-evidence"] },
+        "capturedAt": { "type": "string", "format": "date-time" },
+        "rawRef": { "type": ["string", "null"] },
+        "payload": {
+          "type": "object",
+          "required": ["id", "type"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "type": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "displayName": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "customAttributes": {
+              "oneOf": [
+                { "type": "object" },
+                { "type": "array" }
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

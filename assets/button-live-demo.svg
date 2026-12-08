@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="44" viewBox="0 0 300 44" role="img" aria-label="Try the live demo in your browser">
+  <title>Try the live demo in your browser</title>
+  <rect width="300" height="44" rx="8" fill="#2f7d32"/>
+  <text x="150" y="28" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" fill="#ffffff"><tspan font-weight="600">Try the live demo</tspan><tspan fill-opacity=".85"> in your browser</tspan></text>
+</svg>

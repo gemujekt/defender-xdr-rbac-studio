@@ -1,0 +1,136 @@
+{
+  "corpusVersion": "1.3.0",
+  "schema": "../../schemas/tenant-snapshot.schema.json",
+  "fixtures": [
+    {
+      "path": "valid/complete-canonical.json",
+      "case": "canonical-complete",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "authoritative", "authoritativeCollections": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "principals"], "contract": "compatible" },
+      "semanticEquivalenceGroup": "canonical-defender-state"
+    },
+    {
+      "path": "valid/microsoft-docs-defender-shapes.json",
+      "case": "current-microsoft-docs-defender-shapes",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "authoritative", "authoritativeCollections": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes"], "contract": "compatible" }
+    },
+    {
+      "path": "valid/complete-additive-provider-fields.json",
+      "case": "unknown-additive-provider-fields",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "authoritative", "authoritativeCollections": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "principals"], "contract": "additive" }
+    },
+    {
+      "path": "valid/complete-reordered-set-arrays.json",
+      "case": "reordered-set-arrays",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "authoritative", "authoritativeCollections": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "principals"], "contract": "compatible" },
+      "semanticEquivalenceGroup": "canonical-defender-state"
+    },
+    {
+      "path": "valid/complete-empty-collections.json",
+      "case": "empty-collections-not-null",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "authoritative", "authoritativeCollections": ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes"], "contract": "compatible" }
+    },
+    {
+      "path": "valid/partial-next-link-failure.json",
+      "case": "partial-pagination-evidence",
+      "expected": { "schema": "valid", "semantic": "valid", "authority": "non-authoritative", "authoritativeCollections": [], "contract": "compatible" }
+    },
+    {
+      "path": "invalid-schema/missing-required-collection.json",
+      "case": "missing-required-data-field",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "not-run" }
+    },
+    {
+      "path": "invalid-schema/scalar-instead-of-collection.json",
+      "case": "scalar-collection-mismatch",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "not-run" }
+    },
+    {
+      "path": "invalid-schema/null-instead-of-empty-array.json",
+      "case": "null-empty-mismatch",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "not-run" }
+    },
+    {
+      "path": "invalid-semantic/duplicate-source-ids.json",
+      "case": "duplicate-entity-identity",
+      "expected": { "schema": "valid", "semantic": "invalid", "authority": "none", "authoritativeCollections": [], "contract": "compatible" }
+    },
+    {
+      "path": "invalid-semantic/dangling-assignment-references.json",
+      "case": "dangling-role-principal-scope-references",
+      "expected": { "schema": "valid", "semantic": "invalid", "authority": "none", "authoritativeCollections": [], "contract": "compatible" }
+    },
+    {
+      "path": "invalid-semantic/wrong-tenant-and-source-ids.json",
+      "case": "provenance-id-mismatch",
+      "expected": { "schema": "valid", "semantic": "invalid", "authority": "none", "authoritativeCollections": [], "contract": "compatible" }
+    },
+    {
+      "path": "invalid-semantic/complete-with-partial-source.json",
+      "case": "complete-partial-status-contradiction",
+      "expected": { "schema": "valid", "semantic": "invalid", "authority": "none", "authoritativeCollections": [], "contract": "compatible" }
+    },
+    {
+      "path": "invalid-semantic/untrusted-graph-host.json",
+      "case": "source-attestation-untrusted-graph-host",
+      "expected": {
+        "schema": "valid",
+        "semantic": "invalid",
+        "authority": "none",
+        "authoritativeCollections": [],
+        "contract": "compatible",
+        "diagnosticCodes": ["source-endpoint-untrusted-origin"]
+      }
+    },
+    {
+      "path": "invalid-semantic/unknown-api-version.json",
+      "case": "source-attestation-unknown-api-version",
+      "expected": {
+        "schema": "valid",
+        "semantic": "invalid",
+        "authority": "none",
+        "authoritativeCollections": [],
+        "contract": "compatible",
+        "diagnosticCodes": ["source-api-version-unsupported"]
+      }
+    },
+    {
+      "path": "invalid-semantic/collection-endpoint-mismatch.json",
+      "case": "source-attestation-collection-endpoint-mismatch",
+      "expected": {
+        "schema": "valid",
+        "semantic": "invalid",
+        "authority": "none",
+        "authoritativeCollections": [],
+        "contract": "compatible",
+        "diagnosticCodes": ["source-endpoint-collection-mismatch"]
+      }
+    },
+    {
+      "path": "contract-drift/role-definition-missing-role-permissions.json",
+      "case": "removed-required-provider-field",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "breaking" }
+    },
+    {
+      "path": "contract-drift/role-permissions-type-changed.json",
+      "case": "provider-field-type-change",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "breaking" }
+    },
+    {
+      "path": "contract-drift/assignment-role-reference-renamed.json",
+      "case": "provider-field-rename",
+      "expected": { "schema": "invalid", "semantic": "not-run", "authority": "none", "authoritativeCollections": [], "contract": "breaking" }
+    },
+    {
+      "path": "legacy/legacy-1.1-template.json",
+      "case": "legacy-template-to-1.0-review-only",
+      "expected": {
+        "schema": "valid",
+        "migration": { "required": true, "fromSchemaVersion": "1.1.0", "targetSchemaVersion": "1.0.0", "mode": "review-only", "result": "valid" },
+        "semantic": "valid",
+        "authority": "non-authoritative",
+        "authoritativeCollections": [],
+        "contract": "compatible"
+      }
+    }
+  ]
+}

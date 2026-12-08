@@ -1,0 +1,19 @@
+# CODEOWNERS for defender-xdr-rbac-studio
+#
+# The sole maintainer owns the whole repository. The explicit entries below keep
+# maintainer review mandatory for the trust, schema and security boundaries even
+# after further maintainers or broader rules are added.
+
+# Overall ownership
+* @gemujekt
+
+# Trust, schema and security boundaries (maintainer review required)
+/schemas/ @gemujekt
+/src/domain/ @gemujekt
+/src/infrastructure/integrity/ @gemujekt
+/src/infrastructure/http/ @gemujekt
+/src/infrastructure/auth/ @gemujekt
+/scripts/check-release-readiness.mjs @gemujekt
+/SECURITY.md @gemujekt
+/GOVERNANCE.md @gemujekt
+/LICENSE @gemujekt

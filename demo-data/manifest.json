@@ -1,0 +1,80 @@
+{
+  "kind": "defender-rbac-live-demo-manifest",
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-07-20T09:31:00.000Z",
+  "classification": "synthetic-demo-data-only",
+  "tenant": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "displayName": "Nordlicht Werke, Live-Demo",
+    "realTenantData": false
+  },
+  "files": [
+    {
+      "path": "01-nordlicht-werke-demo-project.json",
+      "bytes": 22852,
+      "sha256": "6ee092e5009af50aa036074620b39f48f9c0db316be14404372d87955a20cf99",
+      "expected": {
+        "contract": "project",
+        "valid": true
+      }
+    },
+    {
+      "path": "02-nordlicht-werke-valid-tenant-snapshot.json",
+      "bytes": 13850,
+      "sha256": "cf1262d2dae9012417daafb83b06f78db5417c0757d35d42f343f39c5d06d064",
+      "expected": {
+        "contract": "tenant-snapshot",
+        "valid": true,
+        "integrity": "pass"
+      }
+    },
+    {
+      "path": "03-nordlicht-werke-graph-bundle.json",
+      "bytes": 9368,
+      "sha256": "675a925473bd65f3535b35ee16c9e27ff7bcedb874c7c1b4a374a8f10cfa5fc4",
+      "expected": {
+        "contract": "graph-bundle",
+        "valid": true,
+        "authority": "review-only"
+      }
+    },
+    {
+      "path": "04-nordlicht-werke-portal-export.csv",
+      "bytes": 2377,
+      "sha256": "20f5f8ffb01948b8e2c2dd13228f7293114b3d78b55a7e9687947b140fd53341",
+      "expected": {
+        "contract": "portal-csv",
+        "rows": 3
+      }
+    },
+    {
+      "path": "05-nordlicht-werke-extended-tenant-snapshot.json",
+      "bytes": 23941,
+      "sha256": "eee865d8ed7bcc6f0524dba286686b9ae8e6bf483554205e00aac6a44caeedab",
+      "expected": {
+        "contract": "tenant-snapshot",
+        "valid": true,
+        "integrity": "pass"
+      }
+    },
+    {
+      "path": "90-invalid-semantic-unresolved-assignment.json",
+      "bytes": 13798,
+      "sha256": "307f486a829b2eba05acd5e4e4745b5c7f98cdf5cd9d4655d7d3b84b0b85c109",
+      "expected": {
+        "contract": "tenant-snapshot",
+        "valid": false,
+        "integrity": "pass",
+        "diagnosticCode": "unresolved-reference"
+      }
+    },
+    {
+      "path": "README.md",
+      "bytes": 7517,
+      "sha256": "e40c37c953ef5defe6c8fa2db21c7b48bdbbe909f2ec98a8470ac8677129419d",
+      "expected": {
+        "contract": "documentation"
+      }
+    }
+  ]
+}
