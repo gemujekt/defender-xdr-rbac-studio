@@ -740,4 +740,15 @@ for(const row of workloadCatalog){
 }
 assert.match(html,/data-workload-section[\s\S]{0,2000}data-workload-role/,"workload role mappings must be rendered as searchable rows");
 
+// Markdown table cells: a backslash must be escaped before the pipe, otherwise
+// a value ending in "\" would un-escape the cell separator.
+const markdownCellSource=presentationTemplate.match(/function md\(value\) \{ return ([^\n]+?); \}\n/u);
+assert.ok(markdownCellSource,"the Markdown cell escaper must stay a single testable expression");
+const markdownCell=new Function("value",`return ${markdownCellSource[1]};`);
+assert.equal(markdownCell("a|b"),"a\\|b");
+assert.equal(markdownCell("a\\|b"),"a\\\\\\|b","a literal backslash must not swallow the pipe escape");
+assert.equal(markdownCell("C:\\Temp\\"),"C:\\\\Temp\\\\");
+assert.equal(markdownCell("line one\r\nline two"),"line one line two");
+assert.equal(markdownCell(null),"");
+
 console.log(`layout/editability e2e ok: ${fixtureDocument.pageCount} standard page, ${largeDocument.pageCount} paginated pages, protected editing and no node or edge collisions`);

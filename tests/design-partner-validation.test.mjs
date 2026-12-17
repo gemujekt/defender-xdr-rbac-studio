@@ -357,10 +357,22 @@ for (const invalidSemver of ["1.0.0-..", "1.0.0-01", "1.0.0+a..b", "1.0.0-alpha.
   assert.ok(result.diagnostics.some(item => item.code === "contract.semver"), `${invalidSemver} must be rejected`);
 }
 
-const completeSemver = passingRun();
-completeSemver.candidate.packageVersion = "1.0.0-alpha.1+build.01";
-result = evaluateDesignPartnerValidationRun(completeSemver);
-assert.equal(result.passed, true, JSON.stringify(result.diagnostics, null, 2));
+for (const validSemver of ["1.0.0-alpha.1+build.01", "1.0.0-0a", "1.0.0-01a", "1.0.0--", "1.0.0-x-y-z.--", "1.0.0-rc.1", "10.20.30"]) {
+  const completeSemver = passingRun();
+  completeSemver.candidate.packageVersion = validSemver;
+  result = evaluateDesignPartnerValidationRun(completeSemver);
+  assert.equal(result.passed, true, `${validSemver}: ${JSON.stringify(result.diagnostics, null, 2)}`);
+}
+
+// A crafted pre-release must be rejected in linear time, not by exponential
+// backtracking over ambiguous identifier matches.
+const backtrackingSemver = passingRun();
+backtrackingSemver.candidate.packageVersion = `0.0.0-0.${"--.".repeat(4000)}!`;
+const backtrackingStarted = process.hrtime.bigint();
+result = evaluateDesignPartnerValidationRun(backtrackingSemver);
+const backtrackingMilliseconds = Number(process.hrtime.bigint() - backtrackingStarted) / 1e6;
+assert.ok(result.diagnostics.some(item => item.code === "contract.semver"));
+assert.ok(backtrackingMilliseconds < 1000, `semver validation took ${backtrackingMilliseconds} ms`);
 
 const incompleteAccessibilityCoverage = passingRun();
 incompleteAccessibilityCoverage.accessibility[0].coverage = ["C1"];

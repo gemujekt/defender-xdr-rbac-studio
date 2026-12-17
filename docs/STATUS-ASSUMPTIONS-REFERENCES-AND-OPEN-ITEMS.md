@@ -3,7 +3,7 @@
 Updated: 6 December 2026  
 Coverage validation against Microsoft Learn: 5 December 2026 (`docs/product/defender-coverage-validation-2026-12.md`)
 
-Valid for: Defender XDR Access Assurance Workbench 0.4.0  
+Valid for: Defender XDR Access Assurance Workbench 0.4.1  
 Machine-readable evidence baseline: `docs/current-evidence-baseline.json`
 
 ## Purpose and authority

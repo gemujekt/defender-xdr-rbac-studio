@@ -1,7 +1,7 @@
 # Guide: Create a Defender RBAC snapshot and work with it in the assurance workbench
 
 Updated: 6 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.0  
+Valid for: Defender XDR Access Assurance Workbench 0.4.1  
 Export script: `Export-DefenderRbacSnapshot.ps1`  
 Collection service: `scripts/run-tenant-snapshot-sync.mjs`  
 License: Apache-2.0
@@ -97,20 +97,20 @@ actual delivered package name, for example `20260927`.
 macOS or Linux:
 
 ```bash
-shasum -a 256 -c defender-xdr-rbac-studio-0.4.0-delivery-YYYYMMDD.zip.sha256
+shasum -a 256 -c defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip.sha256
 ```
 
 Expected output:
 
 ```text
-defender-xdr-rbac-studio-0.4.0-delivery-YYYYMMDD.zip: OK
+defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip: OK
 ```
 
 Windows PowerShell:
 
 ```powershell
-$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.0-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
-$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.0-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
+$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $actual -eq $expected
 ```
 
@@ -216,7 +216,7 @@ Set-Location '<path-to-unpacked-package>\source'
 Example on Windows:
 
 ```powershell
-Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.0-delivery-YYYYMMDD\source'
+Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD\source'
 ```
 
 Record the Application (client) ID of your operator-owned public-client app. It

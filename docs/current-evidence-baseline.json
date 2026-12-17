@@ -4,7 +4,7 @@
   "application": {
     "name": "Defender XDR Access Assurance Workbench",
     "packageName": "defender-xdr-rbac-studio",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "snapshotSchemaVersion": "1.0.0",
     "actionMappingVersion": "3.0.0"
   },

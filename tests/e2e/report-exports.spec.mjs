@@ -76,7 +76,7 @@ test("document exports show product identity, affected objects and review decisi
   expect(markdown.name).toMatch(new RegExp(`^defender-rbac-report-contoso-demo-${datePattern}\\.md$`, "u"));
   const md = await readFile(markdown.path, "utf8");
   expect(md).toMatch(/^# RBAC review report – Contoso-Demo$/mu);
-  expect(md).toContain("Defender XDR · Access Assurance Workbench · release 0.4.0");
+  expect(md).toContain("Defender XDR · Access Assurance Workbench · release 0.4.1");
   const futureRows = md.split("\n").filter(line => line.includes("**Future data sources automatically included**"));
   expect(futureRows).toHaveLength(2);
   expect(futureRows.some(line => line.includes("| Threat hunting · Global threat hunting |"))).toBe(true);
@@ -94,7 +94,7 @@ test("document exports show product identity, affected objects and review decisi
   const html = await readFile(report.path, "utf8");
   expect(html).toContain("<title>RBAC review report – Contoso-Demo</title>");
   expect(html).toContain("@page{size:A4 landscape");
-  expect(html).toContain("release 0.4.0");
+  expect(html).toContain("release 0.4.1");
   expect(html).toContain('<span class="badge medium">Exception</span>');
   expect(html).not.toContain("Data source activation state");
   expect(html).not.toMatch(/#f0ede8|#f5f5f3|#faece7;border:1px solid #d85a30/u);

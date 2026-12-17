@@ -203,8 +203,8 @@ function safeSource(relativePath) {
   return absolute;
 }
 
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+function run(command, args, cwd, env = process.env) {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", env });
   if (result.status !== 0) {
     throw new Error(`${command} failed (${result.status}): ${(result.stderr || result.stdout).trim()}`);
   }
@@ -466,7 +466,9 @@ export function buildTechnicalDelivery(options) {
     .map(file => normalizedPath(relative(temporaryRoot, file)))
     .sort((left, right) => left.localeCompare(right, "en"));
   mkdirSync(dirname(archivePath), { recursive: true });
-  run("zip", ["-X", "-q", "-9", archivePath, ...archiveEntries], temporaryRoot);
+  // zip stores DOS timestamps in local time; pin the zone so the archive is
+  // byte-identical on every build machine.
+  run("zip", ["-X", "-q", "-9", archivePath, ...archiveEntries], temporaryRoot, { ...process.env, TZ: "UTC" });
   run("unzip", ["-tq", archivePath], projectRoot);
   const archivedEntries = run("unzip", ["-Z1", archivePath], projectRoot)
     .split("\n")

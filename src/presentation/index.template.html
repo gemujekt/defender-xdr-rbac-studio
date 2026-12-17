@@ -2409,7 +2409,7 @@
 
   const SCHEMA_VERSION = "1.1.0";
   const TENANT_SNAPSHOT_SCHEMA_VERSION = "1.0.0";
-  const APP_RELEASE = "0.4.0";
+  const APP_RELEASE = "0.4.1";
   const PROJECT_ENVELOPE_KIND = "defender-rbac-project";
   const PROJECT_ENVELOPE_VERSION = 2;
   const IMPORT_REVIEW_API_VERSION = "1.0.0";
@@ -9443,7 +9443,7 @@
     return lines.join("\n");
   }
 
-  function md(value) { return String(value??"").replace(/\|/g,"\\|").replace(/\n/g," "); }
+  function md(value) { return String(value??"").replace(/\\/g,"\\\\").replace(/\|/g,"\\|").replace(/\r?\n/g," "); }
   function slug(value) { return String(value).toLocaleLowerCase("en").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "rbac"; }
   function dateStamp() { return new Date().toISOString().slice(0,10); }
   // Every tenant-level export is named defender-rbac-<kind>-<tenant>-<date>.<ext>; graph exports use the role instead of the tenant.

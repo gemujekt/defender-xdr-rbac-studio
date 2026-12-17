@@ -24,9 +24,9 @@ assert.deepEqual(validateSecurityRecords({ packageDocument, auditSummary, vex })
 assert.equal(auditSummary.command, AUDIT_COMMAND);
 
 // A version bump without a new review is caught.
-assert.match(
-  validateSecurityRecords({ packageDocument: { ...packageDocument, version: "9.9.9" }, auditSummary, vex }).join("\n"),
-  /records defender-xdr-rbac-studio@0\.4\.0, package\.json is defender-xdr-rbac-studio@9\.9\.9/u
+assert.ok(
+  validateSecurityRecords({ packageDocument: { ...packageDocument, version: "9.9.9" }, auditSummary, vex }).join("\n")
+    .includes(`records defender-xdr-rbac-studio@${packageDocument.version}, package.json is defender-xdr-rbac-studio@9.9.9`)
 );
 
 // npm audit output is reduced to stable counts and advisories.

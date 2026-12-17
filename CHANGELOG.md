@@ -7,6 +7,30 @@ follows [Keep a Changelog]; released versions follow [Semantic Versioning].
 
 No changes yet.
 
+## 0.4.1 – 2026-12-17
+
+Maintenance release. The application behaves as in 0.4.0 except for the
+Markdown export fix below.
+
+### Fixed
+
+- **Markdown report:** table cells now escape a backslash before the cell
+  separator. A value such as `a\|b` could previously shift the following cells
+  of its row.
+- **Validation contract check (`npm run validation:check`):** the check of the
+  package version no longer backtracks exponentially on a crafted pre-release
+  string. The accepted versions are unchanged. The check only reads a local
+  file and is not part of the browser application.
+- **Delivery archive:** the ZIP is now byte-identical regardless of the time
+  zone of the build machine. In 0.4.0 the archive built by GitHub and a local
+  build had identical file contents but different ZIP timestamps and therefore
+  different checksums.
+
+### Project
+
+- GitHub code scanning (CodeQL) is enabled for the repository; the first two
+  fixes above come from its first run.
+
 ## 0.4.0 – 2026-12-08
 
 First public release.

@@ -1,6 +1,6 @@
 # Build, deployment and release contract
 
-Updated: 6 December 2026 · version `0.4.0`
+Updated: 6 December 2026 · version `0.4.1`
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

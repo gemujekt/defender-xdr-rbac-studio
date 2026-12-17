@@ -44,7 +44,17 @@ export function verifyReproducibleTechnicalDelivery(options) {
       quiet: true
     };
     const first = buildTechnicalDelivery({ ...shared, outputDirectory: firstRoot });
-    const second = buildTechnicalDelivery({ ...shared, outputDirectory: secondRoot });
+    // The second build runs in a far-away time zone: the archive must not
+    // depend on the zone of the build machine.
+    const previousTimeZone = process.env.TZ;
+    let second;
+    try {
+      process.env.TZ = "Pacific/Kiritimati";
+      second = buildTechnicalDelivery({ ...shared, outputDirectory: secondRoot });
+    } finally {
+      if (previousTimeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimeZone;
+    }
     if (first.archiveName !== second.archiveName || first.archiveSha256 !== second.archiveSha256) {
       throw new Error("Repeated technical delivery builds produced different identities");
     }

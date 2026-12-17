@@ -1,7 +1,7 @@
 # Setup and deployment stages: what you need to do to get the full value from the application
 
 Updated: 6 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.0  
+Valid for: Defender XDR Access Assurance Workbench 0.4.1  
 Audience: security and permission owners, internal audit, data protection, consultants and managed service providers  
 Prior knowledge: no programming skills; stages 2 and 3 require tenant administration rights  
 License: Apache-2.0
