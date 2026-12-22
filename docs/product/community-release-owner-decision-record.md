@@ -1,6 +1,6 @@
 # Owner decision record for the community release
 
-Status: **decided** · As of: 14 December 2026
+Status: **decided** · As of: 22 December 2026
 
 This record lists the owner decisions behind the public release of the project
 and the GitHub repository settings that make them effective. The files named in
@@ -30,7 +30,6 @@ follow from the repository settings below.
 
 ## Still open
 
-- The first run of the CI, release and GitHub Pages workflows on GitHub.
 - The acceptance run against a real tenant; see
   [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md).
 - Publisher signature and provenance attestation of the release artifacts.
@@ -56,9 +55,9 @@ The files above only take effect once the matching repository settings exist in
   (Settings → Moderation options → Reported content), so that contributors can
   report content to the maintainer; `CODE_OF_CONDUCT.md` relies on this
   channel.
-- **Branch ruleset for `main`:** require the jobs of the `CI` workflow as
-  status checks and linear history; block force pushes and deletion. Add a
-  required pull request with review from code owners once a second maintainer
+- **Branch ruleset for `main`:** require the jobs of the `CI` workflow, except
+  the macOS job, as status checks and linear history; block force pushes and
+  deletion. Add a required pull request with review from code owners once a second maintainer
   exists: as the sole code owner, the maintainer cannot approve their own pull
   requests.
 - **Tags:** protect `v*` tags so that a published tag cannot be moved or deleted,

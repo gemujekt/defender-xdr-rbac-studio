@@ -487,6 +487,19 @@ function stableValue(value) {
   return `${typeof value}:${JSON.stringify(value)}`;
 }
 
+/**
+ * Identity of a record within its collection. The machine inventory and the
+ * portal may each describe the same device group once, under the same ID.
+ */
+export function snapshotRecordKey(collection, entity, id) {
+  return collection === "deviceGroupObservations" ? `${entity?.sourceKind}\u0000${id}` : id;
+}
+
+/** The stable ID in a key of `snapshotRecordKey`. */
+export function snapshotRecordId(key) {
+  return key.slice(key.indexOf("\u0000") + 1);
+}
+
 function entityBody(entity) {
   return asRecord(entity?.raw) || asRecord(entity?.payload) || entity;
 }
@@ -690,16 +703,17 @@ export function validateTenantSnapshotSemantics(snapshot, options = {}) {
       if (!asRecord(entity)) return;
 
       const stableId = normalizedId(entity.sourceId);
+      const recordKey = snapshotRecordKey(collection, entity, stableId);
       if (!stableId) {
         add("error", "empty-entity-source-id", childPath(path, "sourceId"), "A snapshot entity requires a non-empty stable sourceId.", { collection });
-      } else if (stableIds.has(stableId)) {
+      } else if (stableIds.has(recordKey)) {
         add("error", "duplicate-entity-source-id", childPath(path, "sourceId"), `The stable ID ${stableId} occurs more than once in ${collection}.`, {
           collection,
           id: stableId,
-          firstPath: stableIds.get(stableId)
+          firstPath: stableIds.get(recordKey)
         });
       } else {
-        stableIds.set(stableId, childPath(path, "sourceId"));
+        stableIds.set(recordKey, childPath(path, "sourceId"));
       }
 
       const body = entityBody(entity);

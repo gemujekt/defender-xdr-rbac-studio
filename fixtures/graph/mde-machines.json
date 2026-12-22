@@ -7,6 +7,10 @@
       "osPlatform": "Windows11",
       "lastIpAddress": "10.10.20.31",
       "lastExternalIpAddress": "203.0.113.71",
+      "ipAddresses": [
+        { "ipAddress": "10.10.20.31", "macAddress": "00155D01AB09", "operationalStatus": "Up", "type": "Ethernet" },
+        { "ipAddress": "fe80::1c2b", "macAddress": "00155D01AB09", "operationalStatus": "Up", "type": "Ethernet" }
+      ],
       "healthStatus": "Active",
       "rbacGroupId": 140,
       "rbacGroupName": "EU Workstations"

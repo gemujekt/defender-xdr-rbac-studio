@@ -1,7 +1,7 @@
 # Guide: Create a Defender RBAC snapshot and work with it in the assurance workbench
 
-Updated: 6 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.1  
+Updated: 23 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.4.2  
 Export script: `Export-DefenderRbacSnapshot.ps1`  
 Collection service: `scripts/run-tenant-snapshot-sync.mjs`  
 License: Apache-2.0
@@ -82,9 +82,11 @@ further development.
 
 If you cloned the repository from GitHub instead of unpacking a delivery
 package, the root of your clone takes the place of `source/`: run every command
-this guide places in `source/` from the repository root. `npm run build` creates
-the offline application as `dist/defender-xdr-rbac-studio.html`, and the
-documents of `documentation/` are in `docs/`.
+this guide places in `source/` from the repository root. The finished
+application is the file `index.html` in that folder; you can open it directly.
+`npm run build` additionally creates the offline variant without any network
+permission as `dist/defender-xdr-rbac-studio.html`. The documents of
+`documentation/` are in `docs/`.
 
 ## 4. Verifying the package before use
 
@@ -97,20 +99,20 @@ actual delivered package name, for example `20260927`.
 macOS or Linux:
 
 ```bash
-shasum -a 256 -c defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip.sha256
+shasum -a 256 -c defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip.sha256
 ```
 
 Expected output:
 
 ```text
-defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip: OK
+defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip: OK
 ```
 
 Windows PowerShell:
 
 ```powershell
-$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
-$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
+$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $actual -eq $expected
 ```
 
@@ -216,7 +218,7 @@ Set-Location '<path-to-unpacked-package>\source'
 Example on Windows:
 
 ```powershell
-Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.1-delivery-YYYYMMDD\source'
+Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD\source'
 ```
 
 Record the Application (client) ID of your operator-owned public-client app. It
@@ -246,12 +248,18 @@ the commands of chapters 9 and 10 with both values filled in.
 `-SkipAdminConsent` leaves the consent to an administrator, and `-Remove`
 deletes the app registration again. The script creates no client secret and no
 write permission and changes only the app registration it created itself. It
-is the only part of the package that changes anything in a tenant; like the
-exporter, it has been tested against a simulated tenant, not yet against a
-real one.
+is the only part of the package that changes anything in a tenant. It has been
+tested against a simulated tenant; a complete run in a real tenant is not
+confirmed yet.
+
+If the script signs in through the Microsoft Graph PowerShell module, that
+sign-in needs write permissions for app registrations and consent. The script
+names them, keeps the session in the current PowerShell window and closes it at
+the end. A Graph PowerShell sign-in that you saved earlier has to be renewed
+afterwards.
 
 On Windows, a script from a ZIP download must be unblocked once with
-`Get-ChildItem *.ps1 | Unblock-File`; otherwise PowerShell refuses to run it as
+`Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File`; otherwise PowerShell refuses to run it as
 “not digitally signed”.
 
 If you prefer the portal, or scripts that change the tenant are not allowed,
@@ -275,8 +283,8 @@ or `openid`, and lists them on the console. An additionally consented scope
 with write or management rights, such as `User.ReadWrite.All`, stops the run
 before any tenant collection. Remove it from the app's API permissions.
 
-The exporter implements the documented device-code flow directly. It does not
-require `Microsoft.Graph.Authentication`, `Az.Accounts`, a private SDK token
+The exporter implements the documented device-code flow directly. For this
+path, it does not require `Microsoft.Graph.Authentication`, `Az.Accounts`, a private SDK token
 cache or a central project app. Every organization can therefore use the same
 unmodified file with its own client ID.
 
@@ -317,9 +325,51 @@ For the deliberately reduced `Core` profile, the permission
 `RoleManagement.Read.Directory` can be omitted and the invocation additionally
 uses `-AnalysisProfile Core`.
 
-If Conditional Access blocks the device-code flow, administrators can use the
-expert interface and pass a token obtained through an approved public-client
-flow (bring your own token, BYOT):
+### 8.1 If your organization blocks device code sign-in
+
+Many organizations block the device-code flow through Conditional Access; the
+browser then reports that access is blocked. In this case, let the exporter use
+a session of the Microsoft Graph PowerShell module. `Connect-MgGraph` signs in
+through your browser or the Windows account picker. Run both commands in the
+same PowerShell window:
+
+```powershell
+Connect-MgGraph -TenantId $tenantId -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+.\Export-DefenderRbacSnapshot.ps1 -TenantId $tenantId -UseMgGraphSession -OutFile '.\snapshot.json'
+```
+
+- If the module is missing, install it with
+  `Install-Module Microsoft.Graph.Authentication -Scope CurrentUser`.
+- `-ContextScope Process` limits the sign-in to this PowerShell window. For the
+  `Core` profile, omit `RoleManagement.Read.Directory`.
+- An administrator must have consented to the three scopes for the app that
+  `Connect-MgGraph` uses. By default, this is Microsoft's own app for Graph
+  PowerShell, "Microsoft Graph Command Line Tools". If the sign-in asks for
+  administrator approval, a Cloud Application Administrator or higher runs the
+  same `Connect-MgGraph` command once and selects **Consent on behalf of your
+  organization**. Afterwards, an account that may read the Defender permissions
+  can sign in. For your own app registration, add `-ClientId $graphClientId` to
+  `Connect-MgGraph`; the app then needs the redirect URI `http://localhost`
+  and, for the Windows account picker,
+  `ms-appx-web://Microsoft.AAD.BrokerPlugin/<application-client-guid>` under
+  **Authentication** > **Mobile and desktop applications**. The setup script
+  does not add these addresses.
+- Tenant and cloud of the session must match `-TenantId` and
+  `-GraphEnvironment`. Otherwise the exporter stops before the first request and
+  prints the matching `Connect-MgGraph` command.
+- Missing scopes and scopes with write rights only cause a warning, because
+  Microsoft Graph decides on every request. Use a session with read scopes only.
+- The session does not cover Defender for Endpoint. For the `Full` profile and
+  `-IncludeMdeMachines`, also pass `-MdeAccessToken` (chapter 10.4).
+- `-WhatIfPermissions` works with this path as well (chapter 9).
+
+The exporter neither opens nor closes the session and does not read its token.
+End it with `Disconnect-MgGraph` when you are done.
+
+### 8.2 Expert interface for an existing token
+
+You can also pass a token obtained through an approved public-client flow
+(bring your own token, BYOT):
 
 ```powershell
 $graphToken = Read-Host -AsSecureString 'Microsoft Graph access token'
@@ -330,7 +380,8 @@ $graphToken = Read-Host -AsSecureString 'Microsoft Graph access token'
   -WhatIfPermissions
 ```
 
-`-GraphClientId` and `-GraphAccessToken` are mutually exclusive. Microsoft
+Exactly one of `-GraphClientId`, `-UseMgGraphSession` and `-GraphAccessToken`
+must be given. Microsoft
 Graph access tokens are treated as opaque, as required by Microsoft, and are
 not interpreted through unverified JWT claims. The fixed cloud origin, the
 tenant-specific authority, the minimal tenant probe and Graph's own
@@ -362,7 +413,9 @@ output lists them under “Additional read-only scopes”.
 
 An opaque BYOT token cannot be inspected reliably for claims or scopes. In that
 mode, the preliminary check only lists the required scopes; the relevant RBAC
-endpoints are the first proof that they were actually granted.
+endpoints are the first proof that they were actually granted. With
+`-UseMgGraphSession`, the check compares the scopes that the session lists and
+names missing ones.
 
 The preliminary check retrieves no role, assignment, assignment target, PIM or
 device data and writes no file. It does not perform the second sign-in for
@@ -461,10 +514,14 @@ for `EffectiveAccess` or `Full`, which already include PIM. `-ExcludePim` and
 
 `-MinimizePersonalData`:
 
-- deterministically replaces email and UPN patterns with shortened pseudonyms;
+- deterministically replaces email and UPN patterns with shortened pseudonyms,
+  including guest names (`…#EXT#@…`) and addresses inside free text such as
+  descriptions;
 - shortens personal display names;
-- replaces the host name of MDE devices with a pseudonym and removes their IP
-  addresses;
+- replaces the names of devices with a pseudonym and removes their IP and MAC
+  addresses and the details of virtual machines; the free text in `machineTags`
+  is kept, so check it before you share the file;
+- treats organizational contacts like persons;
 - preserves the structure of every list, including empty and single-item
   lists;
 - re-checks the complete finished snapshot for any remaining email or UPN
@@ -493,6 +550,10 @@ Keep the salt separate from the snapshot and never share it together with the
 file. The exporter rejects `-PseudonymizationSalt` without
 `-MinimizePersonalData`, as well as salts shorter than 16 bytes, before any
 tenant access.
+
+Minimized files from versions 0.4.0 and 0.4.1 can still contain readable guest
+names in free text. Check such files if you have shared them, and create them
+again.
 
 The option is recommended for controlled sharing. Even so, review the
 recipients, the storage location and the retention period.
@@ -554,7 +615,10 @@ inventory carry their device count, but they contain no rules, no rank, no
 remediation level and no access list. These details have no public API path and
 remain portal evidence as described in chapter 12.
 
-Graph and MDE are streamed without redirects. Each request is limited to 60
+Graph and MDE are streamed without redirects. With `-UseMgGraphSession`,
+Microsoft's module sends the Graph requests: it repeats throttled requests
+itself, which counts against the limits below, and follows a redirect before
+the exporter can check it; an answer from another address is discarded. Each request is limited to 60
 seconds, a 64 MiB response body and 64 KiB of headers. The exporter retries HTTP
 429, 503 and 504 as well as connection failures up to five times; it honors a
 `Retry-After` header (seconds or HTTP date) in full as long as the budget
@@ -584,7 +648,9 @@ PowerShell location:
 defender-rbac-snapshot-<tenant-id>-<yyyyMMdd-HHmm>.json
 ```
 
-For repeatable workflows, an explicit output path is easier to document.
+For repeatable workflows, an explicit output path is easier to document. The
+exporter checks the path before the sign-in. If the file already exists, it says
+so; only a successful export replaces it.
 
 The exporter creates the temporary file exclusively in the target directory,
 flushes file data and metadata with `Flush(true)`, verifies the content hash
@@ -599,9 +665,17 @@ is already protected by suitable ACLs.
 
 ### 10.6 Allow partial evidence only as an explicit recovery operation
 
-By default, the exporter writes only a snapshot with `status:"complete"`. The
-only exception is the implicit PIM part of the default profile in a tenant
-without a suitable license (chapter 10.2).
+By default, the exporter writes no file if a source could not be read
+completely. Three findings about the tenant itself are not read failures. The file
+is written without `-AllowPartial`, with `status:"partial"`:
+
+- assignments whose assignment target has no directory object, usually because
+  the account or group was deleted (`graph.principal-not-found`; the console
+  lists them, chapter 13);
+- groups with hidden membership for which Microsoft Graph returned no members
+  (`graph.group-members-hidden`; the console lists them, chapter 13);
+- the implicit PIM part of the default profile in a tenant without a suitable
+  license (chapter 10.2).
 
 The following rules apply:
 
@@ -645,8 +719,9 @@ name.
 | Parameter | Required | Meaning |
 | --- | --- | --- |
 | `-TenantId <guid>` | Yes | Entra tenant to be read; binds authority and tenant probe |
-| `-GraphClientId <guid>` | Yes, alternatively `-GraphAccessToken` | Recommended: client ID of the operator-owned public-client app for device sign-in |
-| `-GraphAccessToken <securestring>` | Yes, alternatively `-GraphClientId` | Expert interface for an opaque Graph token acquired externally through an approved flow |
+| `-GraphClientId <guid>` | One of these three | Recommended: client ID of the operator-owned public-client app for device sign-in |
+| `-UseMgGraphSession` | One of these three | Uses the session of `Connect-MgGraph` in the same PowerShell window; for organizations that block device code sign-in (chapter 8.1) |
+| `-GraphAccessToken <securestring>` | One of these three | Expert interface for an opaque Graph token acquired externally through an approved flow |
 | `-GraphEnvironment <cloud>` | No | `Global` (default), `USGov`, `USGovDoD` or `China`; binds identity and Graph origins |
 | `-GraphSignInTimeoutSeconds <60 to 1800>` | No | Maximum window per device sign-in (default 900), additionally bounded by the server expiry |
 | `-OutFile <path>` | No | Target path of the JSON file; relative to the current PowerShell location |
@@ -658,10 +733,10 @@ name.
 | `-IncludeEntraRoles` | No | Extends a profile with Entra role definitions and assignments; requires `RoleManagement.Read.Directory` |
 | `-IncludePim` | No | Extends a profile with active and eligible PIM instances and Entra role definitions; requires `RoleManagement.Read.Directory` and an Entra ID P2 or Entra ID Governance license |
 | `-IncludeMdeMachines` | No | Reads the MDE device inventory including the observed device groups; with `-GraphClientId` through a second device sign-in, otherwise with `-MdeAccessToken` |
-| `-MdeAccessToken <securestring>` | No | Separate token for the resource `https://api.securitycenter.microsoft.com` (`Machine.Read` or `Machine.Read.All`); required for MDE together with `-GraphAccessToken` |
+| `-MdeAccessToken <securestring>` | No | Separate token for the resource `https://api.securitycenter.microsoft.com` (`Machine.Read` or `Machine.Read.All`); required for MDE together with `-GraphAccessToken` or `-UseMgGraphSession` |
 | `-DeviceGroupCsv <path>` | No | Adds manually captured device groups as portal evidence (chapter 12) |
-| `-AllowPartial` | No | Explicitly permits a non-authoritative snapshot after non-security-critical source failures; a prerequisite for exports in national clouds |
-| `-WhatIfPermissions` | No | Checks sign-in, cloud and tenant with the minimal `/organization` probe; on device sign-in, it also verifies the returned Graph scopes, with BYOT it only lists them; no RBAC collection, no file, no MDE sign-in |
+| `-AllowPartial` | No | Explicitly permits a non-authoritative snapshot after non-security-critical source failures; a prerequisite for exports in national clouds; not needed for assignments without a directory object |
+| `-WhatIfPermissions` | No | Checks sign-in, cloud and tenant with the minimal `/organization` probe; on device sign-in, it also verifies the returned Graph scopes, with `-UseMgGraphSession` it compares them with the scopes the session lists, with BYOT it only lists them; no RBAC collection, no file, no MDE sign-in |
 
 ## 12. Optional device group evidence
 
@@ -731,7 +806,7 @@ Among other information, a successful run displays:
   Assignments: <count>
   Principals: <count>
   Entra roles: <count> definitions, <count> assignments
-  PIM: <count> active, <count> eligible
+  PIM (Entra directory roles): <count> active, <count> eligible
   Status: complete
   Analysis profile: EffectiveAccess
   Export budget: <requests>/5000 requests, ...
@@ -740,9 +815,46 @@ Among other information, a successful run displays:
 
 With `Full`, the line “MDE: … devices, … observed device groups” follows; with
 `-DeviceGroupCsv`, the line “Portal device groups: …”. Incomplete sources
-appear in the line “Incomplete sources”. Finally, the console
-names the next step: in the workbench, select **Edit** and import
-the file under **Data import and output**.
+appear in the line “Incomplete sources”. The last line names the next step:
+
+```text
+Next: open the application, go to "Data import and output", choose "Refresh data state" on the card "Current data state" and select this file.
+```
+
+**Assignments without a directory object.** If Microsoft Graph knows no object
+for an assignment target, the console lists it after the summary:
+
+```text
+[Snapshot] 1 assigned principal has no directory object. Every assignment stays in the snapshot for review.
+  - 55555555-5555-4555-8555-555555555555
+      Defender assignment "SOC EU responders", role "SOC Incident Responder"
+  Usually the object was deleted while its assignment stayed; it is also possible that the account used for this export cannot see it.
+  Such an assignment is a typical cleanup candidate. Verify it in the Microsoft Defender portal or the Microsoft Entra admin center before you remove it.
+```
+
+The list shows at most 50 IDs with 10 assignments each; all IDs are in
+`sources[].errors` of the file. The snapshot is then `partial`, although every
+source was read.
+
+**Groups with hidden membership.** Without the permission `Member.Read.Hidden`,
+Microsoft Graph can return an empty list for such a group instead of an error.
+The export then records the members as unknown, not as empty, and lists the
+groups:
+
+```text
+[Snapshot] Microsoft Graph returned no members for 1 group with hidden membership. The members are recorded as unknown, not as empty.
+```
+
+Grant `Member.Read.Hidden` and repeat the export. If the permission is already
+granted, the group really has no members.
+
+**Size of the file.** If the file exceeds the limits of the application or comes
+close to them, a warning names the limit; see “The file is too large or contains
+too many entries” in chapter 24.
+
+**Version of the scripts.** The field `producer.release` of the file names the
+version of the scripts that created it, for example `0.4.2`. Up to version 0.4.1,
+it always contained `1.0.0`. Mention the value when you report a problem.
 
 Exit codes: `0` when the snapshot was written or `-WhatIfPermissions` passed;
 `1` when the export failed. A failed export writes no file; its error message
@@ -792,6 +904,9 @@ authenticated MDE path, the same status is recorded in the errors of the
 with the switch only a non-authoritative partial state.
 
 ## 14. End the process and credentials
+
+If you used `-UseMgGraphSession`, end the session with `Disconnect-MgGraph`; it
+belongs to you, and the exporter leaves it open.
 
 The exporter stores no SDK context. Device code and tokens remain only in
 process memory and are not retained as a session after the process ends. Close
@@ -1214,7 +1329,7 @@ methods or redirects are refused technically:
 | `graph.microsoft.com/beta/roleManagement/defender/roleAssignments` | Defender assignments |
 | `graph.microsoft.com/beta/roleManagement/defender/customAppScopes` | Defender scopes |
 | `graph.microsoft.com/v1.0/organization` | Display name and domains of the tenant |
-| `POST graph.microsoft.com/v1.0/directoryObjects/getByIds` | Resolution of already referenced users, groups and service identities; at most 1,000 IDs per request, typed follow-up only for IDs still unresolved afterwards |
+| `POST graph.microsoft.com/v1.0/directoryObjects/getByIds` | Resolution of already referenced users, groups and service identities; at most 1,000 IDs per request, typed follow-up only for IDs still unresolved afterwards, at last as objects of a partner organization (CSP/GDAP) |
 | `graph.microsoft.com/v1.0/groups/<group-id>/transitiveMembers` | Members of referenced groups, up to 999 per page |
 | `graph.microsoft.com/v1.0/roleManagement/directory/roleDefinitions` | Entra roles (only with switch) |
 | `graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments` | Entra assignments with the linked role definition (only with switch) |
@@ -1339,8 +1454,10 @@ trace:
    active, the button **Go to the “Edit” button** on
    the card **Read file** leads directly to the switch in the
    header and highlights it.
-5. On the card **Read file**, select **Choose file** or drop the file onto the card. Files up to 10 MB are
-   accepted.
+5. On the card **Read file**, select **Choose file** or drop the file onto the card. The application
+   reads files up to 32 MB with at most 1,000,000 data values and 20,000
+   assignment targets and group members. For larger tenants, see “The file is
+   too large or contains too many entries” in chapter 24.
 6. Select `snapshot.json` or the minimized variant.
 7. If the file cannot yet be processed safely, the application opens
    **Correct data import**. The subtitle names the
@@ -1366,7 +1483,9 @@ trace:
     unknown technical actions and unresolved application scopes.
 11. For each unresolved assignment target, choose a group placeholder, a user
     placeholder, a mapping to an existing local target or the exclusion of the
-    affected assignments.
+    affected assignments. All entries are preselected as placeholders, so you
+    can accept them in one step. Later, they carry the label **Missing object**
+    in the views.
 12. Keep assignments without a role definition in a placeholder role, map them
     to an existing role, or exclude them explicitly. No permission is assumed
     for a missing role.
@@ -1380,7 +1499,7 @@ trace:
 16. In the dialog **Review data import**, select the
     import target: **Create new local project from this file** completely replaces the previous local
     object inventory. **Add file to the existing local project** merges the data and keeps
-    objects that are not included.
+    objects that are not included. It is not available for a file of another tenant.
 17. Check all six trust dimensions and diagnostics. The indicators **With repairs** and **Original confirmed** mean that the hash of the original was verified successfully and
     that only the working copy was changed in a controlled way.
 18. For a local data recovery, schema, integrity, completeness and deletion
@@ -1450,7 +1569,16 @@ Check:
 - highlighted review notes.
 
 Do not make any statement about a tenant while the demo model is still
-displayed.
+displayed. **Refresh data state** with a data state of another tenant replaces
+the demo model or the previous tenant completely; the dialog then shows **Tenant
+switch without data mixing**. Data of the same tenant is updated instead, and
+objects that a partial data state does not contain are kept and marked. If the
+file lacks PIM, Entra assignment or membership data that the current data state
+has, the dialog names it and asks for a confirmation.
+
+The list of findings is divided into pages of 50. The finding “Review user
+identity in the model” appears only for users with a direct assignment, not for
+every imported member of an assigned group.
 
 ### Step 2: Roles and permissions
 
@@ -1525,6 +1653,14 @@ Check:
 Without `-DeviceGroupCsv`, this area may be incomplete. This gap in the public
 API must remain visible in the review report.
 
+Device scopes that are known only from the device inventory (`Full`) have no
+portal settings. Rank, assignment rule, remediation level and access groups are
+then shown as **Not in this data state**. This means that the value is unknown,
+not that it is empty, and it causes no finding. To add the values, export again
+with `-DeviceGroupCsv` (chapter 12). The same device group from the inventory and
+from the CSV file appears only once, and the rule text of the CSV file is shown
+as written.
+
 ### Step 5: Built-in Entra roles
 
 Open **Built-in Entra roles**.
@@ -1536,6 +1672,11 @@ These roles act additively. Pay particular attention to:
 - documentation conflicts;
 - broad roles such as Global Reader or Security Administrator in combination
   with product-specific roles.
+
+Microsoft Graph lists a permanent assignment also among the active PIM
+assignments. The application joins the two records, so the assignment appears
+only once. If a complete data state no longer contains an assignment, the access
+it gave ends with **Refresh data state**.
 
 Below the role cards, **Workload role mappings** lists what an existing workload
 role becomes when its workload is activated in Unified RBAC, as published by
@@ -1684,9 +1825,37 @@ admin consent. The exporter itself needs no Graph PowerShell module.
 - `Microsoft Entra is still replicating the new object`: normal directly after
   creation; the script waits and retries on its own.
 
+### Sign-in stops with `unsafe device verification URI`
+
+Up to version 0.4.1, the message reads “Microsoft identity returned an unsafe
+device verification URI. Authentication was stopped.” These versions did not
+know the Microsoft address `login.microsoft.com`. Get the current scripts.
+
+From version 0.4.2 on, the message also names the host. Do not open the address.
+Report the host name in a GitHub issue; until then, sign in with
+`Connect-MgGraph` and use `-UseMgGraphSession` (chapter 8.1).
+
+### Device code sign-in is blocked
+
+The browser reports that access is blocked, or the exporter reports a rejected
+or expired sign-in, often with a number such as `AADSTS53003`. Conditional
+Access probably blocks the device-code flow in your organization. Use
+`Connect-MgGraph` and `-UseMgGraphSession` as described in chapter 8.1.
+
+### `-UseMgGraphSession` stops before the first request
+
+| Message contains | What helps |
+| --- | --- |
+| `is not loaded in this PowerShell session` | run `Connect-MgGraph` and the exporter in the same window; if needed, install the module `Microsoft.Graph.Authentication` first |
+| `is too old for -UseMgGraphSession` | run `Update-Module Microsoft.Graph.Authentication` and open a new PowerShell window |
+| `There is no active Microsoft Graph PowerShell session` | run the printed `Connect-MgGraph` command |
+| `belongs to tenant` or `uses the cloud environment` | the session belongs to another tenant or cloud; run the printed command |
+| the browser asks for administrator approval | consent for Microsoft's Graph PowerShell app is missing; see chapter 8.1 |
+| `cannot supply a Defender for Endpoint token` | add `-MdeAccessToken` or use the profile `EffectiveAccess` |
+
 ### Tenant does not match
 
-Check whether `-TenantId`, `-GraphClientId` and `-GraphEnvironment` belong to
+With device code sign-in, check whether `-TenantId`, `-GraphClientId` and `-GraphEnvironment` belong to
 the same target tenant and the same cloud. Then run `-WhatIfPermissions` again;
 the `/organization` probe stops before any RBAC collection if the tenant does
 not match.
@@ -1777,8 +1946,11 @@ manner. The 128 MiB output limit prevents publication even with
 
 ### Snapshot has `status: "partial"`
 
-A partial state produced by the exporter requires the deliberate
-`-AllowPartial` option or a missing PIM license in the default profile. Do not
+A partial state produced by the exporter has one of three causes: an assignment
+without a directory object, a missing PIM license in the default profile, or the
+deliberate `-AllowPartial` option. The console names the cause. In the first
+case, the file stays `partial` as long as the leftover assignment exists in the
+tenant; the data is otherwise read completely. Do not
 modify the original file. Check `sources[].errors`, resolve the cause and create
 a new snapshot if a complete baseline is required. For a controlled review, the
 partial state can still be imported. The built-in correction editor works only
@@ -1802,17 +1974,21 @@ this way and continues to block the import.
 A role assignment refers to an ID for which the export could not deliver a
 directory object. Possible causes are a deleted or outdated object, an object
 from another tenant, restricted visibility or a divergent Graph response. The
-exporter and the collection service first attempt resolution generically and
-then typed for users, groups and service identities. If the ID remains unknown,
+exporter and the collection service first attempt resolution generically,
+then typed for users, groups and service identities, and finally as an object of
+a partner organization (CSP/GDAP). If the ID remains unknown,
 the application does not silently accept the assignment as complete. The
 assistant requires a deliberate placeholder, mapping or exclusion decision.
 
 Distinguish the export diagnostics: `graph.principal-not-found` means that Graph
-responded successfully but returned no object. `graph.principal-unchecked`
+responded successfully but returned no object. The file is written and is
+`partial`. Up to version 0.4.1, the export stopped here with “Snapshot collection
+is incomplete (entra-directory: …, graph.principal-not-found). No file was
+written.”; get the current scripts. `graph.principal-unchecked`
 means that the call itself failed and the exporter explicitly makes no
 statement about whether the object exists.
 `graph.principal-resolution-systemic-failure` marks a complete failure of the
-resolution. Without `-AllowPartial`, no file is written in this case.
+resolution. In these two cases, no file is written without `-AllowPartial`.
 
 ### Unexpected residual objects remain visible after the import
 
@@ -1822,11 +1998,21 @@ observed. A project replacement saves the previous state as a local version and
 then rebuilds the local object inventory exclusively from the file and the
 decisions made in the assistant.
 
-### Integrity is rejected during import
+### Integrity is rejected during import (`content-hash.mismatch`)
 
-The file was modified after the hash was calculated or transferred
-incompletely. Create or transfer the file again with
-`Export-DefenderRbacSnapshot.ps1`. The exporter reads the written file back and verifies it
+The message reads “The content does not match the checksum in the file.” Up to
+version 0.4.1, it reads “contentHash does not match the canonical tenant snapshot
+content” with the advice “Do not bypass integrity”. There are two common causes:
+
+- **The file comes from the exporter of version 0.4.0 or 0.4.1.** These versions
+  calculate a wrong checksum as soon as a text contains certain characters, for
+  example a narrow no-break space or an emoji. This affects practically every
+  export with the default profile. Get the current scripts and export again; a
+  new version of the application alone does not help.
+- **The file was modified** after the export or transferred incompletely. Use
+  the unedited file or export again.
+
+The exporter reads the written file back and verifies it
 before publication. Do not edit `contentHash` by hand. The dialog
 **Correct data import** offers the diagnostic
 report and, for readable data, an explicitly untrusted local data recovery. This
@@ -1847,10 +2033,31 @@ The current project state has not been changed. Proceed in this order:
 6. confirm a local data recovery only as a last fallback.
 
 The diagnostic report contains trust dimensions and diagnostics, but
-deliberately not the complete file content. Files larger than 10 MB must be
-reduced or split by data collection before the import. If the dialog reports
+deliberately not the complete file content. If the dialog reports
 that the file has no supported format, check whether you selected a project
 file, a tenant data state, a Microsoft Graph bundle or a portal CSV.
+
+### The file is too large or contains too many entries
+
+The data import reads files up to 32 MB (33,554,432 bytes) with at most
+1,000,000 data values. A project holds at most 20,000 assignment targets and
+group members. The message names the limit that was exceeded. Group members need
+the most space. Export again without them and add the other data of the default
+profile:
+
+```powershell
+.\Export-DefenderRbacSnapshot.ps1 `
+  -TenantId $tenantId `
+  -GraphClientId $graphClientId `
+  -AnalysisProfile Core `
+  -IncludeEntraRoles `
+  -IncludePim `
+  -OutFile '.\snapshot-without-members.json'
+```
+
+Access through groups is then shown only up to the group. Without a PIM license,
+omit `-IncludePim`. The exporter warns after
+the export if the file exceeds these limits or comes close to them.
 
 ### Assignment refers to a missing role definition
 
@@ -2055,7 +2262,9 @@ paging, retries with `Retry-After`, the scope check, empty responses, source
 statuses, UTF-8 output, pseudonymization and the application's import
 contract. Network-free end-to-end runs execute the unmodified exporter against a
 tenant mock, among others with `Core`, `EffectiveAccess`, `Full`, comma and
-semicolon CSV files and a missing PIM license; every generated file must pass
+semicolon CSV files, a missing PIM license and assignments without a directory
+object; shared test vectors ensure that exporter and application calculate the
+same checksum; every generated file must pass
 the import check. This additionally requires Node.js and `npm ci`.
 
 ### Complete verification of the Node.js part and the application
@@ -2142,8 +2351,10 @@ Microsoft responses (`npm run test:live-sync`), including throttling with
 inventory and run-duration limits. The generated data state uses the same data
 format as the PowerShell export.
 
-The project has no access to a real test tenant. The following have therefore
-not been confirmed empirically against a real Microsoft tenant:
+The project has no access to a real test tenant. An external tester reported a
+first run with version 0.4.1; the problems found there are fixed in 0.4.2, but a
+complete run is not confirmed yet. The following have therefore not been
+confirmed empirically against a real Microsoft tenant:
 
 - all tenant-dependent Defender beta `allowedResourceActions`;
 - special cases of Conditional Access and consent in a specific organization;
@@ -2161,6 +2372,10 @@ not been confirmed empirically against a real Microsoft tenant:
 - the first run of the collection service against a real tenant of a specific
   organization. Therefore, run the connection test from chapter 17.2 in a test
   tenant first and check the result against the final checklist.
+
+Eligible members of a group that is managed with Privileged Identity Management
+(PIM for Groups) are not read. They appear only while their membership is active.
+Microsoft Graph may also leave out service principals that are members of a group.
 
 Local continuous operation deliberately binds only to `127.0.0.1` and issues no
 sign-in; multi-user operation is not provided by the project (see chapter

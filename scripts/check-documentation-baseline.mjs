@@ -186,7 +186,9 @@ const supersededRunFigurePatterns = [
   /\b162 (?:Chromium|passed)\b/u,
   /2,646\.66 ms|2,657\.54 ms|2,661\.29 ms/u,
   /\b163 (?:Chromium|passed)\b/u,
-  /\b165 (?:Chromium|passed)\b/u
+  /\b165 (?:Chromium|passed)\b/u,
+  /\b168 (?:Chromium|passed)\b/u,
+  /\b(?:177|304) passed\b/u
 ];
 for (const relativePath of currentDateDocuments) {
   const content = readText(relativePath);

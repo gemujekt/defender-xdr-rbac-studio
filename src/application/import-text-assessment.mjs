@@ -9,6 +9,15 @@ import { parseJsonRejectingDuplicateKeys as defaultParseJson } from "../infrastr
 
 export const IMPORT_TEXT_ASSESSMENT_API_VERSION = "1.0.0";
 
+// Largest file the browser import reads. Every project the local storage can
+// hold must stay readable as an exported file, and the version storage, the
+// read-only service client and the evidence check stop at 32 MB as well.
+export const IMPORT_FILE_MAX_BYTES = 32 * 1024 * 1024;
+
+// The checksum and the project storage process at most this many JSON values.
+// Checking while parsing rejects larger files before they fill the memory.
+export const IMPORT_MAX_VALUES = 1_000_000;
+
 export const IMPORT_TRUST_DIMENSIONS = Object.freeze([
   "schema",
   "semantics",
@@ -308,11 +317,12 @@ function unverifiedSnapshotIntegrity(reasonCode) {
 }
 
 function addSchemaDiagnostics(diagnostics, schema) {
-  diagnostics.push(...normalizeDiagnostics(schema?.errors, "schema", "schema.invalid"));
+  // One entry per invalid record: too many for the arguments of a single push.
+  for (const item of normalizeDiagnostics(schema?.errors, "schema", "schema.invalid")) diagnostics.push(item);
 }
 
 function addSemanticDiagnostics(diagnostics, semantics) {
-  diagnostics.push(...normalizeDiagnostics(semantics?.diagnostics, "semantics", "semantics.invalid"));
+  for (const item of normalizeDiagnostics(semantics?.diagnostics, "semantics", "semantics.invalid")) diagnostics.push(item);
 }
 
 function assertSchemaValidation(schemaValidation) {
@@ -664,7 +674,7 @@ export function createImportTextAssessment(configuration = {}) {
   async function assessImportText(text, assessmentOptions = {}) {
     let document;
     try {
-      document = parseJson(text);
+      document = parseJson(text, { maxValues: IMPORT_MAX_VALUES });
     } catch (error) {
       return parseFailure(error);
     }

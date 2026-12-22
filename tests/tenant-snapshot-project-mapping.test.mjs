@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   DEVICE_EVIDENCE_KINDS,
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
+  joinActiveEntraAssignments,
+  makeAssignmentIdsUnique,
   mapSnapshotDeviceGroups,
-  mapSnapshotMembershipEvidence
+  mapSnapshotMembershipEvidence,
+  reducedEvidenceCollections,
+  snapshotStatesAllEntraAssignments,
+  unknownDeviceGroupFields
 } from "../src/domain/tenant-snapshot-project-mapping.mjs";
 
 const entity = (sourceKind, payload, extra = {}) => ({
@@ -110,6 +116,125 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.equal(readiness.capabilities.find(item => item.id === "effective-access").status, "ready");
 }
 
+// The type of an unresolved placeholder is only assumed. It must not be
+// reported a second time as a group without membership evidence.
+{
+  const snapshot = {
+    sources:[
+      {kind:"graph-defender",status:"complete",collections:["defenderRoleDefinitions","defenderRoleAssignments"],errors:[]},
+      {kind:"graph-entra",status:"partial",collections:["principals"],errors:[]},
+      {kind:"graph-groups",status:"complete",collections:["groupMemberships"],errors:[]}
+    ],
+    data:{groupMemberships:[entity("graph-groups",{id:"grp-1",groupId:"grp-1",memberIds:["usr-1"]})]}
+  };
+  const readiness = evaluateSnapshotFeatureReadiness({
+    snapshot,
+    roles:[{id:"role-1",permissions:{"sec.data.basic":"read"},rawResourceActions:[],unknownResourceActions:[],assignments:[{principalIds:["grp-1","gone-1","gone-2"],dataSources:["endpoint"]}]}],
+    principals:[{id:"grp-1",type:"group"},{id:"gone-1",type:"group",unresolved:true},{id:"gone-2",type:"group",unresolved:true}]
+  });
+  const effective = readiness.capabilities.find(item => item.id === "effective-access");
+  assert.equal(effective.status, "limited");
+  assert.equal(effective.detail, "Unresolved assignment targets limit the access statement.");
+  assert.equal(effective.evidence.uncoveredGroupCount, 0);
+}
+
+// Service principals and partner objects are stored as "group" but have no
+// members, so no membership evidence is missing for them.
+{
+  const readiness = evaluateSnapshotFeatureReadiness({
+    snapshot: { sources: [
+      {kind:"graph-defender",status:"complete",collections:["defenderRoleDefinitions","defenderRoleAssignments"],errors:[]},
+      {kind:"graph-entra",status:"complete",collections:["principals"],errors:[]}
+    ] },
+    roles:[{id:"role-1",permissions:{"sec.data.basic":"read"},rawResourceActions:[],unknownResourceActions:[],assignments:[{principalIds:["sp-1","partner-1"],dataSources:["endpoint"]}]}],
+    principals:[{id:"sp-1",type:"group",objectType:"#microsoft.graph.servicePrincipal"},{id:"partner-1",type:"group",raw:{"@odata.type":"#microsoft.graph.directoryObjectPartnerReference"}}]
+  });
+  assert.equal(readiness.capabilities.find(item => item.id === "effective-access").status, "ready");
+  assert.equal(readiness.capabilities.find(item => item.id === "effective-access").evidence.assignedGroupCount, 0);
+}
+
+// Graph lists an active directory role assignment as role assignment and as PIM
+// schedule instance. The published fixtures show both forms.
+{
+  const fixture = name => JSON.parse(readFileSync(new URL(`../fixtures/graph/${name}.json`, import.meta.url), "utf8")).value;
+  const assignments = fixture("entra-role-assignments"), instances = fixture("pim-role-assignment-schedule-instances");
+  const joined = joinActiveEntraAssignments(assignments, instances);
+  assert.deepEqual(joined.map(item => [item.assignment.id, item.kind, item.instance?.assignmentType]), [
+    [assignments[0].id, "direct", "Assigned"],
+    [assignments[1].id, "pim-active", "Activated"]
+  ]);
+  assert.equal(joined[1].instance, instances[1], "both records stay available as evidence");
+
+  const [permanent] = assignments, instance = instances[0];
+  const kinds = (...active) => joinActiveEntraAssignments([permanent], active).map(item => [item.assignment.id, item.kind, item.instance !== null]);
+  assert.deepEqual(kinds({ ...instance, id: "other" }), [[permanent.id, "direct", true]], "the origin ID joins the records");
+  assert.deepEqual(kinds({ ...instance, roleAssignmentOriginId: null }), [[permanent.id, "direct", true]], "the instance ID is the fallback");
+  assert.deepEqual(kinds({ ...instance, principalId: "someone-else" }), [[permanent.id, "direct", false], [instance.id, "direct", false]], "another assignment target is another assignment");
+  assert.equal(kinds(instance, { ...instance, assignmentType: "Activated" }).length, 2, "one record is joined only once");
+  assert.deepEqual(joinActiveEntraAssignments([], instances).map(item => item.kind), ["direct", "pim-active"]);
+
+  const roles = [{ assignments: [{ id: "x", externalId: "x", kind: "direct" }] }, { assignments: [{ id: "x", externalId: "x", kind: "direct" }, { id: "x", externalId: "x", kind: "direct" }, { id: "y" }] }];
+  makeAssignmentIdsUnique(roles);
+  assert.deepEqual(roles.flatMap(role => role.assignments).map(item => item.id), ["x", "direct-x", "direct-x-2", "y"]);
+  assert.equal(roles[1].assignments[0].externalId, "x");
+}
+
+// Evidence of the current project that the new snapshot does not state.
+{
+  const source = (collection, status = "complete") => ({ status, collections: [collection], errors: [] });
+  const project = {
+    importedEntraRoles: [{ assignments: [{ kind: "direct" }, { kind: "pim-active", scheduleInstance: {} }, { kind: "pim-eligible" }] }],
+    graphImports: { evidence: { transitiveMemberships: [{}, {}] } }
+  };
+  Object.assign(project.importedEntraRoles[0], { externalId: "r1" });
+  const incomingOf = (assignments = [], transitiveMemberships = [], externalId = "r1") => ({ importedEntraRoles: [{ externalId, assignments }], graphImports: { evidence: { transitiveMemberships } } });
+  const reduced = (sources, incoming = incomingOf(), stored = project) => reducedEvidenceCollections({ project: stored, incoming, snapshot: { sources } }).map(item => [item.collection, item.count, item.status]);
+  assert.deepEqual(reduced([source("entraRoleAssignments"), source("pimActiveInstances", "partial")]), [
+    ["pimActiveInstances", 1, "partial"], ["pimEligibleInstances", 1, "missing"], ["groupMemberships", 2, "missing"]
+  ]);
+  assert.deepEqual(reduced(["entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "groupMemberships"].map(name => source(name))), []);
+  assert.deepEqual(reducedEvidenceCollections({ project: {}, snapshot: { sources: [] } }), []);
+  // The same records from the same incomplete sources lose nothing.
+  const same = incomingOf(project.importedEntraRoles[0].assignments, [{}, {}]);
+  assert.deepEqual(reduced([source("pimActiveInstances", "partial"), source("groupMemberships", "partial")], same), []);
+  // Fewer records from an incomplete source, or a source that was complete before.
+  assert.deepEqual(reduced([source("groupMemberships", "partial")], incomingOf(project.importedEntraRoles[0].assignments, [{}])), [["groupMemberships", 2, "partial"]]);
+  const before = { ...project, graphImports: { evidence: { transitiveMemberships: [{}, {}], snapshot: { sources: [source("groupMemberships")] } } } };
+  assert.deepEqual(reduced([source("groupMemberships", "partial")], same, before), [["groupMemberships", 2, "partial"]]);
+  // A role that the file does not contain keeps its assignments.
+  assert.deepEqual(reduced([], incomingOf([], [{}, {}], "another-role")), []);
+
+  const all = ["entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances"].map(name => source(name));
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [...all, source("principals", "partial")] }), true, "unresolved objects do not make the assignments incomplete");
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: all.slice(0, 3) }), false);
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [...all.slice(0, 3), source("pimEligibleInstances", "partial")] }), false);
+
+  // Without the license for PIM, a tenant has no PIM assignments.
+  const noLicense = (name, code = "graph.pim-license-required") => ({ status: "unavailable", collections: [name], errors: [{ code }] });
+  const direct = all.slice(0, 2);
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [...direct, noLicense("pimActiveInstances"), noLicense("pimEligibleInstances")] }), true);
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: direct }), false, "PIM that was excluded from the export proves nothing");
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [...direct, noLicense("pimActiveInstances")] }), false);
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [...direct, noLicense("pimActiveInstances"), noLicense("pimEligibleInstances", "graph.http-403")] }), false);
+  assert.equal(snapshotStatesAllEntraAssignments({ sources: [all[0], source("entraRoleAssignments", "partial"), noLicense("pimActiveInstances"), noLicense("pimEligibleInstances")] }), false);
+}
+
+// Empty settings of an observed group are unknown; declared values are not.
+{
+  const observed = { evidenceKind: DEVICE_EVIDENCE_KINDS.OBSERVATION, rank: null, rules: [], accessGroupIds: [] };
+  assert.deepEqual(unknownDeviceGroupFields(observed), ["rank", "rules", "remediation", "accessGroupIds"]);
+  assert.deepEqual(unknownDeviceGroupFields({ ...observed, rank: 2, accessGroupIds: ["g"] }), ["rules", "remediation"]);
+  // Empty cells of a portal record: every other group has a rank and a remediation level.
+  for (const evidenceKind of [DEVICE_EVIDENCE_KINDS.MIXED, DEVICE_EVIDENCE_KINDS.PORTAL]) {
+    assert.deepEqual(unknownDeviceGroupFields({ ...observed, evidenceKind }), ["rank", "rules", "remediation"]);
+    assert.deepEqual(unknownDeviceGroupFields({ ...observed, evidenceKind, rank: 1, remediation: "Full remediation", rulesText: "DeviceTag Equals Tier0" }), []);
+  }
+  assert.deepEqual(unknownDeviceGroupFields({ rank: null }), ["rank"]);
+  assert.deepEqual(unknownDeviceGroupFields({}), ["rank"]);
+  assert.deepEqual(unknownDeviceGroupFields({ rank: null, isDefault: true }), []);
+  assert.deepEqual(unknownDeviceGroupFields(undefined), []);
+}
+
 // A retained Entra assignment without its role definition stays usable as
 // evidence, but role inventory and permission conclusions remain limited.
 {
@@ -132,7 +257,7 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.equal(readiness.capabilities.find(item => item.id === "permission-matrix").status, "limited");
   assert.equal(readiness.capabilities.find(item => item.id === "effective-access").status, "limited");
   assert.equal(readiness.capabilities.find(item => item.id === "role-inventory").evidence.unresolvedRoleDefinitionCount, 1);
-  assert.match(readiness.capabilities.find(item => item.id === "role-inventory").detail, /1 referenced role definition is missing\.$/u);
+  assert.match(readiness.capabilities.find(item => item.id === "role-inventory").detail, /1 referenced role definition is missing\. Not contained in the file: Active PIM assignments, PIM eligibilities\.$/u);
   assert.equal(readiness.capabilities.find(item => item.id === "permission-matrix").detail, "1 role has no assigned permission and the role inventory is incomplete.");
 }
 
@@ -201,6 +326,53 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.equal(deviceGroups[0].evidenceKind, DEVICE_EVIDENCE_KINDS.MIXED);
   assert.deepEqual(deviceGroups[0].deviceIds, ["m1"]);
   assert.equal(deviceGroups[0].rank, 3);
+}
+
+// The machine inventory and the portal record describe the same group: ID and
+// devices come from the machines, the settings from the portal.
+{
+  const machine = (id, name) => entity("mde-machines", { id: String(id), rbacGroupId: id, rbacGroupName: name, deviceIds: [`m${id}`], deviceCount: 1 });
+  const portal = (id, name, values = {}) => entity("portal-evidence", { id, name, rank: "2", remediation: "Full remediation", rules: "", accessGroupIds: ["grp-1"], ...values });
+  const map = (...deviceGroupObservations) => mapSnapshotDeviceGroups({ deviceGroupObservations });
+  const settings = group => [group.id, group.externalId, group.name, group.rank, group.remediation, group.accessGroupIds, group.deviceIds, group.deviceCount, group.evidenceKind];
+  const joined = [["7", "7", "Servers", 2, "Full remediation", ["grp-1"], ["m7"], 1, "mixed"]];
+
+  const byId = map(machine(7, "Servers"), portal("7", "Servers"));
+  assert.deepEqual(byId.deviceGroups.map(settings), joined);
+  assert.deepEqual(byId.diagnostics, []);
+  assert.equal(byId.deviceGroups[0].machineRecord.raw.rbacGroupId, 7, "both records stay available as evidence");
+  assert.equal(byId.deviceGroups[0].provenance.sourceKind, "portal-evidence");
+
+  const byName = map(portal("portal-device-group-row-1", " servers "), machine(7, "Servers"));
+  assert.deepEqual(byName.deviceGroups.map(settings), [["7", "7", "servers", 2, "Full remediation", ["grp-1"], ["m7"], 1, "mixed"]]);
+  assert.deepEqual(byName.diagnostics, []);
+
+  const empty = map(machine(7, "Servers"), portal("7", "Servers", { rank: "", remediation: "" })).deviceGroups[0];
+  assert.equal(empty.rank, null);
+  assert.deepEqual(unknownDeviceGroupFields(empty), ["rank", "rules", "remediation"]);
+
+  const unnamed = map(machine(7, "Servers"), portal("7", ""));
+  assert.deepEqual([unnamed.deviceGroups.map(group => group.name), unnamed.diagnostics], [["Servers"], []]);
+
+  // An ID match wins over a name match; a differing name is reported.
+  const moved = map(machine(7, "Servers"), machine(8, "Lab"), portal("8", "Servers"));
+  assert.deepEqual(moved.deviceGroups.map(group => [group.id, group.name, group.evidenceKind]), [["7", "Servers", "device-observation"], ["8", "Servers (ID 8)", "mixed"]]);
+  assert.deepEqual(moved.diagnostics.map(item => [item.severity, item.code]), [["warning", "device-group-name-differs"], ["warning", "device-group-name-ambiguous"]]);
+
+  // Without a unique name nothing is guessed: every record stays, under a unique name.
+  const ambiguous = map(machine(7, "Servers"), portal("row-1", "Servers"), portal("row-2", "servers", { rank: "3" }));
+  assert.deepEqual(ambiguous.deviceGroups.map(group => [group.id, group.name, group.rank, group.evidenceKind]), [
+    ["7", "Servers", null, "device-observation"], ["row-1", "Servers (ID row-1)", 2, "portal-evidence"], ["row-2", "servers (ID row-2)", 3, "portal-evidence"]
+  ]);
+  assert.equal(ambiguous.diagnostics.filter(item => item.code === "device-group-name-ambiguous" && item.severity === "warning").length, 2);
+  assert.equal(map(machine(7, "Servers"), machine(9, "SERVERS"), portal("row-1", "Servers")).deviceGroups.length, 3);
+
+  // A portal export that covers only some groups does not document all of them.
+  const partly = map(machine(7, "Servers"), machine(8, "Lab"), portal("7", "Servers")).deviceGroups;
+  const readiness = evaluateSnapshotFeatureReadiness({ deviceGroups: partly, snapshot: { sources: [{ kind: "portal-evidence", status: "complete", collections: ["deviceGroupObservations"], errors: [] }] } });
+  const scopes = readiness.capabilities.find(item => item.id === "device-scopes");
+  assert.equal(scopes.status, "limited");
+  assert.equal(scopes.detail, "1 device scope is known only from the machine inventory. Assignment rules, rank, remediation level, and access groups are documented for the other 1.");
 }
 
 // A group that only appears as a device reference still exists in the tenant.

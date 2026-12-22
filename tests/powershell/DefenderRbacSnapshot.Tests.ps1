@@ -276,6 +276,16 @@ Describe 'Paging, duplicates and throttling' {
         $merged.Items[0].rolePermissions[0].futureProviderField | Should -BeExactly retained
     }
 
+    It 'reports a repeated ID except where only the ID counts' {
+        $result = [pscustomobject]@{ Pages = 2; Retries = 0; RequestIds = @('r1'); DuplicateIds = @('a') }
+        $source = New-SnapshotSource -Id 's' -Kind 'graph-groups' -Collections @('principals') -ApiVersion 'v1.0' -Endpoint '/groups' -StartedAt ([datetime]::UtcNow)
+        Add-GraphResultToSource -Source $source -Result $result -CollectionName 'groupMemberships' -IgnoreDuplicateIds
+        $source.pages | Should -Be 2
+        @($source.errors).Count | Should -Be 0
+        Add-GraphResultToSource -Source $source -Result $result -CollectionName 'defenderRoleAssignments'
+        @($source.errors.code) | Should -Be @('graph.duplicate-id')
+    }
+
     It 'honors Retry-After and succeeds after bounded 429 retries' {
         $script:attempt = 0
         $request = {
@@ -321,7 +331,7 @@ Describe 'Paging, duplicates and throttling' {
             -RequestInvoker $request
 
         $result.Pages | Should -Be 2
-        @($result.Items).Count | Should -Be 1
+        @($result.Items).Count | Should -Be 3
         $result.Items[0].id | Should -BeExactly '55555555-5555-4555-8555-555555555555'
         @($script:requestedUris).Count | Should -Be 2
         $script:requestedUris[1] | Should -BeExactly $first.'@odata.nextLink'
@@ -1334,6 +1344,30 @@ Describe 'Export-wide collection budget' {
             $capturedTimeout.Value | Should -Be 3
         }
 
+        It 'continues a collection when the wall clock is set back' {
+            $start = [DateTimeOffset]::Parse('2026-08-09T12:00:00Z')
+            $clockCalls = [ref] 0
+            $clock = {
+                $clockCalls.Value += 1
+                if ($clockCalls.Value -eq 1) { return $start }
+                return $start.AddSeconds(-30)
+            }.GetNewClosure()
+            $budget = New-SnapshotExportBudget -MaxRequests 2 -MaxResponseBytes 1000 -MaxEntities 10 -MaxElapsedSeconds 10 -Clock $clock
+            $request = {
+                [pscustomobject]@{ StatusCode = 200; Headers = @{}; Body = [ordered]@{ value = @() }; ContentLengthBytes = 2 }
+            }
+            $collectionCalls = [ref] 0
+            $collectionClock = {
+                $collectionCalls.Value += 1
+                if ($collectionCalls.Value -eq 1) { return $start }
+                return $start.AddSeconds(-30)
+            }.GetNewClosure()
+
+            { Invoke-GraphCollection -Uri 'https://graph.microsoft.com/v1.0/organization' -RequestInvoker $request -ExportBudget $budget -Clock $collectionClock } |
+                Should -Not -Throw
+            $budget.Requests | Should -Be 1
+        }
+
         It 'uses the monotonic deadline when the wall clock moves backwards' {
             $start = [DateTimeOffset]::Parse('2026-08-09T12:00:00Z')
             $wallValues = [System.Collections.Generic.Queue[DateTimeOffset]]::new()
@@ -1358,6 +1392,33 @@ Describe 'Export-wide collection budget' {
             { Assert-SnapshotExportBudgetTime -Budget $budget -Uri 'https://graph.microsoft.com/v1.0/organization' } |
                 Should -Throw '*900-second global time limit*'
         }
+    }
+}
+
+Describe 'Import limits of the application' {
+    BeforeAll {
+        # 12 values: the root, its 4 members, 3 + 0 array items, 2 + 2 members.
+        $limitFile = Join-Path $TestDrive 'limits.json'
+        [System.IO.File]::WriteAllText($limitFile, '{"a":[1,{"b":",[\"{","c":null},[]],"d":{},"e":{"f":true,"g":"\\"},"h":"x"}' + [Environment]::NewLine)
+        $limitFileValues = 12
+    }
+
+    It 'stays silent for a file well within the limits' {
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 3 | Should -BeNullOrEmpty
+    }
+
+    It 'counts data values exactly as the application does' {
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 0 -MaxValues ($limitFileValues - 1) |
+            Should -BeLike "*cannot import this file*$limitFileValues data values (limit $($limitFileValues - 1))*-AnalysisProfile Core*"
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 0 -MaxValues $limitFileValues |
+            Should -BeLike '*close to the import limits*'
+    }
+
+    It 'names too many assignment targets and too many bytes' {
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 20001 |
+            Should -BeLike '*cannot import this file*20,001 assignment targets and group members (limit 20,000)*'
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 0 -MaxBytes 10 | Should -BeLike '*cannot import this file*bytes (limit 10)*'
+        Get-SnapshotImportLimitWarning -Path $limitFile -PrincipalCount 15001 | Should -BeLike '*close to the import limits*'
     }
 }
 
@@ -1447,10 +1508,84 @@ Describe 'Personal-data minimization' {
         } | Should -Throw '*still contains an email or UPN pattern*'
     }
 
-    It 'fails closed when a direct personal-data field survives the pseudonymization boundary' {
-        {
-            Assert-SnapshotPersonalDataMinimized -Snapshot ([ordered]@{ mobilePhone = '+49 30 123456' })
-        } | Should -Throw '*direct personal-data field*'
+    It 'accepts OData annotations, which look like an address but name a property' {
+        $snapshot = [ordered]@{
+            payload = [ordered]@{
+                'inheritsPermissionsFrom@odata.context' = 'https://graph.microsoft.com/v1.0/$metadata#roleManagement/directory/roleDefinitions'
+                inheritsPermissionsFrom = @()
+            }
+        }
+        { Assert-SnapshotPersonalDataMinimized -Snapshot $snapshot } | Should -Not -Throw
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ note = 'ada@odata.context' } } | Should -Throw '*email or UPN pattern*'
+    }
+
+    It 'pseudonymizes addresses in free text: <text>' -ForEach @(
+        @{ text = 'Owner: ada@contoso.example.'; address = 'ada@contoso.example' }
+        @{ text = 'Owner: ada@contoso.example-team'; address = 'ada@contoso.example' }
+        @{ text = 'ada_partner.example#EXT#@contoso.onmicrosoft.com'; address = 'ada_partner.example#EXT#@contoso.onmicrosoft.com' }
+        @{ text = "ren$([char] 0x65)$([char] 0x301)@contoso.example"; address = "ren$([char] 0x65)$([char] 0x301)@contoso.example" }
+        @{ text = "$([char]::ConvertFromUtf32(0x1F600))@contoso.example"; address = "$([char]::ConvertFromUtf32(0x1F600))@contoso.example" }
+        @{ text = "$([char]::ConvertFromUtf32(0x1F600))ada@contoso.example$([char] 0x202F)"; address = 'ada@contoso.example' }
+    ) {
+        $digest = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($address.ToLowerInvariant()))
+        $pseudonym = 'person-' + [Convert]::ToHexString($digest).Substring(0, 24).ToLowerInvariant()
+        $minimized = Protect-SnapshotPersonalData -InputObject @{ description = $text }
+        $minimized.description | Should -BeExactly $text.Replace($address, $pseudonym)
+        { Assert-SnapshotPersonalDataMinimized -Snapshot $minimized } | Should -Not -Throw
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ description = $text } } | Should -Throw '*email or UPN pattern*'
+    }
+
+    It 'fails closed when the personal-data field <_> survives the pseudonymization boundary' -ForEach @(
+        'mobilePhone', 'phones', 'addresses', 'ipAddresses', 'macAddress', 'lastIpAddress', 'lastExternalIpAddress', 'vmMetadata'
+    ) {
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ payload = @{ $_ = @('10.10.20.31') } } } | Should -Throw '*direct personal-data field*'
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ payload = @{ $_ = $null } } } | Should -Not -Throw
+    }
+
+    It 'treats organizational contacts as persons and pseudonymizes the names of directory devices' {
+        $members = (Read-Fixture 'fixtures/graph/group-transitive-members-page-2.json').value
+        $members[1]['hostnames'] = @('lap-petra-partner.contoso.example')
+        $contact, $device = (Protect-SnapshotPersonalData -InputObject @{ value = $members }).value
+        @($contact.Keys | Sort-Object) | Should -Be @('@odata.type', 'displayName', 'givenName', 'id', 'mail', 'surname')
+        $contact.displayName | Should -BeExactly 'P…'
+        $contact.surname | Should -BeExactly 'P…'
+        $contact.mail | Should -Match '^person-[a-f0-9]{24}$'
+        $device.displayName | Should -Match '^device-[a-f0-9]{24}$'
+        $device.hostnames[0] | Should -Match '^device-[a-f0-9]{24}$'
+        $device.operatingSystem | Should -BeExactly 'Windows'
+        (Protect-SnapshotPersonalData -InputObject $device).displayName | Should -BeExactly $device.displayName
+        ConvertTo-CanonicalJson @($contact, $device) | Should -Not -Match 'petra|partner|consultant|berlin|5550100'
+    }
+
+    It 'replaces an address field completely: <value>' -ForEach @(
+        @{ value = "o'neil@contoso.example" }
+        @{ value = 'SMTP:ada.analyst@contoso.example' }
+        @{ value = 'Ada Analyst <ada.analyst@contoso.example>' }
+        @{ value = 'ada.analyst@contoso.example@fabrikam.example' }
+    ) {
+        foreach ($name in @('mail', 'email', 'emailAddress', 'userPrincipalName')) {
+            $once = Protect-SnapshotPersonalData -InputObject @{ $name = $value }
+            $once[$name] | Should -Match '^person-[a-f0-9]{24}$'
+            (Protect-SnapshotPersonalData -InputObject $once)[$name] | Should -BeExactly $once[$name]
+        }
+    }
+
+    It 'does not mistake a line break or tab in front of an @ for an address' {
+        foreach ($text in @("SOC`n@contoso.example admins only", "SOC`t@contoso.example", "SOC`r`n@contoso.example", "SOC $([char] 1)@contoso.example")) {
+            $minimized = Protect-SnapshotPersonalData -InputObject @{ displayName = $text }
+            $minimized.displayName | Should -BeExactly $text
+            { Assert-SnapshotPersonalDataMinimized -Snapshot $minimized } | Should -Not -Throw
+        }
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ note = "line`nada@contoso.example" } } | Should -Throw '*email or UPN pattern*'
+    }
+
+    It 'leaves no address behind when two of them share a text part: <text>' -ForEach @(
+        @{ text = 'sip:ada@contoso.example@fabrikam.example' }
+        @{ text = 'ada@contoso.example.@fabrikam.example' }
+    ) {
+        $minimized = Protect-SnapshotPersonalData -InputObject @{ note = $text }
+        $minimized.note | Should -Not -Match '@'
+        { Assert-SnapshotPersonalDataMinimized -Snapshot $minimized } | Should -Not -Throw
     }
 }
 
@@ -1644,6 +1779,11 @@ Describe 'MDE device-group aggregation' {
         $protected.computerDnsName | Should -Match '^device-[a-f0-9]{24}$'
         $protected.lastIpAddress | Should -BeNullOrEmpty
         $protected.lastExternalIpAddress | Should -BeNullOrEmpty
+        @($machines[0].ipAddresses).Count | Should -Be 2
+        $protected.Contains('ipAddresses') | Should -BeTrue
+        $protected.ipAddresses | Should -BeNullOrEmpty
+        ConvertTo-CanonicalJson $protected | Should -Not -Match '10\.10\.20|fe80|00155D'
+        { Assert-SnapshotPersonalDataMinimized -Snapshot $protected } | Should -Not -Throw
         $protected.rbacGroupName | Should -BeExactly 'EU Workstations'
         $protected.id | Should -BeExactly $machines[0].id
         (Protect-SnapshotPersonalData -InputObject $protected).computerDnsName | Should -BeExactly $protected.computerDnsName
@@ -2343,6 +2483,44 @@ Describe 'Exporter help and parameter contract' {
         }
     }
 
+    It 'names the limit of PIM for Groups in the help' {
+        $text = (@((Get-Help $exporterPath -Parameter IncludePim).description.Text) -join ' ') -replace '\s+', ' '
+        $text | Should -Match 'eligible members of groups that are enabled for PIM \(PIM for Groups\) are not read'
+    }
+
+    It 'prints the unblock command when the execution policy refuses the module' {
+        # Execution policies exist on Windows only; the copy raises the same error.
+        $copy = Join-Path $TestDrive 'blocked copy'
+        [System.IO.Directory]::CreateDirectory((Join-Path $copy 'src/powershell')) | Out-Null
+        Copy-Item -LiteralPath $exporterPath -Destination $copy
+        [System.IO.File]::WriteAllText((Join-Path $copy 'src/powershell/DefenderRbacSnapshot.psm1'), "throw [System.Management.Automation.PSSecurityException]::new('DefenderRbacSnapshot.psm1 cannot be loaded. It is not digitally signed.')")
+        $output = & (Get-Process -Id $PID).Path -NoLogo -NoProfile -NonInteractive -File (Join-Path $copy 'Export-DefenderRbacSnapshot.ps1') -TenantId 11111111-1111-4111-8111-111111111111 2>&1
+        $LASTEXITCODE | Should -Be 1
+        $text = (@($output) -join "`n") -replace '\e\[[0-9;]*m'
+        $text | Should -Match 'execution policy blocks a script file'
+        $text | Should -Match 'It is not digitally signed'
+        $text | Should -Match ([regex]::Escape('Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File'))
+    }
+
+    It 'works after the printed command in a copy that carries the Windows download mark' -Skip:(-not $IsWindows) {
+        $copy = Join-Path $TestDrive 'downloaded'
+        [System.IO.Directory]::CreateDirectory((Join-Path $copy 'src/powershell')) | Out-Null
+        $modulePath = Join-Path $copy 'src/powershell/DefenderRbacSnapshot.psm1'
+        Copy-Item -LiteralPath $exporterPath -Destination $copy
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'src/powershell/DefenderRbacSnapshot.psm1') -Destination $modulePath
+        Set-Content -LiteralPath $modulePath -Stream Zone.Identifier -Value @('[ZoneTransfer]', 'ZoneId=3')
+        $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', (Join-Path $copy 'Export-DefenderRbacSnapshot.ps1'), '-TenantId', '11111111-1111-4111-8111-111111111111', '-WhatIfPermissions')
+        $blocked = (@(& (Get-Process -Id $PID).Path @arguments 2>&1) -join ' ') -replace '\e\[[0-9;]*m|\s+\|\s+', ' ' -replace '\s+', ' '
+        $LASTEXITCODE | Should -Be 1
+        $blocked | Should -Match 'Unblock-File'
+        Push-Location -LiteralPath $copy
+        try { Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File }
+        finally { Pop-Location }
+        $unblocked = (@(& (Get-Process -Id $PID).Path @arguments 2>&1) -join ' ') -replace '\e\[[0-9;]*m|\s+\|\s+', ' ' -replace '\s+', ' '
+        $unblocked | Should -Not -Match 'Unblock-File'
+        $unblocked | Should -Match 'authentication is required'
+    }
+
     It 'explains a missing device-group CSV in both languages before authentication' {
         $missing = (Join-Path $TestDrive 'missing.csv').Replace("'", "''")
         $escapedExporter = $exporterPath.Replace("'", "''")
@@ -2367,6 +2545,9 @@ Describe 'Exporter end-to-end against the offline tenant double' {
         $invalidCsv = Join-Path $work 'device-groups-invalid.csv'
         [System.IO.File]::WriteAllText($invalidCsv, "id,name,accessGroupIds`ndg-tier0,Tier 0,group-guid`n", [System.Text.UTF8Encoding]::new($false))
 
+        $existingFile = Join-Path $work 'existing.json'
+        [System.IO.File]::WriteAllText($existingFile, 'previous data state')
+
         function Get-OfflineOutFile([string] $Name) { return (Join-Path $work "$Name.json") }
         $extraGraphScopes = 'RoleManagement.Read.Defender Directory.Read.All RoleManagement.Read.Directory User.Read openid profile email'
         $scenarios = @(
@@ -2388,6 +2569,11 @@ Describe 'Exporter end-to-end against the offline tenant double' {
             @{ Name = 'mde-forbidden-partial'; AnalysisProfile = 'Full'; MdeAuthentication = 'byot'; AllowPartial = $true; ForbiddenPaths = @('^/api/machines$'); OutFile = (Get-OfflineOutFile 'mde-forbidden-partial') },
             @{ Name = 'transient-503'; AnalysisProfile = 'Core'; TransientFailures = @{ '^/beta/roleManagement/defender/roleAssignments$' = 2 }; RetryAfter = '1'; OutFile = (Get-OfflineOutFile 'transient-503') },
             @{ Name = 'relative-outfile'; AnalysisProfile = 'Core'; Location = $relativeLocation; OutFile = 'relative-snapshot.json' },
+            @{ Name = 'replaced-file'; AnalysisProfile = 'Core'; OutFile = $existingFile },
+            @{ Name = 'outfile-directory'; GraphAuthentication = 'device-code'; OutFile = $relativeLocation },
+            @{ Name = 'outfile-below-file'; GraphAuthentication = 'device-code'; OutFile = (Join-Path $commaCsv 'new/snapshot.json') },
+            @{ Name = 'outfile-not-writable'; GraphAuthentication = 'device-code'; OutFile = (Get-OfflineOutFile ('n' * 300)) },
+            @{ Name = 'new-directory-failed-export'; ForbiddenPaths = @('/transitiveMembers$'); OutFile = (Join-Path $work 'not-created/snapshot.json') },
             @{ Name = 'national-cloud'; AnalysisProfile = 'Core'; GraphEnvironment = 'USGov'; OutFile = (Get-OfflineOutFile 'national-cloud') },
             @{ Name = 'national-cloud-partial'; AnalysisProfile = 'Core'; GraphEnvironment = 'USGov'; AllowPartial = $true; FailingPaths = @{ '^/beta/roleManagement/defender/customAppScopes$' = 400 }; OutFile = (Get-OfflineOutFile 'national-cloud-partial') },
             @{ Name = 'write-scope'; GraphAuthentication = 'device-code'; GraphTokenScope = 'RoleManagement.Read.Defender Directory.Read.All RoleManagement.Read.Directory User.ReadWrite.All'; OutFile = (Get-OfflineOutFile 'write-scope') },
@@ -2412,7 +2598,7 @@ Describe 'Exporter end-to-end against the offline tenant double' {
             $path = if ([System.IO.Path]::IsPathRooted($scenario.OutFile)) { $scenario.OutFile } else { Join-Path $relativeLocation $scenario.OutFile }
             $script:offlineOutFiles[$scenario.Name] = $path
         }
-        $written = @($script:offlineOutFiles.Values | Where-Object { Test-Path -LiteralPath $_ })
+        $written = @($script:offlineOutFiles.Values | Where-Object { [System.IO.File]::Exists($_) })
         $script:offlineValidation = @{}
         if ($written.Count -gt 0) {
             $validationJson = & node (Join-Path $repoRoot 'scripts/validate-import.mjs') @written --json
@@ -2468,6 +2654,7 @@ Describe 'Exporter end-to-end against the offline tenant double' {
     It 'prints the normalization notice only for repaired Defender role definitions' {
         (Get-OfflineOutput 'effective') | Should -Not -Match 'resource actions'
         (Get-OfflineOutput 'effective') | Should -Match 'Entra roles: 2 definitions, 2 assignments'
+        (Get-OfflineOutput 'effective') | Should -Match 'PIM \(Entra directory roles\): \d+ active, \d+ eligible'
     }
 
     It 'signs in twice with device code and sends each token only to its own resource' {
@@ -2487,6 +2674,7 @@ Describe 'Exporter end-to-end against the offline tenant double' {
         Assert-OfflineImportPasses -Name 'full-minimized' -Complete
         $raw = [System.IO.File]::ReadAllText($script:offlineOutFiles['full-minimized'])
         $raw | Should -Not -Match '[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.[\p{L}]{2,}'
+        $raw | Should -Not -Match '(?i)petra|5550100|10\.10\.20|00155D'
         $snapshot = Get-OfflineSnapshot 'full-minimized'
         , $snapshot.tenant.verifiedDomains | Should -BeOfType [System.Array]
         $portal = @($snapshot.data.deviceGroupObservations | Where-Object { $_.sourceKind -eq 'portal-evidence' })[0]
@@ -2586,6 +2774,32 @@ Describe 'Exporter end-to-end against the offline tenant double' {
         (Get-OfflineRun 'relative-outfile').ExitCode | Should -Be 0 -Because (Get-OfflineOutput 'relative-outfile')
         Test-Path -LiteralPath $script:offlineOutFiles['relative-outfile'] -PathType Leaf | Should -BeTrue
         Assert-OfflineImportPasses -Name 'relative-outfile' -Complete
+    }
+
+    It 'checks the output path before the sign-in' {
+        foreach ($expected in @(
+                @{ Name = 'outfile-directory'; Text = 'cannot be written to .*It is a directory' },
+                @{ Name = 'outfile-below-file'; Text = 'cannot be written to .*is a file, not a directory' },
+                @{ Name = 'outfile-not-writable'; Text = 'The snapshot cannot be written to' }
+            )) {
+            (Get-OfflineRun $expected.Name).ExitCode | Should -Be 1 -Because $expected.Name
+            (Get-OfflineOutput $expected.Name) | Should -Match $expected.Text
+            @((Get-OfflineRun $expected.Name).Requests).Count | Should -Be 0 -Because $expected.Name
+        }
+        @(Get-ChildItem -LiteralPath $work -Recurse -Filter '*.tmp-*').Count | Should -Be 0
+    }
+
+    It 'creates no directory for an export that fails' {
+        (Get-OfflineRun 'new-directory-failed-export').ExitCode | Should -Be 1
+        @((Get-OfflineRun 'new-directory-failed-export').Requests).Count | Should -BeGreaterThan 0
+        Test-Path -LiteralPath (Join-Path $work 'not-created') | Should -BeFalse
+    }
+
+    It 'announces that an existing file will be replaced' {
+        (Get-OfflineRun 'replaced-file').ExitCode | Should -Be 0 -Because (Get-OfflineOutput 'replaced-file')
+        (Get-OfflineOutput 'replaced-file') | Should -Match 'existing\.json already exists\. A successful export replaces it\.'
+        Assert-OfflineImportPasses -Name 'replaced-file' -Complete
+        (Get-OfflineOutput 'core') | Should -Not -Match 'already exists'
     }
 
     It 'requires -AllowPartial in national clouds before any tenant request' {

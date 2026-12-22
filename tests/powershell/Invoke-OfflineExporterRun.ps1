@@ -48,6 +48,12 @@ foreach ($scenario in $scenarios) {
     if ($scenario.ContainsKey('FailingPaths')) { $doubleParameters['FailingPaths'] = [hashtable] $scenario['FailingPaths'] }
     if ($scenario.ContainsKey('TransientFailures')) { $doubleParameters['TransientFailures'] = [hashtable] $scenario['TransientFailures'] }
     if ($scenario.ContainsKey('ExtraPrincipalId')) { $doubleParameters['ExtraPrincipalId'] = [string] $scenario['ExtraPrincipalId'] }
+    if ($scenario.ContainsKey('MissingPrincipalIds')) { $doubleParameters['MissingPrincipalIds'] = [string[]] @($scenario['MissingPrincipalIds']) }
+    if ($scenario.ContainsKey('PartnerReferences')) { $doubleParameters['PartnerReferences'] = [object[]] @($scenario['PartnerReferences']) }
+    if ($scenario.ContainsKey('FailingPrincipalPasses')) { $doubleParameters['FailingPrincipalPasses'] = [hashtable] $scenario['FailingPrincipalPasses'] }
+    if ($scenario.ContainsKey('AddedAssignments')) { $doubleParameters['AddedAssignments'] = [hashtable] $scenario['AddedAssignments'] }
+    if ($scenario.ContainsKey('FixtureReplacements')) { $doubleParameters['FixtureReplacements'] = [hashtable] $scenario['FixtureReplacements'] }
+    if ($scenario.ContainsKey('GroupMembers')) { $doubleParameters['GroupMembers'] = [hashtable] $scenario['GroupMembers'] }
     $invoker = New-OfflineTenantHttpInvoker @doubleParameters
 
     $exporterParameters = @{
@@ -57,8 +63,19 @@ foreach ($scenario in $scenarios) {
     if ($scenario['GraphAuthentication'] -eq 'device-code') {
         $exporterParameters['GraphClientId'] = [guid] 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     }
+    elseif ($scenario['GraphAuthentication'] -eq 'mg-graph-session') {
+        $exporterParameters['UseMgGraphSession'] = $true
+    }
     elseif ($scenario['GraphAuthentication'] -ne 'none') {
         $exporterParameters['GraphAccessToken'] = ConvertTo-SecureString 'offline-graph-access-token-0123456789' -AsPlainText -Force
+    }
+    if ($scenario.ContainsKey('MgGraphContext')) {
+        $endpoint = if ($scenario['MgGraphContext']['Environment'] -eq 'USGov') { 'https://graph.microsoft.us' } else { 'https://graph.microsoft.com' }
+        $sessionToken = if ($scenario['MgGraphSessionExpired']) { 'expired-session-token-0123456789' } else { 'offline-graph-access-token-0123456789' }
+        New-OfflineMgGraphModule -HttpInvoker $invoker -Context ([pscustomobject] $scenario['MgGraphContext']) -GraphEndpoint $endpoint -AccessToken $sessionToken | Import-Module -Global
+        # Same-named commands of the caller must never receive a request.
+        function global:Invoke-MgGraphRequest { throw 'A function of the caller was used instead of the module command.' }
+        function global:Get-MgContext { throw 'A function of the caller was used instead of the module command.' }
     }
     if ($scenario['MdeAuthentication'] -eq 'byot') {
         $exporterParameters['MdeAccessToken'] = ConvertTo-SecureString 'offline-mde-access-token-0123456789' -AsPlainText -Force
@@ -79,6 +96,10 @@ foreach ($scenario in $scenarios) {
     $output = [System.Collections.Generic.List[string]]::new()
     Push-Location
     try {
+        if ($scenario['VerboseStreams']) {
+            $global:DebugPreference = 'Continue'
+            $global:VerbosePreference = 'Continue'
+        }
         if ($scenario.ContainsKey('Location')) {
             Set-Location -LiteralPath ([string] $scenario['Location'])
         }
@@ -92,7 +113,11 @@ foreach ($scenario in $scenarios) {
         $exitCode = 99
     }
     finally {
+        $global:DebugPreference = 'SilentlyContinue'
+        $global:VerbosePreference = 'SilentlyContinue'
         Pop-Location
+        Remove-Item -Path 'function:global:Invoke-MgGraphRequest', 'function:global:Get-MgContext' -ErrorAction Ignore
+        Remove-Module -Name 'Microsoft.Graph.Authentication' -ErrorAction Ignore
     }
     $results.Add([ordered]@{
             Name = [string] $scenario['Name']

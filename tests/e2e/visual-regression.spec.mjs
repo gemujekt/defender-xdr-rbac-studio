@@ -112,10 +112,14 @@ test("matches the versioned core UI baselines", async ({ page }, testInfo) => {
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Data import and output" })).toBeVisible();
-  const snapshot = withRecomputedTenantSnapshotContentHash(JSON.parse(await readFile(
+  // The tenant of the demo model: objects that this state does not contain stay
+  // visible as "not observed". A state of another tenant would replace them.
+  const canonical = JSON.parse(await readFile(
     new URL("../../fixtures/tenant-snapshots/valid/complete-canonical.json", import.meta.url),
     "utf8"
-  )));
+  ));
+  canonical.tenant.id = "11111111-2222-4333-8444-555555555555";
+  const snapshot = withRecomputedTenantSnapshotContentHash(canonical);
   await page.locator("#refreshInput").setInputFiles({
     name: "visual-read-only.snapshot.json",
     mimeType: "application/json",
@@ -123,6 +127,8 @@ test("matches the versioned core UI baselines", async ({ page }, testInfo) => {
   });
   const importDialog = page.getByRole("dialog");
   await expect(importDialog.locator("#modalTitle")).toHaveText("Review data state update");
+  // The file has no group memberships, the demo model has.
+  await importDialog.locator("#importReducedEvidenceConfirm").check();
   await expect(page.locator("#modalConfirmBtn")).toBeEnabled();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.locator("#contextBadge")).toContainText("FILE DATA STATE");

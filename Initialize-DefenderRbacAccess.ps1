@@ -44,6 +44,16 @@ Sign-in uses what you already have: the Azure CLI ("az login"), the Microsoft
 Graph PowerShell module, or an access token that you pass yourself. Only the
 global Microsoft cloud is supported.
 
+With the Microsoft Graph PowerShell module, the sign-in asks for temporary
+write scopes, because this script creates an app registration and grants
+consent: Application.ReadWrite.All and, unless -SkipAdminConsent or -Remove is
+set, DelegatedPermissionGrant.ReadWrite.All (-Mode Exporter) or
+AppRoleAssignment.ReadWrite.All (-Mode CollectionService). The new app
+registration never receives them. The session lives only in this PowerShell
+process and is closed at the end. A consent that you give in this sign-in
+belongs to Microsoft's application "Microsoft Graph Command Line Tools" and
+remains until an administrator revokes it under Enterprise applications.
+
 Required Microsoft Entra role of the person who runs the script:
   -Mode Exporter           Cloud Application Administrator or higher
   -Mode CollectionService  Privileged Role Administrator or Global Administrator
@@ -179,6 +189,7 @@ $GraphResourceAppId = '00000003-0000-0000-c000-000000000000'
 $DefenderEndpointResourceAppId = 'fc780465-2017-40d4-a0c5-307022471b92'
 $MarkerTag = 'defender-xdr-rbac-studio'
 $ModeTag = "defender-xdr-rbac-studio:$($Mode.ToLowerInvariant())"
+$GraphSessionOpened = $false
 $ReplicationAttempts = 6
 $ReplicationDelaySeconds = if ($null -ne $TestGraphInvoker) { 0 } else { 5 }
 
@@ -246,9 +257,12 @@ function New-MicrosoftGraphModuleInvoker {
     if (-not $command.Parameters.ContainsKey('SkipHttpErrorCheck') -or -not $command.Parameters.ContainsKey('StatusCodeVariable')) {
         throw 'The installed Microsoft.Graph.Authentication module is too old. Update it (Update-Module Microsoft.Graph.Authentication) or use the Azure CLI with -SignIn AzureCli.'
     }
-    $connect = @{ Scopes = $Scopes; NoWelcome = $true }
+    Write-Step "This sign-in asks for temporary write scopes to create the app registration: $($Scopes -join ', ')"
+    Write-Step 'The new app registration does not receive these scopes, and the session is closed at the end'
+    $connect = @{ Scopes = $Scopes; NoWelcome = $true; ContextScope = 'Process' }
     if ($script:TenantId) { $connect['TenantId'] = $script:TenantId.ToString() }
     Connect-MgGraph @connect | Out-Null
+    $script:GraphSessionOpened = $true
     return {
         param([string] $Method, [string] $Uri, $Body)
         $parameters = @{
@@ -266,6 +280,22 @@ function New-MicrosoftGraphModuleInvoker {
         $parsed = Invoke-MgGraphRequest @parameters
         return @{ StatusCode = [int] $graphStatusCode; Body = $parsed }
     }
+}
+
+function Close-MicrosoftGraphSession {
+    # Closes only the session that New-MicrosoftGraphModuleInvoker has opened.
+    if (-not $script:GraphSessionOpened) { return }
+    $script:GraphSessionOpened = $false
+    try {
+        Disconnect-MgGraph | Out-Null
+        Write-Host 'The Microsoft Graph PowerShell session of this script is closed.'
+    }
+    catch {
+        Write-Warning 'The Microsoft Graph PowerShell session could not be closed. Run Disconnect-MgGraph or close this window.'
+    }
+    Write-Host 'A consent that you gave in this sign-in remains on the Microsoft application "Microsoft Graph Command Line Tools".'
+    Write-Host 'To revoke it: Microsoft Entra admin center > Enterprise applications > Microsoft Graph Command Line Tools > Permissions.'
+    Write-Host ''
 }
 
 function Resolve-GraphInvoker {
@@ -647,7 +677,7 @@ Granting consent now could give someone else read access to this tenant through 
         'upload-existing' { Write-Step "Upload the public part of the existing certificate in $certificatePath" }
         'keep' { Write-Step "Keep the existing certificate in $certificatePath (valid until $($certificate.NotAfter.ToString('yyyy-MM-dd'))) as the only registered certificate" }
     }
-    Write-Step 'No write permission, no client secret, no change to any other object in the tenant'
+    Write-Step 'The app registration gets no write permission and no client secret; the script changes no other object in the tenant'
     Write-Host ''
 
     if (-not $PSCmdlet.ShouldProcess($tenantLabel, "Set up the read-only app registration '$name'")) {
@@ -791,6 +821,16 @@ Granting consent now could give someone else read access to this tenant through 
         Write-Host 'Both commands show a Microsoft address and a code. Open the address in your browser,'
         Write-Host 'enter the code and sign in with an account that may read the Defender permissions'
         Write-Host '(usually Security Administrator).'
+        Write-Host 'If the browser reports that access is blocked, your organization may not allow the sign-in'
+        Write-Host 'with a code. Then press Ctrl+C, run the following command in the same window and use'
+        Write-Host '-UseMgGraphSession instead of -GraphClientId in both commands:'
+        Write-Host ''
+        Write-Host "    Connect-MgGraph -TenantId $tenant -Scopes $($graphPermissions -join ',') -ContextScope Process"
+        Write-Host ''
+        if ($IncludeDeviceInventory) {
+            Write-Host 'In that case the device inventory (-AnalysisProfile Full) also needs -MdeAccessToken.'
+            Write-Host ''
+        }
         Write-Host 'No Microsoft Entra ID P2 license? Add -ExcludePim to the second command.'
         Write-Host ''
         Write-Host 'Finally open the application, go to "Data import and output", choose "Refresh data state"'
@@ -839,4 +879,7 @@ catch {
     Write-Host "Setup failed: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host ''
     exit 1
+}
+finally {
+    Close-MicrosoftGraphSession
 }

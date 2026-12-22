@@ -73,7 +73,9 @@ test("offers diagnostics, search, download, and an in-app retry for malformed JS
   }, validText);
   await dialog.getByRole("button", { name: "Check changed file again" }).click();
   await expect(dialog.getByRole("heading", { name: "Review data import" })).toBeVisible();
-  await expect(dialog.getByLabel("Add file to the existing local project")).toBeChecked();
+  // The project belongs to another tenant than the demo model.
+  await expect(dialog.getByLabel("Create new local project from this file")).toBeChecked();
+  await expect(dialog.getByLabel("Add file to the existing local project")).toBeDisabled();
 });
 
 test("repairs an unusable CSV directly in the same self-service flow", async ({ page }) => {
@@ -107,7 +109,7 @@ test("rescues usable records from a hash-invalid snapshot only as an untrusted l
 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Correct data import" })).toBeVisible();
-  await expect(dialog).toContainText("Do not bypass integrity");
+  await expect(dialog).toContainText("Update the export scripts");
   await dialog.getByRole("button", { name: "Review local data recovery" }).click();
   await expect(dialog.getByRole("heading", { name: "Confirm local data recovery" })).toBeVisible();
   await dialog.locator("#localImportRescueConfirm").check();

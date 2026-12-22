@@ -1,0 +1,164 @@
+{
+  "description": "RFC 8785 vectors shared by tests/canonical-json.test.mjs and tests/powershell/CanonicalJsonParity.Tests.ps1. canonical is the expected canonical text of input, sha256 the digest of its UTF-8 bytes. rejected holds JSON texts that both sides must refuse. The file stays pure ASCII so that no editor can alter invisible characters; the expected values come from an independent implementation, never from the code under test.",
+  "vectors": [
+    {
+      "name": "control characters U+0000 to U+001F use the short forms or lowercase hex",
+      "input": ["\u0000","\u0001","\u0002","\u0003","\u0004","\u0005","\u0006","\u0007","\u0008","\u0009","\u000a","\u000b","\u000c","\u000d","\u000e","\u000f","\u0010","\u0011","\u0012","\u0013","\u0014","\u0015","\u0016","\u0017","\u0018","\u0019","\u001a","\u001b","\u001c","\u001d","\u001e","\u001f"],
+      "canonical": "[\"\\u0000\",\"\\u0001\",\"\\u0002\",\"\\u0003\",\"\\u0004\",\"\\u0005\",\"\\u0006\",\"\\u0007\",\"\\b\",\"\\t\",\"\\n\",\"\\u000b\",\"\\f\",\"\\r\",\"\\u000e\",\"\\u000f\",\"\\u0010\",\"\\u0011\",\"\\u0012\",\"\\u0013\",\"\\u0014\",\"\\u0015\",\"\\u0016\",\"\\u0017\",\"\\u0018\",\"\\u0019\",\"\\u001a\",\"\\u001b\",\"\\u001c\",\"\\u001d\",\"\\u001e\",\"\\u001f\"]",
+      "sha256": "3ec6c9c4007a118a9c280641e2c87e9bfa3752a8616dfdef70463e29e1a7a5ae"
+    },
+    {
+      "name": "quote, backslash, slash and markup characters",
+      "input": "\" \\ \/ < > & ' + ` = \u007e",
+      "canonical": "\"\\\" \\\\ / < > & ' + ` = ~\"",
+      "sha256": "d4ae0f1e48d393a52d063e9a2a60ffdb71ae7634245a46df573b5045ffe6cae6"
+    },
+    {
+      "name": "DEL and C1 controls U+007F to U+009F stay verbatim",
+      "input": ["\u007f","\u0080","\u0081","\u0082","\u0083","\u0084","\u0085","\u0086","\u0087","\u0088","\u0089","\u008a","\u008b","\u008c","\u008d","\u008e","\u008f","\u0090","\u0091","\u0092","\u0093","\u0094","\u0095","\u0096","\u0097","\u0098","\u0099","\u009a","\u009b","\u009c","\u009d","\u009e","\u009f"],
+      "canonical": "[\"\u007f\",\"\u0080\",\"\u0081\",\"\u0082\",\"\u0083\",\"\u0084\",\"\u0085\",\"\u0086\",\"\u0087\",\"\u0088\",\"\u0089\",\"\u008a\",\"\u008b\",\"\u008c\",\"\u008d\",\"\u008e\",\"\u008f\",\"\u0090\",\"\u0091\",\"\u0092\",\"\u0093\",\"\u0094\",\"\u0095\",\"\u0096\",\"\u0097\",\"\u0098\",\"\u0099\",\"\u009a\",\"\u009b\",\"\u009c\",\"\u009d\",\"\u009e\",\"\u009f\"]",
+      "sha256": "b2b548ad2387bcc692ae93686609fa1ace07ad9bfa0ba223d02d0d31ad24aafb"
+    },
+    {
+      "name": "spaces: NBSP, Ogham, en quad to hair space, narrow NBSP, mathematical, ideographic",
+      "input": ["\u00a0","\u1680","\u2000","\u2001","\u2002","\u2003","\u2004","\u2005","\u2006","\u2007","\u2008","\u2009","\u200a","\u202f","\u205f","\u3000"],
+      "canonical": "[\"\u00a0\",\"\u1680\",\"\u2000\",\"\u2001\",\"\u2002\",\"\u2003\",\"\u2004\",\"\u2005\",\"\u2006\",\"\u2007\",\"\u2008\",\"\u2009\",\"\u200a\",\"\u202f\",\"\u205f\",\"\u3000\"]",
+      "sha256": "efcbd9c5c2772425c935e5b66adb5bad5a2a7b93e23191bbd0f641f044bb0189"
+    },
+    {
+      "name": "line and paragraph separators",
+      "input": ["\u2028","\u2029"],
+      "canonical": "[\"\u2028\",\"\u2029\"]",
+      "sha256": "c5923f02b349b165aa7b2f1c07a9e9d3ac5ec8faf54603146344b9a573bedf34"
+    },
+    {
+      "name": "format characters: soft hyphen, zero width, bidi controls, word joiner, BOM",
+      "input": ["\u00ad","\u200b","\u200c","\u200d","\u200e","\u200f","\u202a","\u202b","\u202c","\u202d","\u202e","\u2060","\u2066","\u2069","\ufeff"],
+      "canonical": "[\"\u00ad\",\"\u200b\",\"\u200c\",\"\u200d\",\"\u200e\",\"\u200f\",\"\u202a\",\"\u202b\",\"\u202c\",\"\u202d\",\"\u202e\",\"\u2060\",\"\u2066\",\"\u2069\",\"\ufeff\"]",
+      "sha256": "9b1b257320b2eef67b6455a4adb969f8194b34ae1cc8fd22e882de5040fc6a2e"
+    },
+    {
+      "name": "private use, unassigned and BMP noncharacters",
+      "input": ["\ue000","\uf8ff","\u0378","\u05ff","\ufdd0","\ufdef","\ufffd","\ufffe","\uffff"],
+      "canonical": "[\"\ue000\",\"\uf8ff\",\"\u0378\",\"\u05ff\",\"\ufdd0\",\"\ufdef\",\"\ufffd\",\"\ufffe\",\"\uffff\"]",
+      "sha256": "fd4e3a8523ce5f5551180a9afa63b745cbe0ed0bc5fc4980244f523165d6f57d"
+    },
+    {
+      "name": "surrogate neighbors U+D7FF and U+E000",
+      "input": ["\ud7ff","\ue000"],
+      "canonical": "[\"\ud7ff\",\"\ue000\"]",
+      "sha256": "d89b5268b5b6d4d8cfccd296dcd429c1fbbe6c201732282f15870e76cf40d637"
+    },
+    {
+      "name": "supplementary characters from plane 1 to 16 and their noncharacters",
+      "input": ["\ud800\udc00","\ud83d\ude00","\ud83f\udffe","\ud83f\udfff","\ud840\udc00","\udb40\udc01","\udb80\udc00","\udbc0\udc00","\udbff\udffd","\udbff\udfff"],
+      "canonical": "[\"\ud800\udc00\",\"\ud83d\ude00\",\"\ud83f\udffe\",\"\ud83f\udfff\",\"\ud840\udc00\",\"\udb40\udc01\",\"\udb80\udc00\",\"\udbc0\udc00\",\"\udbff\udffd\",\"\udbff\udfff\"]",
+      "sha256": "a0de5cf7e1b77913c66ad75b81b20d052a8e73d8d09f403e622c49fdc4607065"
+    },
+    {
+      "name": "Latin, Greek, Cyrillic, Hebrew, Arabic, Devanagari and CJK letters",
+      "input": "\u00e4\u00df\u00e9 \u03a9 \u0416 \u05d0 \u0639 \u0939\u093f \u6f22\u5b57",
+      "canonical": "\"\u00e4\u00df\u00e9 \u03a9 \u0416 \u05d0 \u0639 \u0939\u093f \u6f22\u5b57\"",
+      "sha256": "d6e781a66b3473a7685ba0e54eb637cc15720e61b2c74027412289aacd054ca0"
+    },
+    {
+      "name": "composed and decomposed text are not normalized",
+      "input": ["\u00e9","e\u0301"],
+      "canonical": "[\"\u00e9\",\"e\u0301\"]",
+      "sha256": "4f9aefe2a56dde33aa0522021cb5e8692f35b700043dbee664b3611e2b92f724"
+    },
+    {
+      "name": "emoji sequence with zero width joiner and variation selector",
+      "input": "\ud83d\udc69\u200d\ud83d\udcbb \u2764\ufe0f \ud83c\udde9\ud83c\uddea",
+      "canonical": "\"\ud83d\udc69\u200d\ud83d\udcbb \u2764\ufe0f \ud83c\udde9\ud83c\uddea\"",
+      "sha256": "93c4e995dab6e7278c96e769fa53b513db4e523756a8b62a2fc8e1ea64822aad"
+    },
+    {
+      "name": "text that already looks like an escape sequence",
+      "input": "\\u202f \\n \\\\",
+      "canonical": "\"\\\\u202f \\\\n \\\\\\\\\"",
+      "sha256": "b6d0b56655fda2a4b1ae1943d7f6ba651e8e7913c4075cb13f2393b37ea7f72d"
+    },
+    {
+      "name": "keys sort by UTF-16 code unit, supplementary before U+E000",
+      "input": {"\u20ac":"Euro Sign","\r":"Carriage Return","\ufb33":"Hebrew Letter Dalet With Dagesh","1":"One","\ud83d\ude00":"Emoji","\u0080":"Control","\u00f6":"Latin Small Letter O With Diaeresis","\uffff":"Noncharacter","\ud7ff":"Before surrogates","\ue000":"Private use"},
+      "canonical": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\u0080\":\"Control\",\"\u00f6\":\"Latin Small Letter O With Diaeresis\",\"\u20ac\":\"Euro Sign\",\"\ud7ff\":\"Before surrogates\",\"\ud83d\ude00\":\"Emoji\",\"\ue000\":\"Private use\",\"\ufb33\":\"Hebrew Letter Dalet With Dagesh\",\"\uffff\":\"Noncharacter\"}",
+      "sha256": "ca13e4179de88d4e5f85dfebd16bee592a90275158906597178d372c103b76f3"
+    },
+    {
+      "name": "keys sort ordinally, not by culture or numerically",
+      "input": {"b":1,"a":2,"B0":3,"_":4,"A0":5,"10":6,"2":7,"01":8,"-1":9,"":10," ":11,"a-b":12,"ab":13},
+      "canonical": "{\"\":10,\" \":11,\"-1\":9,\"01\":8,\"10\":6,\"2\":7,\"A0\":5,\"B0\":3,\"_\":4,\"a\":2,\"a-b\":12,\"ab\":13,\"b\":1}",
+      "sha256": "624652702c6cc27a8fe210172b0738c6397e25a1e1f55041fd2d98c062a508fb"
+    },
+    {
+      "name": "keys that need escaping or contain invisible characters",
+      "input": {"a\u200d":1,"a":2,"a\u00ad":3,"\u0000":4,"\"":5,"\\":6,"\n":7,"\u202f":8,"\u2028":9},
+      "canonical": "{\"\\u0000\":4,\"\\n\":7,\"\\\"\":5,\"\\\\\":6,\"a\":2,\"a\u00ad\":3,\"a\u200d\":1,\"\u2028\":9,\"\u202f\":8}",
+      "sha256": "ea05149f089c04222a6f7b739b2f732ea28786076034aaed235fe32bc07db030"
+    },
+    {
+      "name": "keys that collide with runtime member names",
+      "input": {"Keys":[1],"Values":2,"Count":3,"Length":4,"PSObject":5,"constructor":6,"toString":7},
+      "canonical": "{\"Count\":3,\"Keys\":[1],\"Length\":4,\"PSObject\":5,\"Values\":2,\"constructor\":6,\"toString\":7}",
+      "sha256": "9b7e32cbcab6de1d7e42c3bad7b0258218c3e00c65e2ab4697924808152b695b"
+    },
+    {
+      "name": "integers up to and beyond the safe range",
+      "input": [0,-0,1,-1,9007199254740991,9007199254740992,9007199254740993,-9007199254740993,9223372036854775807,-9223372036854775808,9223372036854775808,18446744073709551615,123456789012345678901234567890],
+      "canonical": "[0,0,1,-1,9007199254740991,9007199254740992,9007199254740992,-9007199254740992,9223372036854776000,-9223372036854776000,9223372036854776000,18446744073709552000,1.2345678901234568e+29]",
+      "sha256": "5b3ba57d24cde771cdc385a64dec25a26f4ab81c06baf04dd836a56b75aa9475"
+    },
+    {
+      "name": "fractions, trailing zeros and negative zero",
+      "input": [1.0,-0.0,4.50,0.1,0.30000000000000004,333333333.33333329,1424953923781206.2],
+      "canonical": "[1,0,4.5,0.1,0.30000000000000004,333333333.3333333,1424953923781206.2]",
+      "sha256": "8ec725188db4054f672e3542a256c0fdd9cf5a6b19f7edc5f74583d6a817b260"
+    },
+    {
+      "name": "exponents around the decimal notation limits",
+      "input": [1e0,1E2,1e20,1e21,999999999999999999999,1E30,1e-6,0.00000123,1e-7,2e-3,0.000000000000000000000000001,5e-324,2.2250738585072014e-308,1.7976931348623157e308,1e-400],
+      "canonical": "[1,100,100000000000000000000,1e+21,1e+21,1e+30,0.000001,0.00000123,1e-7,0.002,1e-27,5e-324,2.2250738585072014e-308,1.7976931348623157e+308,0]",
+      "sha256": "ec1f48d3252c0eed79b23e72c36b54521a9f691e8cf860d1e502a300fd333543"
+    },
+    {
+      "name": "empty and single-element containers",
+      "input": {"emptyArray":[],"emptyObject":{},"nestedEmpty":[[]],"single":["one"],"singleNull":[null],"singleObject":[{}],"nestedSingle":[[1]],"null":null,"true":true,"false":false,"emptyString":""},
+      "canonical": "{\"emptyArray\":[],\"emptyObject\":{},\"emptyString\":\"\",\"false\":false,\"nestedEmpty\":[[]],\"nestedSingle\":[[1]],\"null\":null,\"single\":[\"one\"],\"singleNull\":[null],\"singleObject\":[{}],\"true\":true}",
+      "sha256": "4b557f518b5de3eb02432eed289311f5397213c8bb51cd15d27d45f7106400d4"
+    },
+    {
+      "name": "date-like and number-like strings stay strings",
+      "input": ["2026-07-17T10:00:00.000Z","2026-07-17T10:00:00+02:00","2026-07-17","0001-01-01T00:00:00Z","\/Date(1784282400000)\/","1.0","007","true","null"],
+      "canonical": "[\"2026-07-17T10:00:00.000Z\",\"2026-07-17T10:00:00+02:00\",\"2026-07-17\",\"0001-01-01T00:00:00Z\",\"/Date(1784282400000)/\",\"1.0\",\"007\",\"true\",\"null\"]",
+      "sha256": "6e5cde95068245d5175f6380b14c984901a508c414e09e8262764f5449498893"
+    },
+    {
+      "name": "deep nesting",
+      "input": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["leaf"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],
+      "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\"leaf\"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+      "sha256": "52b9eb819d81aceae71a9cf2c36c7d3bd2c20c3e8d3e64969b260009144d2597"
+    },
+    {
+      "name": "real world: built-in Entra role description with a narrow no-break space",
+      "input": {"displayName":"Global Secure Access Administrator","description":"Create and manage all aspects\u202fof Global Secure Internet Access and Microsoft Global Secure Private Access, including managing access to public and private endpoints.","isBuiltIn":true},
+      "canonical": "{\"description\":\"Create and manage all aspects\u202fof Global Secure Internet Access and Microsoft Global Secure Private Access, including managing access to public and private endpoints.\",\"displayName\":\"Global Secure Access Administrator\",\"isBuiltIn\":true}",
+      "sha256": "fa6cbc89214cf5278218661ee787cc9bad347c1aa5876a2235677a5035a6774b"
+    },
+    {
+      "name": "real world: group and role names pasted from office documents",
+      "input": {"displayName":"SG\u00a0XDR\u2011SOC \u2013 Tier\u00a01 \ud83d\udee1\ufe0f","description":"First line\r\nSecond \"line\"\tC:\\Temp\u2028Third line","mailNickname":"sg-xdr-soc"},
+      "canonical": "{\"description\":\"First line\\r\\nSecond \\\"line\\\"\\tC:\\\\Temp\u2028Third line\",\"displayName\":\"SG\u00a0XDR\u2011SOC \u2013 Tier\u00a01 \ud83d\udee1\ufe0f\",\"mailNickname\":\"sg-xdr-soc\"}",
+      "sha256": "25ee3ddaa951867b35c23f60735ba86029580e3b9b0a2f3946499d7fba20d97b"
+    }
+  ],
+  "rejected": [
+    { "name": "unpaired high surrogate", "json": "\"\\ud800\"" },
+    { "name": "unpaired high surrogate before text", "json": "\"a\\ud83d b\"" },
+    { "name": "unpaired low surrogate", "json": "\"\\udc00\"" },
+    { "name": "swapped surrogate pair", "json": "\"\\udc00\\ud800\"" },
+    { "name": "doubled high surrogate", "json": "\"\\ud83d\\ud83d\\ude00\"" },
+    { "name": "unpaired surrogate in a key", "json": "{\"\\ud800\":1}" },
+    { "name": "number beyond the IEEE-754 range", "json": "1e400" }
+  ]
+}

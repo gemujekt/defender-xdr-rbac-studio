@@ -671,6 +671,38 @@ const source = (snapshot, id) => snapshot.sources.find(candidate => candidate.id
   assert.deepEqual(snapshot.data.groupMemberships.map(entity => entity.sourceId), [GROUP_SECOND]);
 }
 
+// Without Member.Read.Hidden, Graph can answer with an empty list instead of an
+// error. An assigned or nested group with hidden membership is then unknown.
+{
+  const nestedId = "30000000-0000-4000-8000-00000000aa03";
+  const hiddenGroup = (id, displayName) => ({ "@odata.type": "#microsoft.graph.group", id, displayName, visibility: "HiddenMembership" });
+  const collectHidden = async ({ assignedMembers = [], nestedMembers = [], failures = new Map() } = {}) => {
+    const pages = graphPages();
+    pages.get(ROLE_ASSIGNMENTS)[0].value[0].principalIds.push(GROUP_SECOND);
+    pages.set(groupMembersUrl(GROUP_SECOND), [{ value: assignedMembers }]);
+    pages.get(groupMembersUrl(GROUP_REFERENCED))[0].value.push(hiddenGroup(nestedId, "Nested hidden"));
+    pages.set(groupMembersUrl(nestedId), [{ value: nestedMembers }]);
+    const directoryObjects = graphDirectoryObjects();
+    directoryObjects.set(GROUP_SECOND, hiddenGroup(GROUP_SECOND, "M365 Hidden"));
+    return collectorWith(fakeTransport(pages, { directoryObjects, failures })).collect(collectContext());
+  };
+  const denied = new Map([[groupMembersUrl(nestedId), [{ status: 403 }]]]);
+  for (const snapshot of [await collectHidden(), await collectHidden({ failures: denied })]) {
+    const groups = source(snapshot, "entra-groups");
+    assert.equal(snapshot.status, "partial");
+    assert.equal(groups.status, "partial");
+    assert.deepEqual(groups.errors.map(error => error.code), ["graph.group-members-hidden", "graph.group-members-hidden"]);
+    assert.match(groups.errors[0].message, new RegExp(`${GROUP_SECOND} "M365 Hidden".*Member\\.Read\\.Hidden`, "u"));
+    assert.match(groups.errors[1].message, new RegExp(`${nestedId} "Nested hidden"`, "u"));
+    assert.deepEqual(snapshot.data.groupMemberships.map(entity => entity.sourceId), [GROUP_REFERENCED]);
+    assert.equal((await assess(snapshot)).valid, true);
+  }
+  const member = { "@odata.type": "#microsoft.graph.user", id: USER_MEMBER, displayName: "Max Mitglied" };
+  const visible = await collectHidden({ assignedMembers: [member], nestedMembers: [member] });
+  assert.equal(visible.status, "complete");
+  assert.deepEqual(visible.data.groupMemberships.map(entity => entity.sourceId), [GROUP_REFERENCED, GROUP_SECOND, nestedId]);
+}
+
 // Only when every group answers 403 is the groups source forbidden, and a
 // 403 can never be mistaken for an empty group.
 {
@@ -706,6 +738,72 @@ const source = (snapshot, id) => snapshot.sources.find(candidate => candidate.id
     source(snapshot, "entra-directory").errors.some(error => error.code === "graph.principal-not-found"),
     "unresolved principals must be booked as source errors"
   );
+}
+
+// Graph returns partner-organization references (CSP, GDAP) only when their
+// type is named. One extra request asks for the ids that are still missing.
+{
+  const partner = {
+    "@odata.type": "#microsoft.graph.directoryObjectPartnerReference",
+    id: USER_REFERENCED,
+    displayName: "Contoso Partner SOC",
+    objectType: "Group",
+    externalPartnerTenantId: "12121212-1212-4212-8212-121212121212"
+  };
+  const directoryObjects = graphDirectoryObjects();
+  directoryObjects.delete(USER_REFERENCED);
+  const directoryResolver = ({ ids, types }) => types?.includes("directoryObjectPartnerReference")
+    ? ids.filter(id => id === partner.id).map(() => partner)
+    : ids.flatMap(id => directoryObjects.has(id) ? [directoryObjects.get(id)] : []);
+  const transport = fakeTransport(graphPages(), { directoryResolver });
+  const snapshot = await collectorWith(transport).collect(collectContext());
+  assert.equal(snapshot.status, "complete");
+  assert.deepEqual(snapshot.data.principals.find(entity => entity.sourceId === USER_REFERENCED).payload, partner);
+  const calls = transport.calls.filter(call => call.operation === "getByIds");
+  assert.deepEqual(calls.map(call => call.types ?? null), [null, ["user", "group", "servicePrincipal"], ["directoryObjectPartnerReference"]]);
+  assert.deepEqual(calls[2].ids, [USER_REFERENCED]);
+  assert.equal((await assess(snapshot)).valid, true);
+}
+
+// A rejected partner check leaves the not-found finding as it is, says so and
+// is not repeated for further batches; only a rejected token stops the run.
+{
+  const missing = Array.from({ length: 1001 }, (_, index) => `60000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`);
+  const run = status => {
+    const pages = graphPages();
+    pages.get(ROLE_ASSIGNMENTS)[0].value[0].principalIds = [USER_REFERENCED, ...missing];
+    const transport = fakeTransport(pages, {
+      directoryResolver: ({ ids, types }) => {
+        if (types?.includes("directoryObjectPartnerReference")) throw transportFailure({ status });
+        const directoryObjects = graphDirectoryObjects();
+        return ids.flatMap(id => directoryObjects.has(id) ? [directoryObjects.get(id)] : []);
+      }
+    });
+    return { transport, collected: collectorWith(transport).collect(collectContext()) };
+  };
+  for (const status of [400, 403]) {
+    const { transport, collected } = run(status);
+    const snapshot = await collected;
+    const directory = source(snapshot, "entra-directory");
+    assert.equal(snapshot.status, "partial");
+    assert.equal(directory.status, "partial");
+    assert.deepEqual([...new Set(directory.errors.map(error => error.code))], ["graph.principal-not-found"]);
+    assert.equal(directory.errors.length, missing.length);
+    assert.ok(directory.errors.every(error => error.message.includes(`check for partner-organization objects was not possible (graph.http-${status})`)));
+    assert.equal(transport.calls.filter(call => call.types?.includes("directoryObjectPartnerReference")).length, 1);
+    assert.equal((await assess(snapshot)).valid, true);
+  }
+  await assert.rejects(run(401).collected, error => error.code === "graph.http-401");
+}
+
+// Ids that no call could check are not asked for again as partner references.
+{
+  const transport = fakeTransport(graphPages(), {
+    directoryResolver: () => { throw transportFailure({ status: 400 }); }
+  });
+  const snapshot = await collectorWith(transport).collect(collectContext());
+  assert.ok(source(snapshot, "entra-directory").errors.some(error => error.code === "graph.principal-unchecked"));
+  assert.equal(transport.calls.filter(call => call.operation === "getByIds").length, 2);
 }
 
 function mdePages(count) {

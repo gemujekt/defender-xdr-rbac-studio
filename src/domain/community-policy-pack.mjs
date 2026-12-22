@@ -1,3 +1,5 @@
+import { unknownDeviceGroupFields } from "./tenant-snapshot-project-mapping.mjs";
+
 export const COMMUNITY_POLICY_PACK_API_VERSION = "1.0.0";
 export const COMMUNITY_POLICY_PACK_SCHEMA_VERSION = "1.0.0";
 export const COMMUNITY_POLICY_PACK_KIND = "defender-rbac-community-policy-pack";
@@ -449,7 +451,10 @@ export function evaluateCommunityPolicyPack(policyPack, project) {
         .sort((left, right) => compareText(left.id, right.id));
     }
 
+    const conditionFields = new Set([...collectConditionPaths(rule.condition)].map(path => String(path).split("/")[1]));
     for (const subject of subjects) {
+      // A setting that the source could not state is neither present nor empty.
+      if (rule.target === "deviceGroups" && unknownDeviceGroupFields(subject.entity).some(field => conditionFields.has(field))) continue;
       if (!evaluateExpression(rule.condition, subject.entity)) continue;
       const id = findingId(policyPack, rule, subject);
       findings.push({

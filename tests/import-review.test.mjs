@@ -45,8 +45,8 @@ const incoming = {
 
 const plan = buildImportPlan({ current, incoming });
 assert.equal(plan.counts.updated, 1);
-assert.equal(plan.counts.added, 1);
-assert.equal(plan.counts.conflict, 1);
+assert.equal(plan.counts.added, 2, "roles with the same name but different source IDs are different roles");
+assert.equal(plan.counts.conflict, 0);
 assert.equal(plan.counts.rejected, 1);
 assert.equal(plan.entries.find(entry => entry.collection === "principals")?.status, "unchanged");
 assert.ok(plan.issues.some(issue => issue.code === "name-with-different-id"));
@@ -77,9 +77,42 @@ const aliasConflict = buildImportPlan({
   ] },
   collections: ["importedEntraRoles"]
 });
-assert.deepEqual(aliasConflict.entries[0].matchIndexes, [2, 3, 4, 0], "all aliases must match once, with ID matches in source order before name-only matches");
-assert.equal(aliasConflict.entries[0].status, "conflict", "an exact ID must not suppress an ambiguous normalized name");
-assert.equal(aliasConflict.counts.retained, 1, "ambiguous matches must be protected from absence handling");
+assert.deepEqual(aliasConflict.entries[0].matchIndexes, [2, 3, 4], "all ID aliases must match once in source order; the name counts only without an ID match");
+assert.equal(aliasConflict.entries[0].status, "conflict", "an ID that matches several records still needs a decision");
+assert.equal(aliasConflict.counts.retained, 2, "ambiguous matches must be protected from absence handling");
+
+const namesakes = {
+  principals: [
+    { id: "object-1", externalId: "object-1", displayName: "Anna Berger", upn: "anna@contoso.example", type: "user" },
+    { id: "object-2", externalId: "object-2", displayName: "Anna Berger", upn: "adm-anna@contoso.example", type: "user" }
+  ]
+};
+const namesakeRefresh = buildImportPlan({ current: namesakes, incoming: structuredClone(namesakes), collections: ["principals"] });
+assert.deepEqual(namesakeRefresh.entries.map(entry => [entry.currentIndex, entry.status]), [[0, "unchanged"], [1, "unchanged"]], "different directory object IDs rule out a match by display name");
+const newNamesake = buildImportPlan({ current: { principals: [namesakes.principals[0]] }, incoming: structuredClone(namesakes), collections: ["principals"] });
+assert.deepEqual(newNamesake.entries.map(entry => entry.status), ["unchanged", "added"], "an admin account must never replace the regular account of the same name");
+const localNameMatch = buildImportPlan({ current: { principals: [{ id: "local", displayName: "Anna Berger" }] }, incoming: { principals: [namesakes.principals[0]] }, collections: ["principals"] });
+assert.equal(localNameMatch.entries[0].reason, "name-with-different-id", "a local record without an object ID still needs a decision");
+
+const sameRoleNames = { roles: [{ id: "a", externalId: "a", name: "SOC" }, { id: "b", externalId: "b", name: "SOC" }] };
+const sameRoleNamesRefresh = buildImportPlan({ current: sameRoleNames, incoming: structuredClone(sameRoleNames), collections: ["roles"] });
+assert.deepEqual(sameRoleNamesRefresh.entries.map(entry => [entry.currentIndex, entry.status]), [[0, "unchanged"], [1, "unchanged"]], "an exact ID match wins over an equal role name");
+assert.deepEqual(sameRoleNamesRefresh.issues, []);
+
+// A retained device group gives up a name or a rank that the source gives to another group.
+const releasedGroups = buildImportPlan({
+  current: { deviceGroups: [{ id: "7", externalId: "7", name: "Servers", rank: 1 }, { id: "8", externalId: "8", name: "Lab", rank: 2 }, { id: "9", externalId: "9", name: "Clients", rank: 3 }] },
+  incoming: { deviceGroups: [{ id: "8", externalId: "8", name: " servers", rank: 1 }] },
+  collections: ["deviceGroups"]
+});
+assert.deepEqual(releasedGroups.entries.map(entry => [entry.displayName, entry.status, entry.released]), [
+  [" servers", "updated", undefined], ["Servers", "retained", { name: "Servers (ID 7)", rank: null }], ["Clients", "retained", undefined]
+]);
+assert.deepEqual(releasedGroups.issues.filter(issue => issue.severity === "warning").map(issue => issue.message), [
+  "The retained device scope “Servers” (ID 7) is not in this data state, but another device scope now has its name and rank. It is kept as “Servers (ID 7)” without a rank."
+]);
+const releasedRank = buildImportPlan({ current: { deviceGroups: [{ id: "7", name: "Servers", rank: 1 }] }, incoming: { deviceGroups: [{ id: "8", name: "Lab", rank: 1 }] }, collections: ["deviceGroups"] });
+assert.equal(releasedRank.issues[0].message, "The retained device scope “Servers” (ID 7) is not in this data state, but another device scope now has its rank 1. It is kept without a rank.");
 
 const specialIds = buildImportPlan({
   current: { deviceGroups: [
@@ -236,17 +269,17 @@ function evidenceStatus(overrides) {
 }
 
 assert.equal(evidenceStatus({ raw: { ...evidenceBaseline.raw, value: "after" } }), "updated");
-assert.equal(evidenceStatus({ rawRef: "capture://after/role" }), "updated");
-assert.equal(evidenceStatus({ capturedAt: "2026-02-01T00:00:00.000Z" }), "updated");
+assert.equal(evidenceStatus({ rawRef: "capture://after/role" }), "unchanged");
+assert.equal(evidenceStatus({ capturedAt: "2026-02-01T00:00:00.000Z" }), "unchanged");
 assert.equal(evidenceStatus({
   provenance: { ...evidenceBaseline.provenance, sourceKind: "tenant-snapshot" }
 }), "updated");
 assert.equal(evidenceStatus({
   provenance: { ...evidenceBaseline.provenance, rawRef: "capture://after/provenance" }
-}), "updated");
+}), "unchanged", "the reference of a capture is no change of the object");
 assert.equal(evidenceStatus({
   provenance: { ...evidenceBaseline.provenance, capturedAt: "2026-02-01T00:00:00.000Z" }
-}), "updated");
+}), "unchanged", "every export has a new capture time");
 
 assert.equal(evidenceStatus({
   createdAt: "2026-03-01T00:00:00.000Z",

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import {
   CANONICAL_JSON_ALGORITHM,
@@ -85,5 +87,21 @@ assert.throws(
   () => canonicalizeJson({ nested: { value: true } }, { maxDepth: 1 }),
   error => error instanceof CanonicalJsonError && error.code === "canonical.depth-limit" && error.path === "/nested/value"
 );
+
+// The PowerShell exporter must hash exactly the same bytes. Its suite
+// (tests/powershell/CanonicalJsonParity.Tests.ps1) checks the same vectors, so
+// neither side can drift alone.
+const sharedVectorText = readFileSync(new URL("../fixtures/canonical-json/rfc8785-vectors.json", import.meta.url), "utf8");
+assert.match(sharedVectorText, /^[\n\r\x20-\x7e]*$/u, "The shared vectors must stay pure ASCII.");
+const sharedVectors = JSON.parse(sharedVectorText);
+assert.ok(sharedVectors.vectors.length > 0 && sharedVectors.rejected.length > 0);
+for (const { name, input, canonical, sha256 } of sharedVectors.vectors) {
+  assert.equal(canonicalizeJson(input), canonical, name);
+  assert.equal(createHash("sha256").update(canonicalizeJsonBytes(input)).digest("hex"), sha256, name);
+  assert.equal(canonicalizeJson(JSON.parse(canonical)), canonical, `${name}: canonical text must be stable`);
+}
+for (const { name, json } of sharedVectors.rejected) {
+  assert.throws(() => canonicalizeJson(JSON.parse(json)), CanonicalJsonError, name);
+}
 
 console.log("canonical JSON tests ok");

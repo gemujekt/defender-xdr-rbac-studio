@@ -206,6 +206,23 @@ assert.deepEqual(
   [{ code: "predicate-number-invalid", path: "/rules/0/condition/value" }]
 );
 
+// A device group known only from the machine inventory has unknown settings; a
+// rule about these settings can neither pass nor fail.
+{
+  const pack = validPolicyPack();
+  const rule = (id, path, operator) => ({ ...pack.rules[0], id, target: "deviceGroups", condition: { path, operator }, evidencePaths: ["/name"] });
+  pack.rules = [rule("no-access-group", "/accessGroupIds", "empty"), rule("named", "/name", "not-empty")];
+  const project = validProject();
+  const group = { id: "7", name: "Servers 7", rank: null, rules: [], accessGroupIds: [] };
+  const ruleIds = evidenceKind => {
+    const result = evaluateCommunityPolicyPack(pack, { ...project, deviceGroups: [{ ...group, evidenceKind }] });
+    assert.equal(result.evaluated, true, JSON.stringify(result.diagnostics));
+    return result.findings.map(finding => finding.ruleId).sort();
+  };
+  assert.deepEqual(ruleIds("device-observation"), ["named"]);
+  assert.deepEqual(ruleIds("portal-evidence"), ["named", "no-access-group"]);
+}
+
 const malformedProject = validProject();
 malformedProject.principals = [
   { id: "duplicate", type: "user" },

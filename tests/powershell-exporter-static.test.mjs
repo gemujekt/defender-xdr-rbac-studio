@@ -307,8 +307,17 @@ assert.doesNotMatch(exporterSource, /\bImport-Csv\b/);
 assert.match(exporterSource, /opaque BYOT access token; the scopes above are requirements and remain unverified/);
 assert.match(exporterSource, /Choose exactly one Microsoft Graph authentication path/);
 assert.match(exporterSource, /operator-owned public-client ID with -GraphClientId/);
-assert.doesNotMatch(exporterSource, /Import-Module\s+Microsoft\.Graph\.Authentication|Connect-MgGraph|Invoke-MgGraphRequest/);
-assert.doesNotMatch(moduleSource, /^\s*(?:return\s+)?Get-MgContext\b|^\s*Invoke-MgGraphRequest\b/m);
+// The Microsoft Graph PowerShell session belongs to the user: it is never
+// loaded, opened, reconfigured or closed here, and its commands come from the
+// module object instead of a lookup by name.
+for (const source of [exporterSource.slice(exporterSource.indexOf("[CmdletBinding(")), moduleSource]) {
+  assert.doesNotMatch(source, /Import-Module\s+\S*Microsoft\.Graph|(?:Disconnect-MgGraph|(?:Set|Add|Remove)-Mg[A-Z]\w+)/);
+  assert.doesNotMatch(source, /^\s*(?:&\s*)?(?:Connect-MgGraph|Get-MgContext|Invoke-MgGraphRequest)\b/m);
+}
+assert.match(moduleSource, /\$module\.ExportedCommands\['Invoke-MgGraphRequest'\]/);
+assert.match(moduleSource, /\[uri\]::new\(\$uri\.PathAndQuery,\s*\[System\.UriKind\]::Relative\)/, "An absolute URI would change the cloud environment of the user's session.");
+assert.match(exporterSource, /\[switch\]\s+\$UseMgGraphSession/);
+assert.match(exporterSource, /New-GraphRequestInvoker\s+-SessionRequestCommand\s+\$mgGraphSession\.RequestCommand\s+-GraphEndpoint\s+\$graphEndpoint/);
 assert.doesNotMatch(exporterSource, /https:\/\/graph\.microsoft\.com\/(?:beta|v1\.0)\//);
 assert.match(exporterSource, /The supplied Microsoft Graph token does not resolve the requested tenant\. No tenant collection was started/);
 assert.doesNotMatch(exporterSource, /\$organization\s*=\s*@\(\$organizationResult\.Items\)\s*\|\s*Select-Object\s+-First\s+1/);
@@ -370,7 +379,9 @@ assert.match(exporterSource, /graph\.principal-not-found/);
 assert.match(exporterSource, /graph\.principal-unchecked/);
 assert.match(exporterSource, /graph\.principal-resolution-systemic-failure/);
 assert.match(exporterSource, /\$checkedPrincipalIds\.Add/);
-assert.match(exporterSource, /types\s*=\s*@\('user',\s*'group',\s*'servicePrincipal'\)/);
+assert.match(exporterSource, /@\('user',\s*'group',\s*'servicePrincipal'\)/);
+// Graph returns partner-organization references only when their type is named.
+assert.match(exporterSource, /@\('directoryObjectPartnerReference'\)/);
 assert.match(exporterSource, /roleAssignments\?`\$expand=roleDefinition/);
 assert.match(exporterSource, /roleAssignmentScheduleInstances\?`\$expand=roleDefinition/);
 assert.match(exporterSource, /roleEligibilityScheduleInstances\?`\$expand=roleDefinition/);
@@ -386,6 +397,14 @@ const statusGate = exporterSource.indexOf("if ($blockingSources.Count -gt 0 -and
 const fileWrite = exporterSource.indexOf("Write-TenantSnapshotFile -Snapshot $snapshot -Path $OutFile");
 assert.ok(statusGate >= 0 && fileWrite > statusGate, "The incomplete-snapshot gate must run before any output file is written.");
 assert.match(exporterSource.slice(statusGate, fileWrite), /No file was written/);
+// Only findings about the tenant may pass the gate. Everything that was left
+// unread, including unchecked principals, has to keep blocking the file.
+const acceptedFindings = exporterSource.slice(exporterSource.indexOf("$acceptedFindingCodes = @{"), statusGate);
+assert.deepEqual(
+  [...new Set([...acceptedFindings.matchAll(/'(graph\.[a-z-]+)'/g)].map(match => match[1]))].sort(),
+  ["graph.group-members-hidden", "graph.pim-license-required", "graph.principal-id-invalid", "graph.principal-not-found"]
+);
+assert.equal((exporterSource.match(/Write-(?:Host|CollectorInfo -Message) 'Next/g) || []).length, 1, "The closing output names one next step.");
 
 // The offline end-to-end suite only runs where PowerShell is installed (CI).
 // Keep its files and wiring present so an incomplete checkout cannot silently
@@ -400,6 +419,23 @@ assert.match(offlineRunnerSource, /OfflineTenantFixture\.ps1/);
 assert.match(offlineRunnerSource, /TestHttpInvoker\s*=\s*\$invoker/);
 assert.match(offlineDoubleSource, /function New-OfflineTenantHttpInvoker/);
 assert.doesNotMatch(offlineDoubleSource, /HttpClient\]::new|SocketsHttpHandler|Invoke-WebRequest|Invoke-RestMethod/, "The offline double must never open a network connection.");
+// The content hash must match the app byte for byte. .NET JSON encoders escape
+// far more characters than RFC 8785 allows, and only the parity suite with the
+// real import check would notice a relapse.
+const paritySuiteSource = readFileSync("tests/powershell/CanonicalJsonParity.Tests.ps1", "utf8");
+assert.doesNotMatch(moduleSource, /UnsafeRelaxedJsonEscaping|JavaScriptEncoder/);
+assert.match(paritySuiteSource, /fixtures\/canonical-json\/rfc8785-vectors\.json/);
+assert.match(paritySuiteSource, /Invoke-OfflineExporterRun\.ps1/);
+assert.match(paritySuiteSource, /scripts\/validate-import\.mjs/);
+// Only a run without the test seam proves the transport that users get.
+const transportSuiteSource = readFileSync("tests/powershell/BuiltInTransport.Tests.ps1", "utf8");
+const loopbackRunnerSource = readFileSync("tests/powershell/Invoke-LoopbackExporterRun.ps1", "utf8");
+assert.match(transportSuiteSource, /tests\/powershell\/Invoke-LoopbackExporterRun\.ps1/);
+assert.match(loopbackRunnerSource, /Join-Path \$RepositoryRoot 'Export-DefenderRbacSnapshot\.ps1'/);
+assert.doesNotMatch(loopbackRunnerSource, /TestHttpInvoker\s*=|\['TestHttpInvoker'\]/);
+// The loopback tests rely on the .NET default proxy to stay on this computer.
+assert.match(loopbackRunnerSource, /HttpClient\]::DefaultProxy = \[System\.Net\.WebProxy\]::new\("http:\/\/127\.0\.0\.1:/);
+assert.doesNotMatch(moduleSource, /UseProxy|\.Proxy\s*=/);
 // The test seam stays hidden, is never set implicitly and announces itself.
 assert.match(exporterSource, /\[Parameter\(DontShow\)\]\s*\[AllowNull\(\)\]\s*\[scriptblock\]\s+\$TestHttpInvoker\s*\)/);
 assert.match(exporterSource, /if \(\$null -ne \$TestHttpInvoker\) \{\s*\$httpInvokerParameters\['HttpInvoker'\] = \$TestHttpInvoker\s*Write-CollectorWarning -Message 'Test mode:/);

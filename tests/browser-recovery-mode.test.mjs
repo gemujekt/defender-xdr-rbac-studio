@@ -91,6 +91,9 @@ test("distinguishes blocked site data from quota and generic storage failures", 
   assert.equal(classifyBrowserStorageFailure(Object.assign(new Error("marker"), { details: { causeName: "QuotaExceededError" } })), "quota");
   assert.equal(classifyBrowserStorageFailure(Object.assign(new Error("marker"), { details: { quotaExceeded: true } })), "quota");
   assert.equal(classifyBrowserStorageFailure(Object.assign(new Error("open"), { cause: domError("denied", "SecurityError") })), "blocked");
+  const tooLarge = Object.assign(new TypeError("Canonical JSON input exceeds the 1000000 node limit"), { code: "canonical.node-limit" });
+  assert.equal(classifyBrowserStorageFailure(tooLarge), "too-large");
+  assert.equal(classifyBrowserStorageFailure(Object.assign(new Error("outer"), { cause: tooLarge })), "too-large");
   const cyclic = new Error("cyclic");
   cyclic.cause = cyclic;
   assert.equal(classifyBrowserStorageFailure(cyclic), "unavailable", "a cyclic cause chain must terminate");

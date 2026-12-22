@@ -279,6 +279,10 @@ const requiredFiles = [
   "tests/powershell-exporter-static.test.mjs",
   "Initialize-DefenderRbacAccess.ps1",
   "tests/powershell/InitializeDefenderRbacAccess.Tests.ps1",
+  "tests/powershell/PrincipalResolution.Tests.ps1",
+  "tests/powershell/CanonicalJsonParity.Tests.ps1",
+  "tests/powershell/SignIn.Tests.ps1",
+  "fixtures/canonical-json/rfc8785-vectors.json",
   "tests/check-environment.test.mjs",
   "tests/unified-rbac-migration-plan.test.mjs",
   "tests/e2e/cross-browser-core.spec.mjs",
@@ -584,7 +588,9 @@ assert.match(releaseWorkflow, /Enforce community release decisions[\s\S]*?npm ru
 assert.match(releaseWorkflow, /git show -s --format=%ct "\$GITHUB_SHA"/);
 assert.match(releaseWorkflow, /npm run verify:release-reproducible -- --source-date-epoch "\$SOURCE_DATE_EPOCH" --require-license --match-build-root \./);
 assert.match(releaseWorkflow, /powershell-windows:[\s\S]*?runs-on:\s*windows-2025[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?4799A560B7C312FBC1AE5209724A5CDDD3F1E626257685AF43B6BB57112758E3[\s\S]*?PowerShell-7\.4\.16-win-x64\.zip[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
-assert.match(releaseWorkflow, /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?macos-15[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
+// GitHub does not always assign a macOS runner, so macOS is tested in CI only.
+assert.doesNotMatch(releaseWorkflow, /runs-on:\s*macos|os:\s*macos/);
+assert.match(releaseWorkflow, /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
 assert.match(releaseWorkflow, /publish:[\s\S]*?needs:\s*\[verify, powershell-windows, powershell-unix\]/);
 assert.match(releaseWorkflow, /actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\.0\.2/);
 assert.match(releaseWorkflow, /artifact_id:\s*\$\{\{ steps\.upload_release_bundle\.outputs\.artifact-id \}\}/);
@@ -614,6 +620,14 @@ assert.equal(projectSchema.properties.envelopeVersion.const, 2);
 const appRelease = htmlTemplate.match(/const APP_RELEASE\s*=\s*"([^"]+)";/);
 assert.ok(appRelease, "Presentation template must declare APP_RELEASE.");
 assert.equal(appRelease[1], packageDocument.version, "APP_RELEASE must match package.json version.");
+const exporterModule = readFileSync("src/powershell/DefenderRbacSnapshot.psm1", "utf8");
+assert.equal(exporterModule.match(/\$script:ExporterRelease = '([^']+)'/u)?.[1], packageDocument.version, "ExporterRelease must match package.json version.");
+const importAssessment = readFileSync("src/application/import-text-assessment.mjs", "utf8");
+const exporterLimit = name => Number(exporterModule.match(new RegExp(`\\$script:${name} = (\\d+)L?\\n`, "u"))?.[1]);
+const mebibytes = Number(importAssessment.match(/IMPORT_FILE_MAX_BYTES = (\d+) \* 1024 \* 1024;/u)?.[1]);
+assert.equal(exporterLimit("ApplicationImportMaxBytes"), mebibytes * 1024 * 1024, "The exporter must warn at the file size limit of the application.");
+assert.equal(exporterLimit("ApplicationImportMaxValues"), Number(importAssessment.match(/IMPORT_MAX_VALUES = ([\d_]+);/u)?.[1].replaceAll("_", "")), "The exporter must warn at the value limit of the application.");
+assert.equal(exporterLimit("ApplicationProjectMaxPrincipals"), Number(htmlTemplate.match(/PROJECT_PRINCIPAL_LIMIT = (\d+);/u)?.[1]), "The exporter must warn at the principal limit of the application.");
 const signedSchema = JSON.parse(readFileSync("schemas/signed-tenant-snapshot-envelope.schema.json", "utf8"));
 assert.equal(signedSchema.title, "Signed Defender XDR RBAC tenant snapshot envelope");
 assert.equal(signedSchema.properties.signature.properties.algorithm.const, "Ed25519");

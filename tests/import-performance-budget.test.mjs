@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 
 import { assessImportText } from "../src/app/node-import-trust.mjs";
+import { IMPORT_FILE_MAX_BYTES } from "../src/application/import-text-assessment.mjs";
 import { buildImportPlan } from "../src/domain/import-review.mjs";
+import { exporterShapedSnapshot } from "./exporter-shaped-snapshot.mjs";
 
 const PRINCIPAL_LIMIT = 20_000;
 const DEVICE_GROUP_LIMIT = 2_000;
@@ -94,3 +96,19 @@ const reviewP95Ms = reviewSamples.sort((left, right) => left - right)[p95Index];
 assert.ok(reviewP95Ms < P95_BUDGET_MS, `populated import review P95 ${reviewP95Ms.toFixed(1)} ms exceeds ${P95_BUDGET_MS} ms budget`);
 assert.deepEqual(current, incoming, "review must leave both projects unchanged");
 console.log(`populated import review performance ok: ${PRINCIPAL_LIMIT + DEVICE_GROUP_LIMIT} entities · P95 ${reviewP95Ms.toFixed(1)} ms / ${P95_BUDGET_MS} ms`);
+
+// A snapshot as the exporter writes it, group members included, close to the
+// limits of the browser import. CPU time, because a single sample would follow
+// the load of the machine.
+const membershipRows = 30_000;
+const SNAPSHOT_BUDGET_MS = 10_000;
+const snapshotText = JSON.stringify(exporterShapedSnapshot({ membershipRows, uniqueMembers: 19_000, capturedAt: "2026-07-19T12:00:00.000Z" }));
+const snapshotCpuStart = process.cpuUsage();
+const snapshotResult = await assessImportText(snapshotText, assessmentOptions);
+const snapshotCpu = process.cpuUsage(snapshotCpuStart);
+const snapshotMs = (snapshotCpu.user + snapshotCpu.system) / 1000;
+assert.deepEqual(snapshotResult.diagnostics, []);
+assert.equal(snapshotResult.valid, true);
+assert.ok(Buffer.byteLength(snapshotText) < IMPORT_FILE_MAX_BYTES);
+assert.ok(snapshotMs < SNAPSHOT_BUDGET_MS, `exporter-shaped import ${snapshotMs.toFixed(1)} ms CPU exceeds ${SNAPSHOT_BUDGET_MS} ms budget`);
+console.log(`exporter-shaped import performance ok: ${(Buffer.byteLength(snapshotText) / 1024 / 1024).toFixed(1)} MB · ${membershipRows} membership rows · ${snapshotMs.toFixed(1)} ms CPU / ${SNAPSHOT_BUDGET_MS} ms`);

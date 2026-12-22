@@ -389,3 +389,26 @@ assert.deepEqual(recoveryDrift.summary.tenant, { added: 0, updated: 0, removed: 
 assert.equal(recoveryDrift.categories.tenant[0].entityId, "principal-1");
 
 console.log("tenant snapshot drift tests ok");
+
+// The machine record and the portal record of one device group share an ID but
+// are two records: each is compared with its own predecessor.
+{
+  const withGroups = (options, rank) => {
+    const value = snapshot(options);
+    value.data.deviceGroupObservations = [
+      entity("7", options.at, { id: "7", rbacGroupName: "Servers" }, "mde-machines"),
+      entity("7", options.at, { id: "7", name: "Servers", rank }, "portal-evidence")
+    ];
+    return value;
+  };
+  const drift = registerTenantSnapshotDrift({
+    previousSnapshot: withGroups({ id: "groups-1", at: at1 }, "1"),
+    currentSnapshot: withGroups({ id: "groups-2", at: at2 }, "2"),
+    authoritativeCollections: [],
+    observedAt: at2
+  });
+  assert.deepEqual(
+    drift.categories.tenant.map(change => [change.type, change.collection, change.entityId, change.changedPaths]),
+    [["updated", "deviceGroupObservations", "7", ["/rank"]]]
+  );
+}

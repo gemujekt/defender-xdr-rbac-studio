@@ -76,9 +76,16 @@ diagnostic. It offers:
 
 The correction editor never changes the original file. The changed working copy
 goes through classification, schema, semantic, and integrity checks again. A
-wrong content hash is not confirmed by this. Files up to 10 MB can be imported.
-For larger files, the dialog explains that raw data areas must be reduced or
-split.
+wrong content hash is not confirmed by this. For a wrong content hash, the dialog
+names both possible causes: a file edited after the export, or an export with
+version 0.4.1 or older, which calculates a wrong checksum for some characters
+and must be repeated with the current scripts.
+
+Files up to 32 MB (33,554,432 bytes) with at most 1,000,000 data values can be
+imported; a project holds at most 20,000 assignment targets and group members.
+The value limit already applies while parsing. For larger files, the dialog names
+the exceeded limit and recommends an export with `-AnalysisProfile Core`, which
+leaves group members out.
 
 ### Local data recovery
 
@@ -135,8 +142,12 @@ For each unknown principal ID, four decisions are available:
 3. map to an existing local assignment target;
 4. exclude the affected assignments.
 
+All entries are preselected as placeholders and can be accepted in one step. An
+earlier choice of a user placeholder is kept when the data state is refreshed.
+
 A confirmed placeholder remains visible in the project with `unresolved: true`,
-external ID, and decision status. A mapping rewrites the references to the chosen
+external ID, and decision status, and carries the label **Missing object** in the
+views. A mapping rewrites the references to the chosen
 target. An exclusion removes the affected assignments and logs their count. In
 addition, each ID shows the number and names of the affected assignments and
 device scopes.
@@ -202,12 +213,15 @@ The affected payload contains the normalization evidence under
 `_defenderRbacCollector.repairs`.
 
 Principal IDs are first read with the general `getByIds` call. Missing IDs are
-then queried again with the types user, group, and service identity.
-`principal-not-found` is created only after a successful Graph response.
+then queried again with the types user, group, and service identity, and finally
+as objects of a partner organization (`directoryObjectPartnerReference`), which
+the default search leaves out. If this last query fails, the earlier result
+stands. `principal-not-found` is created only after a successful Graph response.
+It does not prevent the file: the data state is written as `partial`.
 IDs left unchecked because of transport conditions receive
 `principal-unchecked` instead. Systemic transport or serialization errors
 prevent file output by default. Only `-AllowPartial` permits an explicitly
-non-authoritative rescue snapshot. The assignment itself is preserved in it so
+non-authoritative rescue snapshot. The assignment itself is always preserved so
 that the user interface can offer a controlled decision.
 
 ## Functional readiness
@@ -261,6 +275,9 @@ The automated verification comprises:
   check, and a local data recovery of a file with a hash error;
 - a browser test for orphaned role assignments and unresolvable scopes including
   a saved project export;
+- a browser test that imports files as the exporter writes them, including
+  invisible characters, large files, and assignments without a directory object;
+- shared RFC 8785 test vectors for the PowerShell exporter and the application;
 - Pester tests for the collector normalization.
 
 Without a test tenant, the Graph and MDE retrievals remain not

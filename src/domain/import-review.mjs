@@ -75,9 +75,9 @@ function canonical(value) {
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.keys(value)
       // Captured raw data and its provenance are part of the evidence.
-      // Only purely volatile bookkeeping timestamps must not mark a record
-      // as changed.
-      .filter(key => !["createdAt", "updatedAt"].includes(key) && value[key] !== undefined)
+      // Bookkeeping timestamps and the time and reference of the capture
+      // differ in every export and must not mark a record as changed.
+      .filter(key => !["createdAt", "updatedAt", "capturedAt", "rawRef"].includes(key) && value[key] !== undefined)
       .sort()
       .map(key => [key, canonical(value[key])]));
   }
@@ -97,6 +97,28 @@ function equalEntity(left, right, leftIdentity, rightIdentity) {
     delete rightValue.id;
   }
   return JSON.stringify(leftValue) === JSON.stringify(rightValue);
+}
+
+// Directory objects and roles may share a display name, for example the regular
+// and the admin account of one person. Different source IDs rule out a name
+// match. The names of device groups are unique in Defender for Endpoint.
+function distinctSourceObjects(collection, left, right) {
+  const leftId = asText(left?.externalId);
+  const rightId = asText(right?.externalId);
+  return collection !== "deviceGroups" && leftId !== "" && rightId !== "" && leftId !== rightId;
+}
+
+// Names and ranks of device groups are unique in the project. A retained group
+// must not block the data state that was read, so it gives up a name or a rank
+// that this data state gives to another group.
+const deviceGroupName = group => asText(group?.name).normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
+const deviceGroupRank = group => asText(group?.rank);
+
+function releasedAttributes(group, taken) {
+  return {
+    ...(taken.names.has(deviceGroupName(group)) ? { name: `${asText(group.name)} (ID ${group.externalId || group.id})` } : {}),
+    ...(taken.ranks.has(deviceGroupRank(group)) ? { rank: null } : {})
+  };
 }
 
 function addMatch(index, key, currentIndex) {
@@ -153,12 +175,13 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
       }
       seenIncoming.add(incomingKey);
 
-      // Preserve the review contract: ID matches in source order, then name-only matches.
+      // Preserve the review contract: ID matches in source order. The name counts only without an ID match.
       const primaryMatches = [...new Set(candidateIdentity.primary.flatMap(id => byPrimary.get(id) || []))]
         .sort((left, right) => left - right);
-      const nameMatches = byName.get(candidateIdentity.name) || [];
+      const sameName = primaryMatches.length ? [] : byName.get(candidateIdentity.name) || [];
+      const nameMatches = sameName.filter(index => !distinctSourceObjects(collection, existing[index], candidate));
 
-      const matches = [...new Set([...primaryMatches, ...nameMatches])];
+      const matches = primaryMatches.length ? primaryMatches : nameMatches;
       const displayName = descriptor.name(candidate) || candidate.id || `${collection} ${incomingIndex + 1}`;
 
       if (matches.length > 1) {
@@ -169,6 +192,9 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
       }
 
       if (!matches.length) {
+        if (sameName.length && collection !== "principals") {
+          issues.push({ severity: "warning", code: "name-with-different-id", collection, incomingIndex, message: `${displayName} has the same name as an existing role but a different source ID. Both roles are kept.` });
+        }
         entries.push({ collection, incomingIndex, currentIndex: null, status: "added", defaultResolution: "incoming", displayName });
         return;
       }
@@ -198,6 +224,10 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
     });
 
     const collectionIsAuthoritative = authoritativeCollections.includes(collection);
+    const taken = collection === "deviceGroups" ? {
+      names: new Set(candidates.map(deviceGroupName).filter(Boolean)),
+      ranks: new Set(candidates.map(deviceGroupRank).filter(Boolean))
+    } : null;
     let retainedCount = 0;
     existing.forEach((item, currentIndex) => {
       if (matchedExisting.has(currentIndex)) return;
@@ -213,6 +243,16 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
         return;
       }
       retainedCount += 1;
+      const displayName = descriptor.name(item) || item?.id || `${collection} ${currentIndex + 1}`;
+      const released = taken ? releasedAttributes(item, taken) : {};
+      if (Object.keys(released).length) {
+        issues.push({
+          severity: "warning",
+          code: "retained-device-group-released",
+          collection,
+          message: `The retained device scope “${displayName}” (ID ${item.externalId || item.id}) is not in this data state, but another device scope now has ${released.name && "rank" in released ? "its name and rank" : released.name ? "its name" : `its rank ${item.rank}`}. ${released.name ? `It is kept as “${released.name}”` : "It is kept"}${"rank" in released ? " without a rank" : ""}.`
+        });
+      }
       entries.push({
         collection,
         incomingIndex: null,
@@ -221,7 +261,8 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
         defaultResolution: "existing",
         reason: "absent-non-authoritative",
         deletionAuthoritative: false,
-        displayName: descriptor.name(item) || item?.id || `${collection} ${currentIndex + 1}`
+        displayName,
+        ...(Object.keys(released).length ? { released } : {})
       });
     });
     if (retainedCount > 0) {

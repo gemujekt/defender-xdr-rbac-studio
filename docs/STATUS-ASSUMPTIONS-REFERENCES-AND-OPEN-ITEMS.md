@@ -1,9 +1,9 @@
 # Status, assumptions, references and open items
 
-Updated: 6 December 2026  
+Updated: 23 December 2026  
 Coverage validation against Microsoft Learn: 5 December 2026 (`docs/product/defender-coverage-validation-2026-12.md`)
 
-Valid for: Defender XDR Access Assurance Workbench 0.4.1  
+Valid for: Defender XDR Access Assurance Workbench 0.4.2  
 Machine-readable evidence baseline: `docs/current-evidence-baseline.json`
 
 ## Purpose and authority
@@ -30,7 +30,7 @@ If documents conflict, use this authority order:
 | `README.md`, `docs/GUIDE-SNAPSHOT-AND-APPLICATION.md`, `docs/SETUP-AND-DEPLOYMENT-STAGES.md` and this status document | current | Entry point, operation, procedures and authoritative interpretation |
 | `docs/architecture/current-state.md`, `docs/deployment.md`, `docs/backup-and-restore.md`, `docs/evidence-bundles.md`, `docs/connectors/*.md`, `docs/product/strategic-roadmap.md` | current | Architecture, security, operation and product contracts with a current evidence pointer |
 | `PRIVACY.md`, `SECURITY.md`, `SUPPORT.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `CODE_OF_CONDUCT.md` | current | Privacy, vulnerability reporting, support, contributions and decision model |
-| `CHANGELOG.md` | current | Contents and known limits of the first public release 0.4.0 |
+| `CHANGELOG.md` | current | Contents, fixes and known limits of the public releases |
 | `RESEARCH.md` | time-bound, dated 16 July 2026, with a revalidation section of 5 December 2026 | Domain research and rationale for the data model; the current Microsoft references are listed in this document |
 | `docs/product/defender-coverage-validation-2026-12.md` | current validation record | Coverage of the Defender XDR Unified RBAC capabilities per Microsoft Learn, with evidence URL, result and open items |
 | `docs/architecture/resilient-snapshot-import.md`, ADRs in `docs/adr/` | implementation and decision basis | Explains the target design and safety decisions; the implementation status follows this document |
@@ -53,7 +53,7 @@ by Microsoft. It does not scrape the Defender XDR portal HTML.
 | Defender permissions | Exact mapping of technical `allowedResourceActions` to the Microsoft permission catalog of 35 permissions | Mapping 3.0.0 and the snapshot import regression with synthetic data | New actions remain unknown until reviewed; 15 catalog permissions have no reviewed action string yet and appear in an import only as unmapped technical actions |
 | Entra roles | Graph v1.0 definition list and expanded `roleDefinition` on assignments | Matching by both `id` and `templateId` | Only referenced roles enter the effective model |
 | PIM | Active and eligible instances with expanded `roleDefinition` | Import and regression tests | Without Entra ID P2 or Entra ID Governance the PIM sources are `unavailable` and the data state is partial; `-ExcludePim` produces a complete data state without PIM |
-| Assignment targets | `directoryObjects/getByIds` in batches of at most 1,000 IDs with a typed fallback | Transport, collection service and failure-case tests | Missing permission, deletion or provider gaps produce placeholders |
+| Assignment targets | `directoryObjects/getByIds` in batches of at most 1,000 IDs with a typed fallback and a final lookup of partner references (CSP/GDAP) | Transport, collection service, exporter and failure-case tests | Missing permission, deletion or provider gaps produce placeholders; an ID without a directory object makes the data state partial but does not prevent the file |
 | Group paths | Transitive membership for explicitly referenced groups | Empty groups are valid zero-member evidence | Effective access is limited without complete membership evidence; hidden memberships additionally require `Member.Read.Hidden` |
 | Device inventory (Defender for Endpoint) | `GET https://api.security.microsoft.com/api/machines` with an access token for the resource `https://api.securitycenter.microsoft.com` | Transport, collection service and offline exporter tests | Not accepted against a real tenant; a delegated token returns only devices from visible device groups; HTTP 404 on the first page counts as an empty inventory |
 | Defender device groups | Observed group from the device inventory plus optional CSV portal evidence | Import and minimization tests | Rules, rank, remediation level and access lists have no complete public read path |
@@ -70,7 +70,12 @@ The evidence classes are also defined in `docs/current-evidence-baseline.json`:
 - **Implemented:** present in the current source.
 - **Automated:** covered by a named test against synthetic or fixture data.
 - **Accepted in a tenant:** confirmed by a real read-only collection and portal
-  sampling. This evidence does not exist yet.
+  sampling. This evidence does not exist yet. An external tester reported a
+  first attempt with version 0.4.1 in December 2026. It found three problems:
+  the sign-in host `login.microsoft.com` was rejected, one assignment without a
+  directory object prevented the file, and the application rejected an exported
+  file because of a wrong checksum. All three are reproduced offline and fixed
+  in 0.4.2. A complete successful run has not been reported.
 
 ## Development assumptions
 
@@ -85,15 +90,16 @@ The evidence classes are also defined in `docs/current-evidence-baseline.json`:
 | `A7-local-replacement-is-not-tenant-write` | A confirmed project replacement changes only the local working state. | It must never be presented as a Microsoft change or as evidence of deletion. |
 | `A8-device-groups-need-portal-evidence` | Device-group values that cannot be retrieved through a public API are supplied as portal or CSV evidence. | Role and device-scope evaluations remain limited for this dimension. |
 | `A9-action-mapping-is-exact` | Only exact, verified action strings are classified. An asterisk inside a Microsoft action is part of the key, not a runtime wildcard. | New or divergent actions remain unknown without loss. |
-| `A10-no-live-tenant-acceptance` | No test tenant was available in the development environment. | Standards, serialization and failure paths are tested; portal equivalence and tenant-specific behavior are not accepted yet. |
+| `A10-no-live-tenant-acceptance` | No test tenant was available in the development environment. The external attempt with version 0.4.1 did not complete and is not an acceptance. | Standards, serialization and failure paths are tested; portal equivalence and tenant-specific behavior are not accepted yet. |
 | `A11-independent-community-project` | The application is an independent Apache-2.0 community project, not a Microsoft product. | Its view and mapping do not replace the Defender portal, Microsoft support or Microsoft approval. |
-| `A12-explicit-cloud-boundary` | The PowerShell exporter binds the selected sign-in path and every token use to exactly one fixed Microsoft Graph origin for `Global`, `USGov`, `USGovDoD` or `China` and exports national clouds only with `-AllowPartial`. The collection service, the Node transport and the device inventory remain limited to the global cloud. | National or sovereign clouds are technically separated in the PowerShell transport, but still require their own permission, contract and tenant acceptance and are not considered supported. |
+| `A12-explicit-cloud-boundary` | The PowerShell exporter binds the selected sign-in path and every token use to exactly one fixed Microsoft Graph origin for `Global`, `USGov`, `USGovDoD` or `China` and exports national clouds only with `-AllowPartial`. With `-UseMgGraphSession`, Microsoft's module holds the token; the exporter requires the matching tenant and cloud and discards answers from any other address. The collection service, the Node transport and the device inventory remain limited to the global cloud. | National or sovereign clouds are technically separated in the PowerShell transport, but still require their own permission, contract and tenant acceptance and are not considered supported. |
 
 ## Technical prerequisites
 
-- for file-based export, PowerShell 7.4 or later and an operator-owned
-  public-client app with public client flows enabled and delegated admin consent;
-  no Graph PowerShell module is required; the device inventory additionally
+- for file-based export, PowerShell 7.4 or later and either an operator-owned
+  public-client app with public client flows enabled and delegated admin consent
+  (no Graph PowerShell module required) or an existing `Connect-MgGraph` session
+  of the module `Microsoft.Graph.Authentication` with the same read scopes; the device inventory additionally
   requires the delegated permission `Machine.Read` of the `WindowsDefenderATP`
   API;
 - for the collection service and the local retrieval service, Node.js 24.14.1 or later
@@ -143,21 +149,23 @@ listed with their own review date in
 ## Current automated evidence
 
 Project verification, the complete browser suite and the PowerShell suite were
-run on 6 December 2026 on the release state of version 0.4.0. The large
+run on 22 December 2026 on the state of version 0.4.2, before its release
+commit. The release build has not been repeated for 0.4.2 yet; it requires that
+commit. The large
 import measurement comes from the complete validation run of 7 November 2026;
 each row names its run date. A plain-language summary of what works and what
 does not is in the `README.md` section "What works today and what does not".
 
 | Check | Result (date of run) | Proves | Does not prove |
 | --- | --- | --- | --- |
-| Project verification | passed (6 December 2026) | Build, contracts, fixtures, integrity and domain behavior | Behavior against a real tenant |
-| Chromium | 168 passed, 2 intentionally skipped, 0 failed (6 December 2026) | Complete local Chromium suite including the snapshot import regression, the start-up guard, the runtime error notice, storage failure paths and the live read-only service | Portal or real touch-device acceptance |
-| Portable browser core | 3 passed, 0 failed (6 December 2026) | Core journey in Chromium, Firefox and WebKit | Complete non-Chromium state coverage |
-| Accessibility | 9 passed, 0 failed (6 December 2026) | Automated axe checks of views and dialogs | Manual screen reader, keyboard and touch acceptance |
-| PowerShell | 166 passed, 0 failed (14 December 2026) | Pester 5.7.1 on PowerShell 7.5.0 with Node.js 24.14.1 in a Linux x64 container: paging, retry including Retry-After, JSON transport, hash, failure state, minimization and offline end-to-end exporter runs against a fixture stub; 28 of the cases cover the setup script `Initialize-DefenderRbacAccess.ps1` against a tenant stub (plan and dry run, permissions, consent, certificate, repeat run, refusal to reuse an app registration with a foreign owner or credential, removal). The properties this reuse check reads (`owners`, `federatedIdentityCredentials`, `passwordCredentials`, `keyCredentials` and `/me`) were compared with the Microsoft Graph v1.0 `$metadata` on 14 December 2026. On 12 December 2026 the setup script was additionally checked outside the suite: all 10 types and 32 fields it sends or reads match the Microsoft Graph v1.0 `$metadata`; the parameters it uses exist in Azure CLI 2.94.1 and Microsoft.Graph.Authentication 2.42.0; without a sign-in, with a rejected token against Microsoft Graph and without any sign-in tool it stops with the documented message and exit code 1 | Real token, consent and tenant behavior; for the setup script a complete run with a real administrator sign-in, including app creation and replication delays; the Windows run happens in CI |
-| Large import | median 2,657.55 ms, p95 2,827.83 ms and maximum 2,847.81 ms against a 5,000 ms budget (7 November 2026) | 20,000 assignment targets and 2,000 device groups in 20 fresh Chromium contexts using Chromium 149.0.7827.55 and Node.js 24.14.1 on macOS arm64 | Human task time and tenant network behavior |
-| Release | 14 files including the CycloneDX SBOM, the VEX statement with the recorded dependency audit (0 known vulnerabilities in 7 production dependencies) and the security, privacy and supply-chain notes, built twice, byte-identical and verified (8 December 2026) | Reproducible offline release | Publisher signature or provenance attestation |
-| Microsoft Graph contract | 10 routes, 6 query options, 55 read fields and 138 Graph-shaped payloads in 36 test and demo files match Microsoft's published `$metadata` for v1.0 and beta, 0 errors, 0 warnings, 2 tolerated documentation conflicts (8 December 2026, `npm run graph:contract`) | Requests and response shapes as Microsoft declares them; the PowerShell and Node allowlists are identical | Permissions, paging, throttling and real values; the Defender for Endpoint device API, whose description requires sign-in |
+| Project verification | passed (22 December 2026) | Build, contracts, fixtures, integrity and domain behavior | Behavior against a real tenant |
+| Chromium | 206 passed, 2 intentionally skipped, 0 failed (22 December 2026) | Complete local Chromium suite including the snapshot import regression, the start-up guard, the runtime error notice, storage failure paths and the live read-only service | Portal or real touch-device acceptance |
+| Portable browser core | 3 passed, 0 failed (22 December 2026) | Core journey in Chromium, Firefox and WebKit | Complete non-Chromium state coverage |
+| Accessibility | 9 passed, 0 failed (22 December 2026) | Automated axe checks of views and dialogs | Manual screen reader, keyboard and touch acceptance |
+| PowerShell | 350 passed, 0 failed, 1 Windows-only test skipped (22 December 2026) | Pester 5.7.1 on PowerShell 7.5.0 with Node.js 24.23.0 in a Linux x64 container: paging, retry including Retry-After, JSON transport, hash, failure state, minimization and offline end-to-end exporter runs against a fixture stub, including assignments without a directory object, texts with invisible characters and emoji, blocked device code sign-in and `-UseMgGraphSession` against a stand-in module; on 22 December 2026 `-UseMgGraphSession` was also checked outside the suite with the real module Microsoft.Graph.Authentication 2.42.0 against a local test server without internet access; 28 of the cases cover the setup script `Initialize-DefenderRbacAccess.ps1` against a tenant stub (plan and dry run, permissions, consent, certificate, repeat run, refusal to reuse an app registration with a foreign owner or credential, removal). The properties this reuse check reads (`owners`, `federatedIdentityCredentials`, `passwordCredentials`, `keyCredentials` and `/me`) were compared with the Microsoft Graph v1.0 `$metadata` on 14 December 2026. On 12 December 2026 the setup script was additionally checked outside the suite: all 10 types and 32 fields it sends or reads match the Microsoft Graph v1.0 `$metadata`; the parameters it uses exist in Azure CLI 2.94.1 and Microsoft.Graph.Authentication 2.42.0; without a sign-in, with a rejected token against Microsoft Graph and without any sign-in tool it stops with the documented message and exit code 1 | Real token, consent and tenant behavior; for the setup script a complete run with a real administrator sign-in, including app creation and replication delays; the Windows run happens in CI |
+| Large import | median 2,657.55 ms, p95 2,827.83 ms and maximum 2,847.81 ms against a 5,000 ms budget (7 November 2026, separate run); within the full suite on 22 December 2026, in parallel with other tests, p95 3,783.06 ms | 20,000 assignment targets and 2,000 device groups in 20 fresh Chromium contexts using Chromium 149.0.7827.55 and Node.js 24.14.1 on macOS arm64 | Human task time and tenant network behavior |
+| Release (version 0.4.0) | 14 files including the CycloneDX SBOM, the VEX statement with the recorded dependency audit (0 known vulnerabilities in 7 production dependencies) and the security, privacy and supply-chain notes, built twice, byte-identical and verified (8 December 2026) | Reproducible offline release | Publisher signature or provenance attestation |
+| Microsoft Graph contract | 10 routes, 6 query options, 55 read fields and 138 Graph-shaped payloads in 36 test and demo files match Microsoft's published `$metadata` for v1.0 and beta, 0 errors, 0 warnings, 2 tolerated documentation conflicts (8 December 2026, `npm run graph:contract`; the added type `directoryObjectPartnerReference` was checked against the published `$metadata` on 22 December 2026, 0 errors, 0 warnings) | Requests and response shapes as Microsoft declares them; the PowerShell and Node allowlists are identical | Permissions, paging, throttling and real values; the Defender for Endpoint device API, whose description requires sign-in |
 
 A snapshot import regression test with synthetic data covers unresolvable
 assignment targets, unknown and wildcard action strings, duplicate set values,
@@ -169,7 +177,7 @@ data.
 
 ### Required before first productive use
 
-1. Perform a controlled read-only run with `-AnalysisProfile EffectiveAccess`
+1. Perform a complete, controlled read-only run with version 0.4.2 or later and `-AnalysisProfile EffectiveAccess`
    against the target tenant; for continuous operation, also run the collection
    service `npm run sync:tenant` with the intended service identity.
 2. Confirm that no required source is `failed` and explain every partial source.
@@ -226,20 +234,28 @@ the application shows.
 
 ### Product and operational maturity still open
 
-- acceptance against a real tenant: token audience of the device inventory,
+- acceptance against a real tenant: a complete export with device code sign-in
+  and one with `-UseMgGraphSession`, the answer of Microsoft Graph to the lookup of
+  partner references, token audience of the device inventory,
   certificate sign-in of the collection service (PS256), group paging with
   `$top=999`, `$expand=roleDefinition`, the exporter's second device sign-in,
   behavior without Entra ID P2 and in national clouds;
-- the first run of the CI, release and GitHub Pages workflows on GitHub,
-  including the PowerShell jobs on Windows and macOS; a current Pester result
-  on Linux x64 exists since 12 December 2026;
+- the CI and release workflows for version 0.4.2; for version 0.4.1 they passed
+  on GitHub, including the PowerShell jobs on Windows, Linux and macOS. For
+  0.4.2, GitHub assigned no macOS runner, so the PowerShell tests ran on a
+  maintainer's Mac instead (23 December 2026, macOS 27, arm64, PowerShell 7.4.16:
+  347 passed, 0 failed, 4 that apply only to Linux or Windows skipped);
+- size limits: the exporter warns when a data state exceeds what the application
+  can read (32 MB, 1,000,000 data values, 20,000 assignment targets and group
+  members), but larger tenants still need an export without group members;
 - evaluation of the Microsoft Graph `condition` on role assignments and role
   permissions; until then conditional access is shown as unconditional;
 - which shape the service returns for `customAttributes` and `description` of
   Defender custom app scopes, where Microsoft's example and formal description
   disagree (both are accepted);
 - a shared normalization contract and a parity test between the PowerShell
-  exporter and the collection service on the same test data;
+  exporter and the collection service on the same test data; only the canonical
+  JSON for the checksum is covered by shared test vectors so far;
 - publisher signature and provenance attestation of the release artifact;
 - complete Firefox and WebKit state coverage;
 - manual WCAG 2.2 AA, screen-reader, touch and real-browser acceptance;
@@ -250,7 +266,8 @@ the application shows.
   the tenant.
 
 The project is published as open source under Apache-2.0 at
-`gemujekt/defender-xdr-rbac-studio`; 0.4.0 is the first public release. The
+`gemujekt/defender-xdr-rbac-studio`; 0.4.0 is the first public release, 0.4.2 the
+current version. The
 decisions behind it and the remaining repository settings are recorded in
 `docs/product/community-release-owner-decision-record.md`.
 

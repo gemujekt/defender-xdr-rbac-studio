@@ -1,21 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "statusAt": "2026-12-06",
+  "statusAt": "2026-12-23",
   "application": {
     "name": "Defender XDR Access Assurance Workbench",
     "packageName": "defender-xdr-rbac-studio",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "snapshotSchemaVersion": "1.0.0",
     "actionMappingVersion": "3.0.0"
   },
   "validation": {
-    "recordedAt": "2026-12-06",
+    "recordedAt": "2026-12-22",
     "revalidation": {
       "required": false
     },
     "projectVerification": "passed",
     "chromiumE2e": {
-      "passed": 168,
+      "passed": 206,
       "skipped": 2,
       "failed": 0
     },
@@ -31,9 +31,9 @@
     "powershell": {
       "runtime": "7.5.0",
       "pester": "5.7.1",
-      "passed": 166,
+      "passed": 350,
       "failed": 0,
-      "recordedAt": "2026-12-14"
+      "recordedAt": "2026-12-22"
     },
     "browserImportSlo": {
       "principals": 20000,
@@ -59,7 +59,8 @@
     "liveTenantAccepted": "Confirmed by a controlled run against a real Microsoft tenant and portal sampling."
   },
   "limitations": [
-    "The action mapping and the import path were tested locally with synthetic data; no live Microsoft Graph call was performed.",
+    "The action mapping and the import path were tested locally with synthetic data; no complete run against a real tenant is confirmed.",
+    "An external tester reported a first tenant run with version 0.4.1 that did not complete; the three problems found are fixed in 0.4.2 and verified offline only.",
     "The first operational rollout still requires a controlled read-only acceptance run in the target tenant.",
     "Portal-only device-group rules, ranking, remediation settings and access lists require separate portal or CSV evidence.",
     "Unknown Defender beta actions remain losslessly visible and are not classified as known permissions.",

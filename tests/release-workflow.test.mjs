@@ -38,10 +38,14 @@ for (const [name, source] of [["CI", ciWorkflow], ["release", workflow]]) {
 for (const [name, source] of [["CI", ciWorkflow], ["release", workflow]]) {
   assert.match(
     source,
-    /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?macos-15[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/u,
-    `${name} must gate the collector on checksum-pinned PowerShell 7.4 for Linux x64, Linux arm64 and macOS`
+    /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/u,
+    `${name} must gate the collector on checksum-pinned PowerShell 7.4 for Linux x64 and Linux arm64`
   );
 }
+// GitHub does not always assign a macOS runner. CI tests macOS on every commit on
+// main, but the release does not wait for it.
+assert.match(ciWorkflow, /powershell-unix:[\s\S]*?macos-15[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/u);
+assert.doesNotMatch(workflow, /os:\s*macos|runs-on:\s*macos/u);
 assert.match(workflow, /publish:[\s\S]*?needs:\s*\[verify, powershell-windows, powershell-unix\]/u);
 assert.match(workflow, /npm run verify:release-reproducible[\s\S]*?sha256sum -c RELEASE-SHA256SUMS[\s\S]*?npm run verify:technical-delivery-reproducible -- --source-date-epoch "\$SOURCE_DATE_EPOCH"/u);
 assert.match(workflow, /actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\.0\.2/u);

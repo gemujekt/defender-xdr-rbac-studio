@@ -59,6 +59,11 @@ steps, expected and actual behavior, and only sanitized diagnostic information:
   terminal of the read service.
 - For collection service errors, the result line "Run finished: …" with the detail
   lines below it is sufficient, after removing the tenant ID.
+- For the PowerShell exporter and the setup script, state the command without IDs,
+  the output of `$PSVersionTable.PSVersion`, the way you signed in and, with
+  `-UseMgGraphSession`, the version of the module `Microsoft.Graph.Authentication`.
+  Add the line "Snapshot export failed: …" and the lines below "These errors
+  prevent the export:". Replace IDs, names and domains first.
 - All command-line tools explain their options with
   `npm run <command> -- --help`.
 

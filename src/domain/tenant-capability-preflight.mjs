@@ -1,4 +1,5 @@
 import { DEFENDER_ACTION_DEFINITION_PACK } from "./defender-action-definition-pack.mjs";
+import { DEVICE_EVIDENCE_KINDS, joinActiveEntraAssignments, mapSnapshotDeviceGroups } from "./tenant-snapshot-project-mapping.mjs";
 import { TENANT_SNAPSHOT_DATA_COLLECTIONS } from "./tenant-snapshot-semantics.mjs";
 import {
   TENANT_CLOUD_PROFILES,
@@ -14,7 +15,6 @@ export {
 
 export const TENANT_CAPABILITY_PREFLIGHT_API_VERSION = "1.0.0";
 
-const ROLE_DEFINITION_COLLECTIONS = Object.freeze(["defenderRoleDefinitions", "entraRoleDefinitions"]);
 const ASSIGNMENT_COLLECTIONS = Object.freeze([
   "defenderRoleAssignments",
   "entraRoleAssignments",
@@ -82,15 +82,15 @@ function sourceCoverage(snapshot, collection) {
   };
 }
 
+// The action catalog covers Defender roles only. Entra roles are mapped by
+// their role template, so their directory actions are not assessed here.
 function collectResourceActions(snapshot) {
   const occurrences = [];
-  for (const collection of ROLE_DEFINITION_COLLECTIONS) {
-    for (const entity of collectionItems(snapshot, collection)) {
-      const payload = entityPayload(entity);
-      for (const permission of asArray(payload?.rolePermissions)) {
-        for (const value of asArray(asRecord(permission)?.allowedResourceActions)) {
-          if (typeof value === "string" && value.trim()) occurrences.push(value.trim());
-        }
+  for (const entity of collectionItems(snapshot, "defenderRoleDefinitions")) {
+    const payload = entityPayload(entity);
+    for (const permission of asArray(payload?.rolePermissions)) {
+      for (const value of asArray(asRecord(permission)?.allowedResourceActions)) {
+        if (typeof value === "string" && value.trim()) occurrences.push(value.trim());
       }
     }
   }
@@ -149,11 +149,11 @@ const countLabel = (count, singular, plural) => `${count} ${count === 1 ? singul
 
 function actionDetail(actions) {
   const unknown = actions.unknown.length;
-  if (unknown === 1) return "1 technical action is unknown in the reviewed action catalog.";
-  if (unknown > 1) return `${unknown} technical actions are unknown in the reviewed action catalog.`;
-  if (actions.unique.length === 0) return "The role definitions contain no technical actions.";
-  if (actions.unique.length === 1) return "The only technical action is contained in the action catalog.";
-  return `All ${actions.unique.length} unique technical actions are contained in the action catalog.`;
+  if (unknown === 1) return "1 technical action of the Defender roles is unknown in the reviewed action catalog.";
+  if (unknown > 1) return `${unknown} technical actions of the Defender roles are unknown in the reviewed action catalog.`;
+  if (actions.unique.length === 0) return "The Defender role definitions contain no technical actions.";
+  if (actions.unique.length === 1) return "The only technical action of the Defender roles is contained in the action catalog.";
+  return `All ${actions.unique.length} unique technical actions of the Defender roles are contained in the action catalog.`;
 }
 
 function identityDetail(missingCount, assignedCount) {
@@ -213,8 +213,16 @@ export function assessTenantCapabilityPreflight({
   const missingPrincipalIds = [...assignedIds].filter(id => !principals.resolved.has(id));
   const assignedGroupIds = [...assignedIds].filter(id => principals.groups.has(id));
   const groupsWithoutMembershipEvidence = assignedGroupIds.filter(id => !memberships.coveredGroups.has(id));
-  const roleCount = ROLE_DEFINITION_COLLECTIONS.reduce((sum, collection) => sum + collectionItems(snapshot, collection).length, 0);
-  const assignmentCount = ASSIGNMENT_COLLECTIONS.reduce((sum, collection) => sum + collectionItems(snapshot, collection).length, 0);
+  const defenderRoleCount = collectionItems(snapshot, "defenderRoleDefinitions").length;
+  const entraRoleCount = collectionItems(snapshot, "entraRoleDefinitions").length;
+  const roleCount = defenderRoleCount + entraRoleCount;
+  const payloads = collection => collectionItems(snapshot, collection).map(entityPayload);
+  const assignmentCount = collectionItems(snapshot, "defenderRoleAssignments").length
+    + joinActiveEntraAssignments(payloads("entraRoleAssignments"), payloads("pimActiveInstances")).length
+    + collectionItems(snapshot, "pimEligibleInstances").length;
+  const roleCountLabel = entraRoleCount
+    ? `${countLabel(defenderRoleCount, "Defender role", "Defender roles")}, ${countLabel(entraRoleCount, "Entra role definition", "Entra role definitions")}`
+    : countLabel(roleCount, "role", "roles");
   const requiredTrustDimensions = ["schema", "semantics", "integrity"];
   const trustFailures = requiredTrustDimensions.filter(dimension => assessment?.trust?.[dimension]?.status === "fail");
   const unverifiedTrustDimensions = requiredTrustDimensions.filter(dimension => assessment?.trust?.[dimension]?.status !== "pass");
@@ -257,10 +265,10 @@ export function assessTenantCapabilityPreflight({
     "role-inventory",
     roleCount === 0 ? "blocked" : sourceCapability.status === "ready" ? "ready" : "limited",
     "Role inventory",
-    { roleCount, assignmentCount },
+    { roleCount, defenderRoleCount, entraRoleCount, assignmentCount },
     roleCount === 0
       ? "No role definition was delivered."
-      : `${countLabel(roleCount, "role", "roles")} and ${countLabel(assignmentCount, "assignment", "assignments")} were observed.`
+      : `${roleCountLabel} and ${countLabel(assignmentCount, "assignment", "assignments")} were observed.`
   );
   const actionCapability = capability(
     "action-compatibility",
@@ -288,13 +296,18 @@ export function assessTenantCapabilityPreflight({
       : "The required group memberships are covered."
   );
   const hasPortalDeviceEvidence = asArray(snapshot.sources).some(source => source?.kind === "portal-evidence" && source?.status === "complete" && asArray(source?.collections).includes("deviceGroupObservations"));
-  const deviceCount = collectionItems(snapshot, "deviceGroupObservations").length;
+  const deviceGroups = mapSnapshotDeviceGroups({ deviceGroupObservations: collectionItems(snapshot, "deviceGroupObservations"), devices: collectionItems(snapshot, "devices") }).deviceGroups;
+  const deviceCount = deviceGroups.length;
+  // A portal export may cover only some of the groups that the machines name.
+  const observedOnlyCount = deviceGroups.filter(group => group.evidenceKind === DEVICE_EVIDENCE_KINDS.OBSERVATION).length;
   const deviceCapability = capability(
     "device-scope-evidence",
-    hasPortalDeviceEvidence ? "ready" : "limited",
+    hasPortalDeviceEvidence && !observedOnlyCount ? "ready" : "limited",
     "Device scopes",
     { observationCount: deviceCount, portalEvidence: hasPortalDeviceEvidence, sourceStatus: coverage.deviceGroupObservations.status },
-    hasPortalDeviceEvidence ? "Device scope values are documented by a complete portal source." : "Rules, rank, remediation level, and access list still require portal or CSV evidence."
+    hasPortalDeviceEvidence && observedOnlyCount
+      ? `The portal source does not contain ${observedOnlyCount} of ${deviceCount} device scopes. Their rules, rank, remediation level, and access list are not documented.`
+      : hasPortalDeviceEvidence ? "Device scope values are documented by a complete portal source." : "Rules, rank, remediation level, and access list still require portal or CSV evidence."
   );
   const trustCapability = capability(
     "import-trust",

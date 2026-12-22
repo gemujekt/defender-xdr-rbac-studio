@@ -56,6 +56,26 @@ const unknownActionReport = assessTenantCapabilityPreflight({ snapshot: unknownA
 assert.deepEqual(unknownActionReport.unknownActions, ["microsoft.xdr/future/provider/action/read"]);
 assert.equal(unknownActionReport.capabilities.find(item => item.id === "action-compatibility").status, "limited");
 
+// A portal export that covers only some of the device groups does not document all of them.
+{
+  const partlyDocumented = structuredClone(snapshot);
+  const [machineRecord] = partlyDocumented.data.deviceGroupObservations;
+  const portalSource = { ...partlyDocumented.sources[0], id: "portal", kind: "portal-evidence", apiVersion: null, endpoint: null, collections: ["deviceGroupObservations"] };
+  partlyDocumented.sources.push(portalSource);
+  const deviceScopes = () => {
+    const item = assessTenantCapabilityPreflight({ snapshot: partlyDocumented, assessment }).capabilities.find(entry => entry.id === "device-scope-evidence");
+    return [item.status, item.detail];
+  };
+  partlyDocumented.data.deviceGroupObservations = [
+    { ...machineRecord, sourceKind: "mde-machines", sourceId: "7", payload: { id: "7", rbacGroupId: 7, rbacGroupName: "Servers" } },
+    { ...machineRecord, sourceKind: "portal-evidence", sourceId: "7", payload: { id: "7", name: "Servers", rank: "1" } }
+  ];
+  partlyDocumented.data.devices = [];
+  assert.deepEqual(deviceScopes(), ["ready", "Device scope values are documented by a complete portal source."]);
+  partlyDocumented.data.deviceGroupObservations.push({ ...machineRecord, sourceKind: "mde-machines", sourceId: "8", payload: { id: "8", rbacGroupId: 8, rbacGroupName: "Lab" } });
+  assert.deepEqual(deviceScopes(), ["limited", "The portal source does not contain 1 of 2 device scopes. Their rules, rank, remediation level, and access list are not documented."]);
+}
+
 const missingCore = structuredClone(snapshot);
 missingCore.sources = missingCore.sources.filter(source => !source.collections.includes("principals"));
 const missingCoreReport = assessTenantCapabilityPreflight({ snapshot: missingCore, assessment });
@@ -107,11 +127,23 @@ for (const cloud of ["usgov", "dod", "china"]) {
   assert.equal(textOf(report, "cloud-environment"), "Microsoft Global Cloud: supported.");
   assert.equal(textOf(report, "group-membership-evidence"), "Complete membership evidence is missing for 2 assigned groups.");
   assert.equal(textOf(report, "device-scope-evidence"), "Rules, rank, remediation level, and access list still require portal or CSV evidence.");
-  assert.equal(textOf(unknownActionReport, "action-compatibility"), "1 technical action is unknown in the reviewed action catalog.");
+  assert.equal(textOf(unknownActionReport, "action-compatibility"), "1 technical action of the Defender roles is unknown in the reviewed action catalog.");
 
   const twoUnknown = structuredClone(unknownActionSnapshot);
   twoUnknown.data.defenderRoleDefinitions[0].payload.rolePermissions[0].allowedResourceActions.push("microsoft.xdr/future/provider/other/read");
-  assert.equal(textOf(assessTenantCapabilityPreflight({ snapshot: twoUnknown, assessment }), "action-compatibility"), "2 technical actions are unknown in the reviewed action catalog.");
+  assert.equal(textOf(assessTenantCapabilityPreflight({ snapshot: twoUnknown, assessment }), "action-compatibility"), "2 technical actions of the Defender roles are unknown in the reviewed action catalog.");
+
+  // The Entra role catalog is no part of the Defender action catalog, and one
+  // active assignment is counted once although Graph lists it twice.
+  const withEntra = structuredClone(snapshot), wrap = payload => ({ sourceId: payload.id, payload });
+  withEntra.data.entraRoleDefinitions = ["r1", "r2"].map(id => wrap({ id, rolePermissions: [{ allowedResourceActions: [`microsoft.directory/${id}/read`] }] }));
+  const active = { id: "active-1", principalId: "p1", roleDefinitionId: "r1" };
+  withEntra.data.entraRoleAssignments = [wrap(active)];
+  withEntra.data.pimActiveInstances = [wrap({ ...active, assignmentType: "Assigned", roleAssignmentOriginId: "active-1" })];
+  const entraReport = assessTenantCapabilityPreflight({ snapshot: withEntra, assessment });
+  assert.deepEqual(entraReport.unknownActions, []);
+  assert.equal(entraReport.capabilities.find(item => item.id === "action-compatibility").status, "ready");
+  assert.equal(textOf(entraReport, "role-inventory"), "1 Defender role, 2 Entra role definitions and 2 assignments were observed.");
 
   const oneGroup = structuredClone(snapshot);
   const assignedGroups = report.capabilities.find(item => item.id === "group-membership-evidence").evidence.assignedGroupCount;

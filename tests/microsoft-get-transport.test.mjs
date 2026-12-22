@@ -502,6 +502,8 @@ for (const [code, responseFactory] of [
   assert.equal(tokenCalls[0].tenantId, tenantId);
   assert.equal(tokenCalls[0].resourceOrigin, "https://graph.microsoft.com");
   assert.doesNotMatch(JSON.stringify(result), /opaque-test-token/iu);
+  await client.getDirectoryObjectsByIds({ ids: [userId], types: ["directoryObjectPartnerReference"], tenantId });
+  assert.deepEqual(JSON.parse(requests[1].init.body), { ids: [userId], types: ["directoryObjectPartnerReference"] });
   assert.equal(Object.hasOwn(client, "post"), false);
   assert.equal(Object.hasOwn(client, "request"), false);
 }

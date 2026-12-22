@@ -36,7 +36,7 @@ body:
     attributes:
       label: Version or commit
       description: Release version or full Git commit in which the bug occurs
-      placeholder: "e.g. 0.4.1 or 0123456789abcdef..."
+      placeholder: "e.g. 0.4.2 or 0123456789abcdef..."
     validations:
       required: true
 
@@ -44,7 +44,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Operating system, browser with version and how the application was started (single file, `npm run dev`, `npm run dev:live`, `npm run dev:live:connected`); for Node.js-based operation, also the output of `npm run doctor -- --json` (it contains no paths or tenant data)
+      description: Operating system, browser with version and how the application was started (single file, `npm run dev`, `npm run dev:live`, `npm run dev:live:connected`); for Node.js-based operation, also the output of `npm run doctor -- --json` (it contains no paths or tenant data). For the PowerShell exporter, the output of `$PSVersionTable.PSVersion` and the way you signed in (`-GraphClientId`, `-UseMgGraphSession` or `-GraphAccessToken`)
       placeholder: "e.g. macOS 15, Firefox 128, npm run dev"
     validations:
       required: true

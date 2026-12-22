@@ -88,12 +88,26 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
       // caller supplies an "incoming" resolution or marks the overall import
       // authoritative for other collections.
       if (entry.status === "retained" || entry.reason === "absent-non-authoritative") {
-        if (entry.currentIndex != null) markSourcePresence(target[entry.currentIndex], "absent-non-authoritative");
+        if (entry.currentIndex != null) {
+          Object.assign(target[entry.currentIndex], entry.released);
+          markSourcePresence(target[entry.currentIndex], "absent-non-authoritative");
+        }
         return;
       }
       const resolution = resolutionFor(entry, entryIndex);
 
       if (entry.status === "rejected" || entry.status === "unchanged" || resolution === "existing") {
+        // Same content, but observed again: keep the local identity and take
+        // over the evidence with its new capture time.
+        if (entry.status === "unchanged" && entry.currentIndex != null && entry.incomingIndex != null) {
+          const existing = target[entry.currentIndex];
+          const observed = clone(candidates[entry.incomingIndex]);
+          for (const key of ["id", "createdAt", "updatedAt", "sourcePresence"]) {
+            if (existing[key] === undefined) delete observed[key];
+            else observed[key] = existing[key];
+          }
+          target[entry.currentIndex] = observed;
+        }
         if (collection === "principals" && entry.currentIndex != null && entry.incomingIndex != null) {
           const imported = candidates[entry.incomingIndex];
           const existing = target[entry.currentIndex];

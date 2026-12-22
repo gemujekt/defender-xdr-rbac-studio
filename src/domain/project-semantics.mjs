@@ -101,15 +101,20 @@ function validateUniqueRoleNames(indices, add) {
       const key = normalizedName(entity[field]);
       if (!key) return;
       const path = `/${collection}/${index}/${field}`;
-      if (seen.has(key)) {
+      const externalId = identifier(entity.externalId);
+      const earlier = seen.get(key);
+      if (earlier) {
+        // Roles of the tenant are identified by their ID, not by their name.
+        const distinctSources = externalId !== "" && !earlier.externalIds.has("") && !earlier.externalIds.has(externalId);
         add(
-          "error",
+          distinctSources ? "warning" : "error",
           "duplicate-role-name",
           path,
-          `The role name ${JSON.stringify(String(entity[field]).trim())} is used more than once; first at ${seen.get(key)}.`
+          `The role name ${JSON.stringify(String(entity[field]).trim())} is used more than once; first at ${earlier.path}.`
         );
+        earlier.externalIds.add(externalId);
       } else {
-        seen.set(key, path);
+        seen.set(key, { path, externalIds: new Set([externalId]) });
       }
     });
   }

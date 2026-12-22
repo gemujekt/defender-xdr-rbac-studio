@@ -1,7 +1,7 @@
 # Setup and deployment stages: what you need to do to get the full value from the application
 
-Updated: 6 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.1  
+Updated: 23 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.4.2  
 Audience: security and permission owners, internal audit, data protection, consultants and managed service providers  
 Prior knowledge: no programming skills; stages 2 and 3 require tenant administration rights  
 License: Apache-2.0
@@ -133,7 +133,8 @@ state in pseudonymized form and compare two verified data states.
   and check the version with `$PSVersionTable.PSVersion`;
 - the scripts. They are in the `source/` directory of the delivery package and
   in the root of a GitHub clone or ZIP download, not in the single HTML file of
-  a release. Node.js is not needed for this stage;
+  a release. A clone or ZIP download also contains the finished application as
+  `index.html`. Node.js is not needed for this stage;
 - an app registration in your tenant that carries three read permissions. The
   setup script in chapter 6.3 creates it for you; you need no prior knowledge of
   app registrations;
@@ -159,7 +160,7 @@ need it beforehand, you find it in the Microsoft Entra admin center under
 Open PowerShell 7 in the folder that contains
 `Initialize-DefenderRbacAccess.ps1` (`source/` in the delivery package, the
 root of a clone). If you downloaded a ZIP on Windows, run
-`Get-ChildItem *.ps1 | Unblock-File` there once; otherwise Windows refuses to
+`Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File` there once; otherwise Windows refuses to
 run the scripts as “not digitally signed”. The route has four steps, and each
 one tells you the next command.
 
@@ -198,8 +199,8 @@ two commands of the next steps with your values already filled in.
 | you prefer to click through the portal, or scripts that change the tenant are not allowed | follow chapter 7 of the full guide; the result is the same |
 
 The setup script is the only part of the package that changes anything in a
-tenant, and it is optional. Like the exporter, it has been tested against a
-simulated tenant, not yet against a real one; `-WhatIf` and the confirmation
+tenant, and it is optional. It has been tested against a simulated tenant; a
+complete run in a real tenant is not confirmed yet. `-WhatIf` and the confirmation
 are there so that you see every change before it happens.
 
 **Step 2: check the sign-in.** Copy the first command the setup script printed.
@@ -221,6 +222,23 @@ same sign-in once more and then reads the data:
 ./Export-DefenderRbacSnapshot.ps1 -TenantId <tenant-guid> -GraphClientId <application-client-guid> -OutFile snapshot.json
 ```
 
+**If your organization blocks device code sign-in**, the browser reports in step
+2 or 3 that access is blocked. Then use a Microsoft Graph PowerShell session
+instead, which signs in through your browser or the Windows account picker. It
+replaces steps 1 to 3. Run both commands in the same PowerShell window:
+
+```powershell
+Connect-MgGraph -TenantId <tenant-guid> -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+./Export-DefenderRbacSnapshot.ps1 -TenantId <tenant-guid> -UseMgGraphSession -OutFile snapshot.json
+```
+
+This needs the module `Microsoft.Graph.Authentication` and an administrator's
+consent to the three read permissions for Microsoft's own Graph PowerShell app.
+If the sign-in asks for administrator approval, a Cloud Application Administrator
+or higher runs the same `Connect-MgGraph` command once and selects **Consent on
+behalf of your organization**.
+Chapter 8.1 of the full guide describes the details.
+
 `./` and `.\` are interchangeable in PowerShell 7 on Windows. The file
 contains names and role assignments from your tenant; save it in a folder that
 only you can read.
@@ -231,17 +249,20 @@ snapshot in that case, with the PIM sources marked as unavailable.
 
 **Step 4: look at your tenant.**
 
-1. Open the application: the file `defender-xdr-rbac-studio.html` (in the
-   delivery package under `application/`, otherwise from the latest release), or
-   `npm run dev` and `http://127.0.0.1:8765/`.
+1. Open the application: `index.html` in the root of a clone or ZIP download, or
+   the file `defender-xdr-rbac-studio.html` (in the delivery package under
+   `application/`, otherwise from the latest release).
 2. Open **Data import and output** on the left.
 3. On the **Current data state** card, choose **Refresh data state** and select
    `snapshot.json`.
-4. Confirm the dialog **Review data state update**.
+4. If **Prepare data import** appears first, for example because of a deleted
+   account, choose **Apply corrections and continue**.
+5. Confirm the dialog **Review data state update** with **Update data state**.
 
 The application then shows your tenant as a read-only state. If you want to
 use the state as the starting point of your own model instead, read it in
-through **Read file** in edit mode as described in chapter 5.3.
+through **Read file** in edit mode as described in chapter 5.3. After a refresh,
+the button in the header is called **Scenario** instead of **Edit**.
 
 Technical note on file protection: before the exporter publishes the file, it
 flushes it to disk and checks its content hash. On Linux and macOS it also
@@ -251,7 +272,7 @@ its folder, so choose a folder that is already protected.
 ### 6.4 How you recognize that it is running
 
 - The script ends with exit code 0; after an error it ends with exit code 1 and writes no file.
-- The file produced contains `"status": "complete"`. A partial snapshot (`"status": "partial"`) is only created if you explicitly set `-AllowPartial` or if the PIM license is missing under the default profile. The application reports the resulting limitation for each feature.
+- The file produced contains `"status": "complete"`. A partial snapshot (`"status": "partial"`) is created in three cases: an assignment refers to an account or group that no longer exists (the console lists it), the PIM license is missing under the default profile, or you explicitly set `-AllowPartial`. The application reports the resulting limitation for each feature.
 - After **Refresh data state**, the header shows the context label `FILE DATA STATE`; after **Read file** in edit mode, it shows `LOCAL MODEL`.
 
 ### 6.5 Analysis profiles and useful extensions
@@ -260,7 +281,7 @@ its folder, so choose a folder that is already protected.
 | --- | --- | --- |
 | `Core` | Defender roles, assignments, scopes and directly referenced assignment targets | none beyond the two Core permissions |
 | `EffectiveAccess` | Core plus Entra roles, PIM and transitive group memberships | `RoleManagement.Read.Directory`; for PIM, an Entra ID P2 or Entra ID Governance license |
-| `Full` | EffectiveAccess plus the device inventory from Microsoft Defender for Endpoint | a second device-code sign-in with `Machine.Read` (WindowsDefenderATP) or your own access token through `-MdeAccessToken` |
+| `Full` | EffectiveAccess plus the device inventory from Microsoft Defender for Endpoint | a second device-code sign-in with `Machine.Read` (WindowsDefenderATP) or your own access token through `-MdeAccessToken` (always needed with `-UseMgGraphSession`) |
 
 `EffectiveAccess` is the default. The following individual switches remain available for targeted runs:
 
@@ -271,10 +292,10 @@ its folder, so choose a folder that is already protected.
 | `-IncludePim` | adds time-limited rights from Privileged Identity Management | `RoleManagement.Read.Directory` and the PIM license |
 | `-ExcludePim` | deliberately leaves PIM out of the default profile, for example without Entra ID P2 | none |
 | `-IncludeMdeMachines` | adds devices and observed device groups | `Machine.Read` (delegated) or `Machine.Read.All` (application) of the WindowsDefenderATP API |
-| `-DeviceGroupCsv <path>` | adds device groups recorded in the Defender portal as portal evidence | none |
+| `-DeviceGroupCsv <path>` | adds device groups recorded in the Defender portal as portal evidence; without it, their rank, rule, remediation level and access groups are shown as **Not in this data state** | none |
 | `-MinimizePersonalData` | pseudonymizes personal values for disclosure | none |
 | `-PseudonymizationSalt <byte[]>` | only with `-MinimizePersonalData`: a secret salt (at least 16 bytes) for reproducible pseudonyms that cannot be correlated across exports; keep it separate from the data state | none |
-| `-AllowPartial` | writes an explicitly non-authoritative recovery snapshot after a source failure; mandatory for national clouds | none |
+| `-AllowPartial` | writes an explicitly non-authoritative recovery snapshot after a source failure; mandatory for national clouds, not needed for assignments without a directory object | none |
 
 The complete description of all switches and special cases is in chapters 10 to 14 of the full guide.
 
@@ -547,16 +568,20 @@ request, attach the output of `npm run doctor -- --json`.
 | The setup script ends with `Almost done. One step is left for an administrator` | your account may create the app registration but not grant consent | forward the printed portal address; after **Grant admin consent**, continue with the printed commands |
 | The setup script reports that an app registration of the same name is `left untouched` | an app with this name exists that the script did not create | choose another name with `-DisplayName`; the script never changes foreign app registrations |
 | The setup script reports that the app registration is `not safe to reuse` | on a repeated run, the app has an owner other than your account, a client secret, a federated credential or an unexpected certificate; any of these would let someone else sign in as the app | review **Owners** and **Certificates & secrets** in the Microsoft Entra admin center and remove what you do not recognize, or delete the app registration, or choose another name with `-DisplayName`; nothing was changed |
-| PowerShell reports that the script `cannot be loaded` because it `is not digitally signed` | the file came from a ZIP download and carries the Windows mark for downloaded files | run `Get-ChildItem *.ps1 \| Unblock-File` in the folder once, or clone the repository with git |
+| PowerShell reports that the script `cannot be loaded` because it `is not digitally signed` | the file came from a ZIP download and carries the Windows mark for downloaded files | run `Get-ChildItem -Recurse -Include *.ps1,*.psm1 \| Unblock-File` in the folder once, or clone the repository with git |
 | PowerShell reports that the script requires version 7.4 | the built-in Windows PowerShell 5.1 or an older PowerShell 7 is in use | install PowerShell 7 with `winget install Microsoft.PowerShell` and start `pwsh` |
+| The export stops with `Microsoft identity returned an unsafe device verification URI` | up to version 0.4.1, the exporter did not know the Microsoft address `login.microsoft.com` | get the current scripts; if the message of 0.4.2 or later names another host, do not open the address and report the host name in a GitHub issue |
+| The browser reports that access is blocked, or the sign-in is rejected with a number such as `AADSTS53003` | Conditional Access blocks device code sign-in | sign in with `Connect-MgGraph` and use `-UseMgGraphSession` (chapter 6.3) |
+| The export stops with `graph.principal-not-found` and `No file was written` | up to version 0.4.1, one assignment without a directory object prevented the file | get the current scripts; the file is then written and the console lists the assignment |
 | Device-code sign-in or the tenant probe reports a missing permission | public-client flow, delegated consent or the required role is missing; app, tenant and cloud may not match; a consent granted seconds ago may not have arrived yet | wait a minute and repeat `-WhatIfPermissions`; if it persists, run the setup script again (it repairs its own app registration) or check app registration and consent in the portal |
-| The data state has the status `partial` | the PIM license is missing under the default profile, or the export was explicitly continued with `-AllowPartial` although a source was not retrievable or not approved | read feature readiness and source notes in the application; without a PIM license, repeat with `-ExcludePim`; do not treat the partial snapshot as a full analysis |
+| The data state has the status `partial` | an assignment refers to an account or group that no longer exists, the PIM license is missing under the default profile, or the export was explicitly continued with `-AllowPartial` although a source was not retrievable or not approved | read feature readiness and source notes in the application; check the listed assignments in the portal; without a PIM license, repeat with `-ExcludePim`; do not treat the partial snapshot as a full analysis |
 | The collection service reports `status=published outcome=partial`, and a source line shows `forbidden` | an application permission is missing or the consent was not granted | work through chapter 16.3 of the full guide again; the error line below the source names the required permission |
 | The collection service reports `status=failed` with an `error=` code | the sign-in was rejected, all Defender lists are blocked, the run duration was exceeded or the store was unavailable | read the `Message:` and `Cause:` lines; for a rejected sign-in they name the Microsoft error code (`AADSTS…`) and the remedy; the next attempt follows automatically at a growing interval |
 | The collection service stops immediately with `Error:` and exit code 2 | an option is unknown, duplicated or out of range, or the certificate file does not fit | follow the message; `npm run sync:tenant -- --help` lists all options |
 | The collection service reports `status=not-due` | the last state is still fresh enough | normal; force it immediately with `--force` |
 | The application shows the state as no longer fresh | the data state is older than 24 hours | export again or move to stage 3 |
-| The import is rejected | the file was modified and the content proof no longer matches | use the unmodified output of the exporter |
+| The import is rejected with `content-hash.mismatch` | the file was exported with version 0.4.0 or 0.4.1, which calculate a wrong checksum for some characters, or it was modified after the export | get the current scripts and export again; do not edit the file |
+| The import reports that the file or project is too large | more than 32 MB, 1,000,000 data values or 20,000 assignment targets and group members | export again with `-AnalysisProfile Core`, which leaves group members out; add `-IncludeEntraRoles` and `-IncludePim` if needed |
 
 Chapter 24 of the full guide lists the error patterns in detail with cause and solution.
 

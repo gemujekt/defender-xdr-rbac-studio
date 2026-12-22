@@ -33,7 +33,7 @@ It signs in through the Azure CLI or the Microsoft Graph PowerShell module,
 asks once before it changes anything, touches only the app registration it
 created itself and deletes it again with `-Remove`.
 `Get-Help ./Initialize-DefenderRbacAccess.ps1 -Full` lists all parameters and
-the required Entra roles. The exporter itself needs neither a Microsoft Graph
+the required Entra roles. With device code sign-in, the exporter itself needs neither a Microsoft Graph
 PowerShell module nor a project-wide central app. `Directory.Read.All` is needed because
 Microsoft Graph requires this permission for `POST /directoryObjects/getByIds`.
 
@@ -45,7 +45,15 @@ Microsoft Graph requires this permission for `POST /directoryObjects/getByIds`.
   -OutFile snapshot.json
 ```
 
-The exporter performs the device code sign-in itself, binds it to tenant and cloud,
+If Conditional Access blocks device code sign-in, use a Microsoft Graph PowerShell
+session in the same window (module `Microsoft.Graph.Authentication`):
+
+```powershell
+Connect-MgGraph -TenantId '<tenant-guid>' -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+./Export-DefenderRbacSnapshot.ps1 -TenantId '<tenant-guid>' -UseMgGraphSession -OutFile snapshot.json
+```
+
+With `-GraphClientId`, the exporter performs the device code sign-in itself, binds it to tenant and cloud,
 and verifies the tenant through `/organization` before every capture. With
 `-WhatIfPermissions` it ends after this probe without writing a file. For the
 initial setup of Defender permission management, Microsoft names at least the Entra
@@ -66,7 +74,7 @@ Important variants:
   sign-in for Defender for Endpoint. The operator app needs the delegated
   permission `Machine.Read` of the `WindowsDefenderATP` API for this; alternatively,
   pass a token for the resource `https://api.securitycenter.microsoft.com` with
-  `-MdeAccessToken`.
+  `-MdeAccessToken`. With `-UseMgGraphSession`, the token is always needed.
 - **Device groups from the portal:** Rules, rank, remediation level and access list
   have no public API path. Read them in the Defender portal under **Settings >
   Endpoints > Permissions > Device groups** and add them with `-DeviceGroupCsv`.
@@ -76,16 +84,23 @@ Important variants:
   addresses and device names and shortens personal display names.
   `-PseudonymizationSalt` with at least 16 secret bytes produces reproducible HMAC
   pseudonyms; without a salt, the pseudonyms remain linkable across exports.
-- **Partial states:** By default, the exporter writes only complete data states.
+- **Assignments without a directory object:** They do not stop the export. The
+  console lists them, and the data state is marked `partial`.
+- **Large tenants:** The application reads files up to 32 MB with at most 1,000,000
+  data values and 20,000 assignment targets and group members.
+  `-AnalysisProfile Core` leaves group members out.
+- **Partial states:** By default, the exporter writes no file if a source could not
+  be read completely.
   After source errors, `-AllowPartial` explicitly produces a non-authoritative
   partial state; national clouds (`USGov`, `USGovDoD`, `China`) can only be
   exported this way.
 
 The exporter ends with exit code `0` on success and `1` on any error. It writes the
 file exclusively, verifies it again after writing and only then publishes it
-atomically; on Linux and macOS with mode `0600`. Then import the file in editing
-mode ("Edit" in the header) under **Data import and output** in the **Read file**
-card. The freshness assessment uses a 24-hour window; create the data state right
+atomically; on Linux and macOS with mode `0600`. Then open **Data import and
+output** and select the file with **Refresh data state** on the **Current data
+state** card. To use it as the starting point of a local model, import it in
+editing mode ("Edit" in the header) in the **Read file** card. The freshness assessment uses a 24-hour window; create the data state right
 before the review. The full contract is described in
 [Export Defender RBAC snapshot](connectors/export-defender-rbac-snapshot.md);
 `Get-Help ./Export-DefenderRbacSnapshot.ps1 -Full` shows the parameter help.

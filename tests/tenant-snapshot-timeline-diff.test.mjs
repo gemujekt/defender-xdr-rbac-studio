@@ -82,6 +82,22 @@ function laterSnapshot(mutate) {
   assert.deepEqual(result.diagnostics, [], "complete coverage must not warn about removals");
 }
 
+// The machine record and the portal record of a device group share an ID. Each
+// is compared with its own predecessor.
+{
+  const withGroups = (snapshot, rank) => {
+    snapshot.data.deviceGroupObservations = [["mde-machines", { rbacGroupName: "Servers" }], ["portal-evidence", { name: "Servers", rank }]]
+      .map(([sourceKind, payload]) => ({ sourceId: "7", sourceKind, capturedAt: snapshot.capturedAt, rawRef: null, payload: { id: "7", ...payload } }));
+  };
+  const before = structuredClone(canonicalFixture);
+  withGroups(before, "1");
+  const result = diffTenantSnapshots({ before, after: laterSnapshot(snapshot => withGroups(snapshot, "2")) });
+  const groups = result.collections.find(entry => entry.collection === "deviceGroupObservations");
+  assert.deepEqual(groups.entries.map(entry => [entry.sourceId, entry.change, entry.changedKeys]), [["7", "changed", ["rank"]]]);
+  assert.equal(groups.counts.unchanged, 1);
+  assert.equal(result.diagnostics.some(item => item.code === "timeline-diff.duplicate-source-id"), false);
+}
+
 // Removals from an incompletely covered collection warn instead of claiming deletion.
 {
   const after = laterSnapshot(snapshot => {

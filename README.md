@@ -7,7 +7,7 @@ See the answer as a path you can follow, on your own machine. The workbench read
 <p align="center">
   <a href="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml"><img src="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.4.1-informational" alt="Release 0.4.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.4.2-informational" alt="Release 0.4.2"></a>
   <a href=".node-version"><img src="https://img.shields.io/badge/node-24.14.1-339933" alt="Node.js 24.14.1"></a>
 </p>
 
@@ -67,11 +67,14 @@ the application: a setup script that creates a read-only app registration.
 > **An independent community project.** Not a Microsoft product, and not supported
 > or endorsed by Microsoft. It replaces neither the Defender portal nor Microsoft
 > support. The application is feature-complete and covered by automated tests,
-> but it has **not yet been run against a real tenant**; see [what works today and what does not](#what-works-today-and-what-does-not).
+> but a **complete run against a real tenant is not confirmed yet**. A first
+> attempt by an external tester found problems in the exporter that 0.4.2 fixes;
+> see [what works today and what does not](#what-works-today-and-what-does-not).
 
 ## Contents
 
 - [Try it in a minute](#try-it-in-a-minute)
+- [What's new in 0.4.2](#whats-new-in-042)
 - [Connect your tenant](#connect-your-tenant)
 - [What you can do with it](#what-you-can-do-with-it)
 - [Safe by design](#safe-by-design)
@@ -112,6 +115,34 @@ from disk (`file://`). Viewing works everywhere; if saving is unavailable, use
 [Run from source](#run-from-source). The **User manual** is built in, and the
 information buttons in every view open the matching chapter.
 
+## What's new in 0.4.2
+
+This version makes the way from your tenant into the application more reliable.
+It was prompted by feedback on the first run against a real tenant.
+
+- **Sign in with an existing `Connect-MgGraph` session.** The new switch
+  `-UseMgGraphSession` is for organizations that block device code sign-in; see
+  [Connect your tenant](#connect-your-tenant).
+- **Assignments of deleted accounts no longer stop the export.** The file is
+  written and marked as partial, and the console lists each affected ID with its
+  assignments and roles. `-AllowPartial` is not needed for this.
+- **Exported files pass the integrity check again.** Files from 0.4.0 and 0.4.1
+  usually have a wrong checksum; export them again.
+- **Your tenant replaces the demo model.** **Refresh data state** no longer mixes
+  the data of two tenants and saves the previous state as a local version first.
+- **Unknown stays unknown.** Portal settings of a device group that no source
+  contains are shown as **Not in this data state**, and groups that hide their
+  members are named instead of being recorded as empty.
+- **Larger tenants.** The import reads files up to 32 MB, names its limits, and
+  the exporter warns when a file comes close to them.
+- **Better pseudonymization.** `-MinimizePersonalData` also covers guest names,
+  network addresses, device names and contact data. Check minimized files that
+  you have already shared.
+
+The [changelog](CHANGELOG.md) lists every change, the
+[complete guide](docs/GUIDE-SNAPSHOT-AND-APPLICATION.md) describes how to use
+them.
+
 ## Connect your tenant
 
 The demo shows what the workbench does. This section gets your own roles,
@@ -127,11 +158,18 @@ application reads it, and nothing is sent anywhere.
 
 **Before you start**
 
-1. Get the scripts; the single HTML file from the release does not contain
-   them. `git clone https://github.com/gemujekt/defender-xdr-rbac-studio.git`,
-   or **Code > Download ZIP** on GitHub and unpack. On Windows, after a ZIP
-   download, run `Get-ChildItem *.ps1 | Unblock-File` once in that folder.
-   Node.js is not needed for this.
+1. Get the scripts and the application together:
+   `git clone https://github.com/gemujekt/defender-xdr-rbac-studio.git`, or
+   **Code > Download ZIP** on GitHub and unpack. The folder contains the scripts
+   and the finished application, `index.html`; there is nothing to build and
+   Node.js is not needed. Alternatively, the
+   [latest release](https://github.com/gemujekt/defender-xdr-rbac-studio/releases/latest)
+   offers a delivery ZIP (`defender-xdr-rbac-studio-<version>-delivery-<date>.zip`)
+   with the application under `application/`, the scripts under `source/` and
+   the guides under `documentation/`. Only the single HTML file of the release
+   comes without the scripts. On Windows, after a ZIP download, run
+   `Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File` once in
+   the folder with the scripts.
 2. Open PowerShell 7.4 or newer in that folder. This is the separate `pwsh`, not
    the built-in "Windows PowerShell" 5.1; install it with
    `winget install Microsoft.PowerShell` and check with `$PSVersionTable.PSVersion`.
@@ -155,23 +193,55 @@ printing commands 2 and 3 with your tenant ID and application ID. Commands 2 and
 3 each show a Microsoft address and a code; open the address in your browser,
 enter the code and sign in.
 
-**Then look at your tenant.** Open the application (the downloaded
-`defender-xdr-rbac-studio.html`, or `npm run dev` and `http://127.0.0.1:8765/`),
-go to **Data import and output**, choose **Refresh data state** on the
-**Current data state** card and select `snapshot.json`. Confirm the dialog
-**Review data state update**. The header then shows `FILE DATA STATE` and the
-views show your tenant.
+**Then look at your tenant.** Open the application (`index.html` in the same
+folder, or `defender-xdr-rbac-studio.html` from the release), go to
+**Data import and output**, choose **Refresh data state** on the
+**Current data state** card and select `snapshot.json`. If **Prepare data
+import** appears first, for example because of a deleted account, choose **Apply
+corrections and continue**. Then confirm the dialog **Review data state update**
+with **Update data state**. The header shows `FILE DATA STATE`, and your tenant
+replaces the demo model.
 
+**If your organization blocks device code sign-in.** Many organizations block
+the sign-in with an address and a code through Conditional Access, and Microsoft
+recommends that. In this case use a Microsoft Graph PowerShell session, which
+signs in through your browser or the Windows account picker. It replaces
+commands 1 to 3. Run both lines in the same PowerShell window:
+
+```powershell
+Connect-MgGraph -TenantId '<tenant-guid>' -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+./Export-DefenderRbacSnapshot.ps1 -TenantId '<tenant-guid>' -UseMgGraphSession -OutFile snapshot.json
+```
+
+This needs the module `Microsoft.Graph.Authentication`
+(`Install-Module Microsoft.Graph.Authentication -Scope CurrentUser`) and an
+administrator's consent to the three read permissions for Microsoft's own
+Graph PowerShell app ("Microsoft Graph Command Line Tools"), which
+`Connect-MgGraph` uses by default. If the sign-in asks for administrator
+approval, a Cloud Application Administrator or higher runs the same
+`Connect-MgGraph` command once and selects **Consent on behalf of your
+organization**. To use your own app registration instead, see chapter 8.1 of the
+[complete guide](docs/GUIDE-SNAPSHOT-AND-APPLICATION.md).
+
+- **Exported with 0.4.0 or 0.4.1?** The application usually rejects these files
+  because of a wrong checksum. Get the current scripts and export again.
+- **Deleted accounts with a remaining role assignment** do not stop the export.
+  The console lists them with their assignments, and the data state is marked as
+  partial.
 - **Which account?** Command 1 needs the Entra role Cloud Application
   Administrator or higher. Commands 2 and 3 need an account that may read the
-  Defender permissions, usually Security Administrator. A Global Administrator
-  covers all three.
+  Defender permissions, usually Security Administrator. The same applies to the
+  account you use with `Connect-MgGraph`. A Global Administrator covers
+  everything.
 - **What the setup script does:** it creates one app registration with three
   delegated read permissions (`RoleManagement.Read.Defender`,
   `Directory.Read.All`, `RoleManagement.Read.Directory`) and grants admin
   consent for them. *Delegated* means the app can only read what the signed-in
-  person may read. The script creates no client secret and no write permission
-  and changes nothing else in the tenant. On a repeated run it reuses its app
+  person may read. The app gets no client secret and no write permission. If you
+  use the Microsoft Graph module instead of the Azure CLI, the setup itself signs
+  in with write permissions for app registrations and consent; that consent for
+  "Microsoft Graph Command Line Tools" stays in the tenant until you revoke it
+  under **Enterprise applications**. On a repeated run it reuses its app
   registration only when nobody else owns it and it carries no foreign
   credential. `-WhatIf` shows the plan only.
 - **How to undo it:** `./Initialize-DefenderRbacAccess.ps1 -Remove` deletes the
@@ -182,9 +252,13 @@ views show your tenant.
   [complete guide](docs/GUIDE-SNAPSHOT-AND-APPLICATION.md) describes the same
   setup in the Microsoft Entra admin center in brief.
 - **You are an early user.** The scripts are tested against simulated tenants
-  and Microsoft's published interface descriptions, not yet against a real
-  tenant. If something does not work, the [support guide](SUPPORT.md) explains
-  how to report it without exposing tenant data.
+  and Microsoft's published interface descriptions. An external tester reported
+  the first run against a real tenant, with version 0.4.1: the sign-in stopped
+  at an unknown Microsoft address, an assignment without a matching account
+  stopped the export, and the application rejected the file. Version 0.4.2 fixes
+  all three; a complete run with it is not confirmed yet. If something does not
+  work, the [support guide](SUPPORT.md) explains how to report it without exposing
+  tenant data.
 - **Stage 3** works the same way:
   `./Initialize-DefenderRbacAccess.ps1 -Mode CollectionService` creates a second
   app registration that reads on its own with a certificate, and prints the
@@ -198,7 +272,7 @@ every stage with prerequisites, commands, click paths and success indicators.
 
 ### From demo to permanent connection
 
-The three commands above are stage 2 of three. No stage changes roles, assignments or groups; stages 2 and 3 each need one read-only app registration, which the setup script creates on request. No stage is a prerequisite for the next.
+The three commands above are stage 2 of three. No stage changes roles, assignments or groups; stages 2 and 3 each need one read-only app registration, which the setup script creates on request; stage 2 also works with a Microsoft Graph PowerShell session instead. No stage is a prerequisite for the next.
 
 | Stage | What you do | Where it is described |
 | --- | --- | --- |
@@ -265,8 +339,13 @@ it; [SECURITY.md](SECURITY.md) describes how to report a vulnerability privately
 ## What works today and what does not
 
 The short version: the application itself is feature-complete and covered by
-automated tests against synthetic data. What has **not** happened yet is a run
-against a real Microsoft tenant. Treat every result as "correct according to the
+automated tests against synthetic data. What is **not** confirmed yet is a
+complete run against a real Microsoft tenant. A first attempt by an external
+tester with version 0.4.1 failed at three points: the exporter did not accept
+the sign-in address `login.microsoft.com`, it stopped at an assignment without
+a matching directory object, and the application rejected the file because of a
+wrong checksum. Version 0.4.2 fixes these errors, verified with simulated
+tenants only. Treat every result as "correct according to the
 captured data", not as "confirmed in your tenant", until you have done the
 acceptance run described in the status document.
 
@@ -286,14 +365,14 @@ acceptance run described in the status document.
 
 | Area | Tested against | Still open |
 | --- | --- | --- |
-| PowerShell exporter | Pester suite with a tenant stub, no network | Real sign-in, consent and tenant behavior; the Windows CI run |
+| PowerShell exporter | Pester suite with a tenant stub, no network; `-UseMgGraphSession` additionally with the real module `Microsoft.Graph.Authentication` 2.42.0 against a local test server | A complete run in a real tenant after the fixes of 0.4.2, for both sign-in paths |
 | Setup script for the app registration | Pester suite with a tenant stub; every type and field it sends matches Microsoft Graph's published `$metadata`; the sign-in and error paths were run against the real Azure CLI, the real Microsoft Graph module and Microsoft Graph itself, without a sign-in; the generated certificate file is accepted by the collection service | A complete run with a real administrator sign-in: creation, consent and replication behavior in a real tenant |
 | Collection service and read service | Simulated Microsoft responses | Certificate sign-in, paging and throttling against Microsoft Graph |
 | Device inventory (Defender for Endpoint) | Transport and offline tests | Whether Microsoft accepts the documented token audience; Microsoft publishes its interface description only after sign-in, so the Graph contract check cannot cover it |
 | Role resolution as a whole | Regression tests with synthetic data | A portal comparison for at least one role, assignment, group path and scope |
 
 <details>
-<summary><strong>Works with known limits</strong> (13 items, each one named rather than hidden)</summary>
+<summary><strong>Works with known limits</strong> (14 items, each one named rather than hidden)</summary>
 
 - **Permission catalog:** 15 of the 35 Defender permissions have no Graph action
   string published by Microsoft. A role that carries such an action shows it as
@@ -311,7 +390,15 @@ acceptance run described in the status document.
   formal interface description declares no `description` and an object. The
   application accepts both; which one the service returns is unconfirmed.
 - **Effective access** is only as complete as the captured group memberships.
-  Service identities are kept as raw data but not typed separately.
+  PIM covers Entra directory roles only: eligible members of a PIM-enabled group
+  are not read and appear only while their membership is active. Microsoft Graph
+  may also leave out service principals that are members of a group.
+  For service identities, partner-organization objects, devices and
+  organizational contacts, access is never shown as confirmed.
+- **Large tenants:** the data import reads files up to 32 MB with at most
+  1,000,000 data values, and a project holds at most 20,000 assignment targets
+  and group members. `-AnalysisProfile Core` leaves group members out and needs
+  far less space.
 - **Scopes Microsoft does not document technically:** the Microsoft Threat
   Intelligence scope token, Microsoft Sentinel row-level scopes (kept as text)
   and GDAP remote tenant groups (kept as review-required placeholders).
@@ -430,8 +517,8 @@ script for the app registration. `index.html`, `THIRD_PARTY_NOTICES.txt` and the
 
 Contributions are welcome, and three kinds help most right now:
 
-- **A run against a real tenant.** This is the one check the project cannot do on
-  its own. If you try the exporter, tell us what worked and what did not; the
+- **A complete run against a real tenant.** This is the one check the project
+  cannot do on its own; the first report led directly to the fixes in 0.4.2. If you try the exporter, tell us what worked and what did not; the
   [support guide](SUPPORT.md) explains how to report it without exposing tenant
   data.
 - **Policy packs.** Review rules are plain JSON and need no build;

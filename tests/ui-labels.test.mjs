@@ -91,6 +91,15 @@ console.log("UI label tests ok");
   assert.equal(importDiagnosticPresentation({ code: "schema.type", path: "", message: "must be object" }).message, "The data state must be an object.");
   assert.equal(importDiagnosticPresentation({ code: "schema.type", path: "/roles", message: "must be array" }).message, "“/roles” must be a list.");
   assert.equal(importDiagnosticPresentation({ code: "semantic.custom", message: "Anything" }), null);
+  assert.equal(importDiagnosticPresentation({ code: "content-hash.mismatch", phase: "integrity", message: "raw" }).message, "The content does not match the checksum in the file.");
+  assert.equal(
+    importDiagnosticPresentation({ code: "canonical.node-limit", phase: "integrity", message: "Canonical JSON input exceeds the 1000000 node limit" }).message,
+    "The data state contains more than 1,000,000 data values. The checksum of larger data states cannot be verified."
+  );
+  assert.equal(
+    importDiagnosticPresentation({ code: "json.value-limit", phase: "parse", message: "JSON contains more than 1000000 values" }).message,
+    "The file contains more than 1,000,000 data values. That is the limit of the data import."
+  );
 
   assert.equal(isUnsupportedImportDocument({ hello: "world" }), true);
   assert.equal(isUnsupportedImportDocument({ roles: [] }), false);

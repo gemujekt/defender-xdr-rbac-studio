@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
@@ -122,6 +123,13 @@ test("keeps the S7 time-to-visible import review p95 below five seconds", async 
   expect(fixture.kind).toBe("defender-rbac-project");
   expect(fixture.project?.principals).toHaveLength(20_000);
   expect(fixture.project?.deviceGroups).toHaveLength(2_000);
+  // Adding the file to the demo project is the larger review. It is offered
+  // only within one tenant, so the uploaded copy names the demo tenant.
+  const uploadPath = testInfo.outputPath("S7-scale-demo-tenant.project.json");
+  const uploadText = fixtureBytes.toString("utf8").replace(JSON.stringify(fixture.project.meta.tenantId), JSON.stringify("11111111-2222-4333-8444-555555555555"));
+  await mkdir(dirname(uploadPath), { recursive: true });
+  await writeFile(uploadPath, uploadText);
+  expect(JSON.parse(uploadText).project.meta.tenantId).toBe("11111111-2222-4333-8444-555555555555");
   const samples = [];
   let browserRuntime = null;
 
@@ -152,7 +160,7 @@ test("keeps the S7 time-to-visible import review p95 below five seconds", async 
       }
 
       const startedAt = performance.now();
-      await page.locator("#fileInput").setInputFiles(fixturePath);
+      await page.locator("#fileInput").setInputFiles(uploadPath);
       await waitForFullyInitializedImportReview(page);
       const durationMs = performance.now() - startedAt;
 

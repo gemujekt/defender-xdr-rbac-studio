@@ -1,6 +1,6 @@
 # Versioned Defender RBAC backup and assisted restore
 
-Updated: 6 December 2026
+Updated: 23 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

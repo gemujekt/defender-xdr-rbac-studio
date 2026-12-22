@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   createImportTextAssessment,
+  IMPORT_MAX_VALUES,
   IMPORT_TRUST_DIMENSIONS
 } from "../src/application/import-text-assessment.mjs";
 import { classifyImportDocument } from "../src/infrastructure/importers/import-classification.mjs";
@@ -237,6 +238,26 @@ const canonicalSnapshot = withNodeContentHash(
     ...canonicalSnapshot,
     contentHash: `sha256:${"f".repeat(64)}`
   })).valid, false);
+}
+
+{
+  const tooMany = await assessment.assessImportText(`{"data":[${"0,".repeat(IMPORT_MAX_VALUES)}0]}`);
+  assert.equal(tooMany.valid, false);
+  assert.deepEqual(tooMany.diagnostics.map(item => [item.phase, item.code]), [["parse", "json.value-limit"]]);
+  assert.equal(tooMany.document, null, "the value limit must apply before the document is built");
+}
+
+{
+  const manyErrors = 200_000;
+  const failing = createImportTextAssessment({
+    schemaValidation: {
+      validateProject: () => ({ valid: true, errors: [] }),
+      validateProjectDocument: () => ({ valid: true, errors: [] }),
+      validateTenantSnapshot: () => ({ valid: false, errors: Array.from({ length: manyErrors }, (_, index) => ({ code: "schema.type", path: `/data/principals/${index}`, message: "must be object" })) })
+    }
+  });
+  const result = await failing.assessImportDocument(canonicalSnapshot);
+  assert.equal(result.diagnostics.filter(item => item.code === "schema.type").length, manyErrors, "one error per record must not exceed the call stack");
 }
 
 console.log("import text assessment tests ok");

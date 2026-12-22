@@ -1,6 +1,6 @@
 # Local live read-only preview
 
-Updated: 6 December 2026
+Updated: 23 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -158,8 +158,8 @@ the files:
 The preview deliberately has no scheduler of its own. The recommended
 `-GraphClientId` path of the PowerShell exporter is an interactive
 device code flow and is therefore suitable for controlled single runs, not for
-an unattended schedule. `Microsoft.Graph.Authentication` or a
-pre-existing `Connect-MgGraph` context is not used.
+an unattended schedule. The same applies to `-UseMgGraphSession`, which uses an
+existing `Connect-MgGraph` session. The local read service itself uses neither.
 
 The expert interface `-GraphAccessToken <securestring>` can be used with a token
 obtained externally and with organizational approval; however, the

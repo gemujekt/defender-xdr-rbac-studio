@@ -2,17 +2,30 @@
   "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#roleManagement/directory/roleAssignmentScheduleInstances",
   "value": [
     {
-      "id": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1",
+      "id": "t2trXXHeI0a0r5Y4CjUlCQXFRIRERERIhERERERERES-1",
+      "principalId": "44444444-4444-4444-8444-444444444444",
+      "roleDefinitionId": "5d6b6bb7-de71-4623-b4af-96380a352509",
+      "directoryScopeId": "/",
+      "appScopeId": null,
+      "startDateTime": null,
+      "endDateTime": null,
+      "assignmentType": "Assigned",
+      "memberType": "Direct",
+      "roleAssignmentOriginId": "t2trXXHeI0a0r5Y4CjUlCQXFRIRERERIhERERERERES-1",
+      "roleAssignmentScheduleId": "t2trXXHeI0a0r5Y4CjUlCQXFRIRERERIhERERERERES-1"
+    },
+    {
+      "id": "y-SaGSaxskC9W2CRs4CXfVVVVVVVVUVViFVVVVVVVVU-1",
       "principalId": "55555555-5555-4555-8555-555555555555",
       "roleDefinitionId": "194ae4cb-b126-40b2-bd5b-6091b380977d",
       "directoryScopeId": "/",
       "appScopeId": null,
       "startDateTime": "2026-07-01T08:00:00Z",
-      "endDateTime": null,
+      "endDateTime": "2026-07-01T16:00:00Z",
       "assignmentType": "Activated",
       "memberType": "Direct",
-      "roleAssignmentOriginId": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1",
-      "roleAssignmentScheduleId": "lAPpYvVpN0KRkAEhdxReEFVVVVVVVUVViFVVVVVVVVU-1"
+      "roleAssignmentOriginId": "y-SaGSaxskC9W2CRs4CXfVVVVVVVVUVViFVVVVVVVVU-1",
+      "roleAssignmentScheduleId": "y-SaGSaxskC9W2CRs4CXfVVVVVVVVUVViFVVVVVVVVU-1"
     }
   ]
 }

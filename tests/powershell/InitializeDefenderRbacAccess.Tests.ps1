@@ -186,12 +186,16 @@ Describe 'Tenant access setup: exporter mode' {
         $run.Result.AdminConsent | Should -Be 'granted'
         $run.Result.ApplicationId | Should -Be $application.appId
         $run.Text | Should -Match ([regex]::Escape("./Export-DefenderRbacSnapshot.ps1 -TenantId $($script:TenantId) -GraphClientId $($application.appId) -WhatIfPermissions"))
+        $run.Text | Should -Match 'access is blocked[\s\S]*Ctrl\+C[\s\S]*-UseMgGraphSession instead of -GraphClientId'
+        $run.Text | Should -Match "    Connect-MgGraph -TenantId $($script:TenantId) -Scopes RoleManagement\.Read\.Defender,Directory\.Read\.All,RoleManagement\.Read\.Directory -ContextScope Process"
     }
 
     It 'never requests a write permission and never sends a secret' {
         $double = New-TenantDouble
-        $null = Invoke-SetupScript -Double $double -Parameters @{ Confirm = $false; IncludeDeviceInventory = $true; IncludeHiddenMembership = $true }
+        $run = Invoke-SetupScript -Double $double -Parameters @{ Confirm = $false; IncludeDeviceInventory = $true; IncludeHiddenMembership = $true }
 
+        # The Graph session cannot supply the token for the device inventory.
+        $run.Text | Should -Match 'device inventory \(-AnalysisProfile Full\) also needs -MdeAccessToken'
         $serialized = (Get-WriteRequests -Double $double | ForEach-Object { $_.Body | ConvertTo-Json -Depth 12 }) -join "`n"
         $serialized | Should -Not -Match 'ReadWrite'
         $serialized | Should -Not -Match 'passwordCredentials|secretText'
@@ -491,6 +495,81 @@ Describe 'Tenant access setup: collection service mode' {
         $run.ExitCode | Should -Be 1
         $run.Text | Should -Match 'Authorization_RequestDenied'
         @(Get-ChildItem -LiteralPath $script:CertificateDirectory -ErrorAction SilentlyContinue).Count | Should -Be 0
+    }
+}
+
+Describe 'Tenant access setup: Microsoft Graph PowerShell sign-in' {
+    BeforeAll {
+        # A module of the same name in front of an installed one. It records
+        # every call and answers from the tenant double; nothing signs in.
+        $moduleRoot = Join-Path $TestDrive 'modules'
+        $moduleDirectory = Join-Path $moduleRoot 'Microsoft.Graph.Authentication/99.0.0'
+        [System.IO.Directory]::CreateDirectory($moduleDirectory) | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $moduleDirectory 'Microsoft.Graph.Authentication.psm1'), @'
+function Connect-MgGraph {
+    param([string[]] $Scopes, [switch] $NoWelcome, [string] $TenantId, [string] $ContextScope)
+    $global:SetupGraphDouble.Calls.Add("connect scopes=$($Scopes -join ',') context=$ContextScope tenant=$TenantId")
+    if ($global:SetupGraphDouble.ConnectFails) { throw 'The sign-in was cancelled.' }
+}
+function Disconnect-MgGraph { $global:SetupGraphDouble.Calls.Add('disconnect') }
+function Invoke-MgGraphRequest {
+    [CmdletBinding()]
+    param([string] $Method, [string] $Uri, $Body, [string] $ContentType, [string] $OutputType, [switch] $SkipHttpErrorCheck, [string] $StatusCodeVariable)
+    if ($Body) { $Body = $Body | ConvertFrom-Json -AsHashtable }
+    $response = & $global:SetupGraphDouble.Invoker $Method $Uri $Body
+    $PSCmdlet.SessionState.PSVariable.Set($StatusCodeVariable, $response.StatusCode)
+    return $response.Body
+}
+'@)
+        New-ModuleManifest -Path (Join-Path $moduleDirectory 'Microsoft.Graph.Authentication.psd1') -RootModule 'Microsoft.Graph.Authentication.psm1' -ModuleVersion '99.0.0' -FunctionsToExport @('Connect-MgGraph', 'Disconnect-MgGraph', 'Invoke-MgGraphRequest')
+        $script:previousModulePath = $env:PSModulePath
+        $env:PSModulePath = $moduleRoot + [System.IO.Path]::PathSeparator + $env:PSModulePath
+
+        function Invoke-ModuleSetup {
+            param([Parameter(Mandatory)] $Double, [hashtable] $Parameters = @{}, [switch] $ConnectFails)
+            $global:SetupGraphDouble = @{ Calls = [System.Collections.Generic.List[string]]::new(); Invoker = $Double.Invoker; ConnectFails = [bool] $ConnectFails }
+            $global:LASTEXITCODE = 0
+            $output = & $script:SetupScript -SignIn MicrosoftGraph @Parameters 6>&1 3>&1
+            return @{ Text = (@($output) | ForEach-Object { "$_" }) -join "`n"; ExitCode = $global:LASTEXITCODE; Calls = $global:SetupGraphDouble.Calls.ToArray() }
+        }
+        $exporterScopes = 'Application.ReadWrite.All,DelegatedPermissionGrant.ReadWrite.All'
+    }
+
+    AfterEach {
+        Remove-Module -Name 'Microsoft.Graph.Authentication' -ErrorAction Ignore
+        Remove-Variable -Name SetupGraphDouble -Scope Global -ErrorAction Ignore
+    }
+
+    AfterAll {
+        $env:PSModulePath = $script:previousModulePath
+    }
+
+    It 'names the temporary scopes before the sign-in, keeps the session in the process and closes it' {
+        $run = Invoke-ModuleSetup -Double (New-TenantDouble) -Parameters @{ Confirm = $false; TenantId = [guid] $script:TenantId }
+        $run.ExitCode | Should -Be 0 -Because $run.Text
+        $run.Calls | Should -Be @("connect scopes=$exporterScopes context=Process tenant=$($script:TenantId)", 'disconnect')
+        $run.Text | Should -Match 'temporary write scopes to create the app registration: Application\.ReadWrite\.All, DelegatedPermissionGrant\.ReadWrite\.All\n[\s\S]*Plan:'
+        $run.Text | Should -Match 'session of this script is closed'
+        $run.Text | Should -Match 'consent that you gave in this sign-in remains on the Microsoft application "Microsoft Graph Command Line Tools"'
+    }
+
+    It 'closes the session after a dry run and after a failure' {
+        (Invoke-ModuleSetup -Double (New-TenantDouble) -Parameters @{ WhatIf = $true }).Calls[-1] | Should -BeExactly 'disconnect'
+        $failed = Invoke-ModuleSetup -Double (New-TenantDouble) -Parameters @{ Confirm = $false; TenantId = [guid] '22222222-2222-4222-8222-222222222222' }
+        $failed.ExitCode | Should -Be 1
+        $failed.Text | Should -Match 'Nothing was changed'
+        $failed.Calls[-1] | Should -BeExactly 'disconnect'
+    }
+
+    It 'closes no session that it did not open' {
+        $cancelled = Invoke-ModuleSetup -Double (New-TenantDouble) -Parameters @{ Confirm = $false } -ConnectFails
+        $cancelled.ExitCode | Should -Be 1
+        $cancelled.Calls | Should -Be @("connect scopes=$exporterScopes context=Process tenant=")
+        $cancelled.Text | Should -Not -Match 'session of this script is closed|consent that you gave'
+
+        $double = New-TenantDouble
+        $other = Invoke-SetupScript -Double $double -Parameters @{ Confirm = $false }
+        $other.Text | Should -Not -Match 'Graph Command Line Tools|temporary write scopes'
     }
 }
 

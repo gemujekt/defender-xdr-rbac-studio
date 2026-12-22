@@ -62,6 +62,7 @@ const QUOTA_STORAGE_ERROR_NAMES = new Set(["QuotaExceededError", "NS_ERROR_DOM_Q
 
 function classifySingleStorageFailure(error) {
   if (!error || typeof error !== "object") return null;
+  if (error.code === "canonical.node-limit") return "too-large";
   const name = typeof error.name === "string" ? error.name : "";
   const causeName = typeof error.details?.causeName === "string" ? error.details.causeName : "";
   if (BLOCKED_STORAGE_ERROR_NAMES.has(name) || BLOCKED_STORAGE_ERROR_NAMES.has(causeName)) return "blocked";

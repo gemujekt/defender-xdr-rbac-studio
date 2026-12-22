@@ -308,8 +308,8 @@ export const GRAPH_COLLECTION_CONTRACT = Object.freeze({
   pimActiveInstances: {
     version: "v1.0",
     type: "microsoft.graph.unifiedRoleAssignmentScheduleInstance",
-    read: ["id", "roleDefinitionId", "principalId", "directoryScopeId", "appScopeId", "startDateTime", "endDateTime", "assignmentType", "memberType", "roleAssignmentScheduleId"],
-    ignored: { roleAssignmentOriginId: "origin of an activation; not needed for the current access state" }
+    read: ["id", "roleDefinitionId", "principalId", "directoryScopeId", "appScopeId", "startDateTime", "endDateTime", "assignmentType", "memberType", "roleAssignmentOriginId", "roleAssignmentScheduleId"],
+    ignored: {}
   },
   pimEligibleInstances: {
     version: "v1.0",
@@ -320,7 +320,7 @@ export const GRAPH_COLLECTION_CONTRACT = Object.freeze({
   principals: {
     version: "v1.0",
     type: "microsoft.graph.directoryObject",
-    read: ["id", "user/displayName", "user/userPrincipalName", "user/mail", "group/displayName", "group/mail", "group/securityEnabled", "servicePrincipal/displayName", "servicePrincipal/appId", "servicePrincipal/servicePrincipalType"],
+    read: ["id", "user/displayName", "user/userPrincipalName", "user/mail", "group/displayName", "group/mail", "group/securityEnabled", "servicePrincipal/displayName", "servicePrincipal/appId", "servicePrincipal/servicePrincipalType", "directoryObjectPartnerReference/displayName", "directoryObjectPartnerReference/objectType"],
     coverage: false
   },
   organization: {
@@ -427,8 +427,8 @@ export function runGraphContractCheck({ models, repoRoot }) {
     const names = getByIds.params.map(parameter => parameter.name);
     if (names.includes("ids") && names.includes("types")) pass("routes", "getByIds body", "parameters ids and types are declared");
     else add("error", "routes", "getByIds body", `declared parameters are ${names.join(", ")}`);
-    const typesMatch = /types: \[((?:"[A-Za-z]+",?\s*)+)\]/u.exec(collectorSource);
-    for (const typeName of typesMatch ? [...typesMatch[1].matchAll(/"([A-Za-z]+)"/gu)].map(match => match[1]) : []) {
+    const typeLists = [...collectorSource.matchAll(/types: \[((?:"[A-Za-z]+",?\s*)+)\]/gu)];
+    for (const typeName of typeLists.flatMap(list => [...list[1].matchAll(/"([A-Za-z]+)"/gu)].map(match => match[1]))) {
       const full = `microsoft.graph.${typeName}`;
       if (models["v1.0"].types.has(full) && derivesFrom(models["v1.0"], full, "microsoft.graph.directoryObject")) pass("routes", `getByIds types=${typeName}`, "is a directoryObject type");
       else add("error", "routes", `getByIds types=${typeName}`, "is not a directoryObject type");

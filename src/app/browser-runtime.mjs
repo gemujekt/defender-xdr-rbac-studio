@@ -1,4 +1,5 @@
 import browserImportTrust from "./browser-import-trust.mjs";
+import { IMPORT_FILE_MAX_BYTES } from "../application/import-text-assessment.mjs";
 import { applyImportPlan } from "../application/apply-import-plan.mjs";
 import { recoverTenantSnapshotAssessment } from "../application/snapshot-import-recovery.mjs";
 import {
@@ -34,15 +35,20 @@ import {
   createSignedEvidenceVerificationReceiptId,
   signedEvidenceVerificationReceiptFingerprint
 } from "../domain/signed-evidence-bundle.mjs";
-import { assessAssignmentActivity, exploreEffectiveAccess } from "../domain/effective-access-explorer.mjs";
+import { assessAssignmentActivity, exploreEffectiveAccess, otherDirectoryObject } from "../domain/effective-access-explorer.mjs";
 import { buildScenarioDiff, compareProjectModels } from "../domain/project-scenario-diff.mjs";
 import { buildUnifiedRbacMigrationPlan } from "../domain/unified-rbac-migration-plan.mjs";
 import { validateProjectSemantics } from "../domain/project-semantics.mjs";
 import {
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
+  joinActiveEntraAssignments,
+  makeAssignmentIdsUnique,
   mapSnapshotDeviceGroups,
-  mapSnapshotMembershipEvidence
+  mapSnapshotMembershipEvidence,
+  reducedEvidenceCollections,
+  snapshotStatesAllEntraAssignments,
+  unknownDeviceGroupFields
 } from "../domain/tenant-snapshot-project-mapping.mjs";
 import { assessTenantCapabilityPreflight } from "../domain/tenant-capability-preflight.mjs";
 import { TENANT_SUPPORT_MATRIX } from "../domain/tenant-support-matrix.mjs";
@@ -125,6 +131,7 @@ const createReadOnlyBffClient = (options = {}) => createReadOnlyBffBrowserClient
 export const browserRuntime = Object.freeze({
   apiVersion: "1.0.0",
   importTrust: browserImportTrust,
+  importFileMaxBytes: IMPORT_FILE_MAX_BYTES,
   applyImportPlan,
   recoverTenantSnapshotAssessment,
   browserRecoveryActionAllowed,
@@ -165,18 +172,25 @@ export const browserRuntime = Object.freeze({
   validateEvidenceBundleSemantics,
   evidenceBundle: evidenceBundleWebCrypto,
   exploreEffectiveAccess,
+  otherDirectoryObject,
   assessAssignmentActivity,
   buildScenarioDiff,
   compareProjectModels,
   buildUnifiedRbacMigrationPlan,
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
+  joinActiveEntraAssignments,
+  makeAssignmentIdsUnique,
   mapSnapshotDeviceGroups,
   mapSnapshotMembershipEvidence,
+  reducedEvidenceCollections,
+  snapshotStatesAllEntraAssignments,
+  unknownDeviceGroupFields,
   assessTenantCapabilityPreflight,
   tenantSupportMatrix: TENANT_SUPPORT_MATRIX,
   validateProject,
   validateProjectSemantics,
+  validateVersionSnapshotData,
   evaluateCommunityPolicyPack,
   validateCommunityPolicyPack,
   assessCommunityPolicyPackUpgrade,

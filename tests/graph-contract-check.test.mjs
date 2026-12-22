@@ -10,6 +10,7 @@ import {
   derivesFrom,
   findProperty,
   formatGraphContractReport,
+  GRAPH_COLLECTION_CONTRACT,
   parseCsdl,
   resolveRoute,
   runGraphContractCheck,
@@ -113,6 +114,9 @@ assert.match(formatGraphContractReport(result), /Graph contract check failed wit
 
 // Command line contract: help, invocation errors and unavailable metadata use distinct exit codes.
 const cli = args => spawnSync(process.execPath, [join(repoRoot, "scripts/check-graph-contract.mjs"), ...args], { encoding: "utf8" });
+// The application joins role assignments and PIM instances by this property.
+assert.ok(GRAPH_COLLECTION_CONTRACT.pimActiveInstances.read.includes("roleAssignmentOriginId"));
+
 const help = cli(["--help"]);
 assert.equal(help.status, 0);
 assert.match(help.stdout, /npm run graph:contract/u);

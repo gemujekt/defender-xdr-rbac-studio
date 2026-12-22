@@ -3,6 +3,9 @@ $ErrorActionPreference = 'Stop'
 
 $script:ContentHashContext = 'defender-rbac-tenant-snapshot-content-v1'
 $script:SnapshotSchemaVersion = '1.0.0'
+# Written to producer.release of every snapshot, so that a file shows which
+# version of the scripts created it.
+$script:ExporterRelease = '0.4.2'
 $script:SnapshotCollections = @(
     'defenderRoleDefinitions',
     'defenderRoleAssignments',
@@ -24,8 +27,14 @@ $script:RequiredCollections = @(
 )
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:StrictUtf8NoBom = [System.Text.UTF8Encoding]::new($false, $true)
-$script:RelaxedJsonOptions = [System.Text.Json.JsonSerializerOptions]::new()
-$script:RelaxedJsonOptions.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
+$script:JsonStringSpecialPattern = [regex]::new('[\x00-\x1F"\\\uD800-\uDFFF]', 'CultureInvariant, Compiled')
+$script:UnpairedSurrogatePattern = [regex]::new('[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]', 'CultureInvariant')
+# Import limits of the application: src/application/import-text-assessment.mjs
+# and PROJECT_PRINCIPAL_LIMIT in src/presentation/index.template.html.
+$script:ApplicationImportMaxBytes = 33554432L
+$script:ApplicationImportMaxValues = 1000000L
+$script:ApplicationProjectMaxPrincipals = 20000
+$script:JsonControlPattern = [regex]::new('[\x00-\x1F]', 'CultureInvariant')
 $script:DefaultCollectionMaxPages = 1000
 $script:DefaultCollectionMaxTotalBytes = 268435456
 $script:DefaultCollectionMaxElapsedSeconds = 1800
@@ -63,6 +72,40 @@ $script:UnavailableSourceErrorCodes = @(
 # Microsoft Entra ID Governance license for PIM endpoints.
 $script:PimLicenseErrorCodes = @('AadPremiumLicenseRequired')
 $script:MdeTokenResourceOrigin = 'https://api.securitycenter.microsoft.com'
+# Domains that Microsoft documents for its own sign-in pages. Their subdomains
+# are accepted as well because Microsoft changes the host per tenant and cloud.
+$script:MicrosoftSignInDomains = @(
+    'microsoft.com',
+    'microsoftonline.com',
+    'microsoftonline.us',
+    'cloud.microsoft',
+    'partner.microsoftonline.cn'
+)
+# chinacloudapi.cn also hosts customer machines, so only this host is trusted.
+$script:MicrosoftSignInHosts = @('login.chinacloudapi.cn')
+# Documented OAuth errors that describe the app registration or the protocol.
+# Every other rejection can be a policy decision such as Conditional Access.
+$script:OAuthConfigurationErrorCodes = @(
+    'invalid_request',
+    'invalid_client',
+    'invalid_scope',
+    'invalid_resource',
+    'unauthorized_client',
+    'unsupported_grant_type',
+    'bad_verification_code',
+    'temporarily_unavailable'
+)
+$script:MgGraphModuleName = 'Microsoft.Graph.Authentication'
+$script:MgGraphRequestParameters = @(
+    'Method', 'Uri', 'Headers', 'Body', 'ContentType', 'OutputType', 'SkipHttpErrorCheck', 'StatusCodeVariable'
+)
+# Permissions that the Microsoft Graph reference documents as higher-privileged
+# alternatives for the requests of this collector.
+$script:MgGraphScopeAlternatives = @{
+    'RoleManagement.Read.Defender' = @('RoleManagement.ReadWrite.Defender', 'RoleManagement.Read.All')
+    'Directory.Read.All' = @('Directory.ReadWrite.All')
+    'RoleManagement.Read.Directory' = @('RoleManagement.ReadWrite.Directory')
+}
 # Device-group observation fields that the snapshot contract requires as arrays.
 $script:PortalDeviceGroupListColumns = @('accessGroupIds', 'deviceIds')
 # Payload fields that the app validates as set arrays (tenant-snapshot-semantics.mjs).
@@ -91,7 +134,9 @@ $script:PersonalRecordPropertyAllowlist = [System.Collections.Generic.HashSet[st
         'createdDateTime',
         'externalUserState',
         'externalUserStateChangeDateTime',
-        'onPremisesSyncEnabled'
+        'onPremisesSyncEnabled',
+        'objectType',
+        'externalPartnerTenantId'
     ),
     [System.StringComparer]::OrdinalIgnoreCase
 )
@@ -115,10 +160,20 @@ $script:DroppedPersonalDataProperties = [System.Collections.Generic.HashSet[stri
         'onPremisesDistinguishedName',
         'onPremisesSamAccountName',
         'onPremisesUserPrincipalName',
-        'preferredLanguage'
+        'preferredLanguage',
+        'phones',
+        'addresses',
+        'ipAddresses',
+        'macAddress',
+        'lastIpAddress',
+        'lastExternalIpAddress',
+        # resourceId contains the name of an Azure virtual machine.
+        'vmMetadata'
     ),
     [System.StringComparer]::OrdinalIgnoreCase
 )
+# These names are personal data only in the record of a person.
+$script:PersonalRecordOnlyDroppedProperties = @('city', 'state', 'country', 'preferredLanguage')
 
 function Get-RecordPropertyValue {
     [CmdletBinding()]
@@ -284,24 +339,27 @@ function ConvertTo-JsonStringLiteral {
         [string] $Value
     )
 
-    for ($index = 0; $index -lt $Value.Length; $index += 1) {
-        $codeUnit = [int] $Value[$index]
-        if ($codeUnit -ge 0xD800 -and $codeUnit -le 0xDBFF) {
-            if ($index + 1 -ge $Value.Length) {
-                throw [System.ArgumentException]::new('RFC 8785 rejects an unpaired high surrogate.')
-            }
-            $next = [int] $Value[$index + 1]
-            if ($next -lt 0xDC00 -or $next -gt 0xDFFF) {
-                throw [System.ArgumentException]::new('RFC 8785 rejects an unpaired high surrogate.')
-            }
-            $index += 1
-        }
-        elseif ($codeUnit -ge 0xDC00 -and $codeUnit -le 0xDFFF) {
-            throw [System.ArgumentException]::new('RFC 8785 rejects an unpaired low surrogate.')
-        }
+    # The .NET JSON encoders escape many more characters than RFC 8785 permits
+    # (no-break spaces, emoji, U+2028, ...). The app would then calculate a
+    # different content hash and reject the snapshot.
+    if (-not $script:JsonStringSpecialPattern.IsMatch($Value)) {
+        return '"' + $Value + '"'
     }
 
-    return [System.Text.Json.JsonSerializer]::Serialize($Value, [string], $script:RelaxedJsonOptions)
+    $unpaired = $script:UnpairedSurrogatePattern.Match($Value)
+    if ($unpaired.Success) {
+        $kind = if ([char]::IsHighSurrogate($unpaired.Value[0])) { 'high' } else { 'low' }
+        throw [System.ArgumentException]::new("RFC 8785 rejects an unpaired $kind surrogate.")
+    }
+
+    $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
+    if ($script:JsonControlPattern.IsMatch($escaped)) {
+        $escaped = $escaped.Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t').Replace("`b", '\b').Replace("`f", '\f')
+        foreach ($control in $script:JsonControlPattern.Matches($escaped)) {
+            $escaped = $escaped.Replace($control.Value, '\u{0:x4}' -f [int] $control.Value[0])
+        }
+    }
+    return '"' + $escaped + '"'
 }
 
 function ConvertTo-CanonicalNumber {
@@ -319,11 +377,11 @@ function ConvertTo-CanonicalNumber {
         return '0'
     }
 
-    # System.Text.Json and ECMAScript use the same shortest round-trip IEEE-754
-    # value, but they choose decimal and exponent notation at different
-    # boundaries. RFC 8785 requires the ECMAScript representation. Rebuild that
-    # notation from the shortest .NET digit sequence without changing its value.
-    $serialized = [System.Text.Json.JsonSerializer]::Serialize($number, [double], $script:RelaxedJsonOptions)
+    # .NET and ECMAScript use the same shortest round-trip IEEE-754 value, but
+    # they choose decimal and exponent notation at different boundaries. RFC 8785
+    # requires the ECMAScript representation. Rebuild that notation from the
+    # shortest .NET digit sequence without changing its value.
+    $serialized = $number.ToString('R', [System.Globalization.CultureInfo]::InvariantCulture)
     $match = [regex]::Match($serialized, '^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$')
     if (-not $match.Success) {
         throw [System.InvalidOperationException]::new("Cannot convert '$serialized' to an RFC 8785 number.")
@@ -412,7 +470,11 @@ function ConvertTo-CanonicalJsonValue {
         return ConvertTo-CanonicalNumber -Value $Value
     }
 
-    if ($Value -is [System.Collections.IDictionary] -or $Value -is [pscustomobject]) {
+    # "-is [pscustomobject]" is also true for an array or .NET object that a
+    # cmdlet returned, because PowerShell wraps its output. Only a real record
+    # is an object; everything else would serialize its .NET properties.
+    if ($Value -is [System.Collections.IDictionary] -or
+        $Value.GetType() -eq [System.Management.Automation.PSCustomObject]) {
         $entries = @(Get-RecordEntries -InputObject $Value)
         $names = [string[]] @($entries | ForEach-Object { $_.Name })
         [Array]::Sort($names, [System.StringComparer]::Ordinal)
@@ -1152,7 +1214,7 @@ function Get-SnapshotEndpointContract {
     }
     [void] (Get-UriQueryEntries -Uri $Uri)
 
-    $host = $Uri.IdnHost
+    $uriHost = $Uri.IdnHost
     $path = $Uri.AbsolutePath
     $graphOrigins = @{
         'graph.microsoft.com' = 'https://graph.microsoft.com'
@@ -1160,7 +1222,7 @@ function Get-SnapshotEndpointContract {
         'dod-graph.microsoft.us' = 'https://dod-graph.microsoft.us'
         'microsoftgraph.chinacloudapi.cn' = 'https://microsoftgraph.chinacloudapi.cn'
     }
-    $normalizedHost = $host.ToLowerInvariant()
+    $normalizedHost = $uriHost.ToLowerInvariant()
     if ($graphOrigins.ContainsKey($normalizedHost)) {
         $allowedGraphRoute = $path -cmatch '^/beta/roleManagement/defender/(roleDefinitions|roleAssignments|customAppScopes)/?$' -or
             $path -cmatch '^/v1\.0/organization/?$' -or
@@ -1183,7 +1245,7 @@ function Get-SnapshotEndpointContract {
         }
     }
 
-    if ([string]::Equals($host, 'api.security.microsoft.com', [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ([string]::Equals($uriHost, 'api.security.microsoft.com', [System.StringComparison]::OrdinalIgnoreCase)) {
         if ($path -cnotmatch '^/api/machines/?$') {
             throw (New-CollectionBoundaryException `
                     -Message "MDE path '$path' is outside the collector allowlist." `
@@ -1200,7 +1262,7 @@ function Get-SnapshotEndpointContract {
     }
 
     throw (New-CollectionBoundaryException `
-            -Message "Collection host '$host' is outside the collector allowlist." `
+            -Message "Collection host '$uriHost' is outside the collector allowlist." `
             -BoundaryKind 'uri-host-forbidden' `
             -Uri $safeDiagnosticUri)
 }
@@ -1314,14 +1376,10 @@ function Get-CollectionElapsedSeconds {
                 -BoundaryKind 'clock-invalid' `
                 -Uri $Uri)
     }
-    $elapsed = ($now - $StartedAt).TotalSeconds
-    if ($elapsed -lt 0) {
-        throw (New-CollectionBoundaryException `
-                -Message 'Collection clock moved backwards.' `
-                -BoundaryKind 'clock-invalid' `
-                -Uri $Uri)
-    }
-    return [double] $elapsed
+    # A time synchronization can set the wall clock back during an export. That
+    # is no reason to discard the run: the export budget also measures with a
+    # monotonic clock, which still enforces the global time limit.
+    return [double] [Math]::Max(0.0, ($now - $StartedAt).TotalSeconds)
 }
 
 function New-SnapshotExportBudget {
@@ -1873,6 +1931,55 @@ function Get-SnapshotSafeOAuthErrorCode {
     return 'oauth_error'
 }
 
+function Get-SnapshotOAuthErrorSummary {
+    <#
+    .SYNOPSIS
+    Returns the bounded OAuth error and AADSTS number of a rejected request.
+
+    .DESCRIPTION
+    The number only helps the operator to look up the cause. Microsoft asks
+    clients not to depend on it, so no decision is based on it. The
+    error_description can carry account data and is never used.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowNull()]
+        [object] $Body,
+
+        [Parameter(Mandatory)]
+        [int] $StatusCode
+    )
+
+    $parts = [System.Collections.Generic.List[string]]::new()
+    $parts.Add((Get-SnapshotSafeOAuthErrorCode -Body $Body))
+    $stsCode = [string] (@(Get-RecordPropertyValue -InputObject $Body -Name 'error_codes') | Select-Object -First 1)
+    if ($stsCode -cmatch '^[0-9]{4,10}$') {
+        $parts.Add("AADSTS$stsCode")
+    }
+    $parts.Add("HTTP $StatusCode")
+    return $parts -join ', '
+}
+
+function Test-SnapshotMicrosoftSignInHost {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string] $HostName
+    )
+
+    $normalizedHost = $HostName.ToLowerInvariant()
+    if ($normalizedHost -cin $script:MicrosoftSignInHosts) {
+        return $true
+    }
+    foreach ($domain in $script:MicrosoftSignInDomains) {
+        if ($normalizedHost -ceq $domain -or $normalizedHost.EndsWith(".$domain", [System.StringComparison]::Ordinal)) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Assert-SnapshotDeviceVerificationUri {
     [CmdletBinding()]
     param(
@@ -1881,22 +1988,34 @@ function Assert-SnapshotDeviceVerificationUri {
     )
 
     $parsed = $null
-    if ($VerificationUri.Length -gt 2048 -or
-        -not [uri]::TryCreate($VerificationUri, [System.UriKind]::Absolute, [ref] $parsed) -or
-        -not [string]::Equals($parsed.Scheme, 'https', [System.StringComparison]::OrdinalIgnoreCase) -or
-        (Test-UriAuthorityHasExplicitPort -Uri $parsed) -or
-        -not [string]::IsNullOrEmpty($parsed.UserInfo) -or
-        -not [string]::IsNullOrEmpty($parsed.Fragment) -or
-        $parsed.IdnHost.ToLowerInvariant() -notin @(
-            'microsoft.com',
-            'www.microsoft.com',
-            'login.microsoftonline.com',
-            'login.microsoftonline.us',
-            'login.chinacloudapi.cn'
-        )) {
-        throw [System.InvalidOperationException]::new('Microsoft identity returned an unsafe device verification URI. Authentication was stopped.')
+    # Printable ASCII only: a Unicode spelling of a trusted host is rejected
+    # instead of being normalized, and nothing can forge console output.
+    $isWellFormed = $VerificationUri.Length -le 2048 -and
+        $VerificationUri -cmatch '^[\x21-\x5B\x5D-\x7E]+$' -and
+        [uri]::TryCreate($VerificationUri, [System.UriKind]::Absolute, [ref] $parsed)
+    $hasTrustedHost = $isWellFormed -and (Test-SnapshotMicrosoftSignInHost -HostName $parsed.IdnHost)
+    if ($hasTrustedHost -and
+        [string]::Equals($parsed.Scheme, 'https', [System.StringComparison]::OrdinalIgnoreCase) -and
+        -not (Test-UriAuthorityHasExplicitPort -Uri $parsed) -and
+        [string]::IsNullOrEmpty($parsed.UserInfo) -and
+        [string]::IsNullOrEmpty($parsed.Fragment)) {
+        return $parsed
     }
-    return $parsed
+
+    $hostName = if ($isWellFormed) { $parsed.IdnHost } else { '' }
+    if ($hostName -cnotmatch '^[A-Za-z0-9.-]+$') {
+        $hostName = 'not readable'
+    }
+    elseif ($hostName.Length -gt 100) {
+        $hostName = $hostName.Substring(0, 100) + '...'
+    }
+    $reason = if ($hasTrustedHost) {
+        'the address is not a plain HTTPS address'
+    }
+    else {
+        'the host is not on the list of known Microsoft sign-in hosts'
+    }
+    throw [System.InvalidOperationException]::new("Microsoft identity returned an unsafe device verification URI (host: $hostName): $reason. Authentication was stopped and no code was displayed. Do not open the address. Report the host name at https://github.com/gemujekt/defender-xdr-rbac-studio/issues, or sign in with Connect-MgGraph in this PowerShell window and use -UseMgGraphSession instead of -GraphClientId.")
 }
 
 function Test-SnapshotReadOnlyScope {
@@ -2169,6 +2288,12 @@ function Invoke-SnapshotDeviceCodeSignIn {
         " For Defender for Endpoint, the operator app needs the delegated permission WindowsDefenderATP > Machine.Read with administrator consent; alternatively supply -MdeAccessToken."
     }
     else { '' }
+    $policyHint = if ($Resource -eq 'Mde') {
+        ' If the browser reported that access is blocked, Conditional Access may block device code flow in this organization; -MdeAccessToken avoids this sign-in.'
+    }
+    else {
+        ' If the browser reported that access is blocked, Conditional Access may block device code flow in this organization; in that case sign in with Connect-MgGraph in this PowerShell window and use -UseMgGraphSession instead of -GraphClientId.'
+    }
     $deviceResponse = Invoke-SnapshotIdentityFormRequest `
         -TenantId $TenantId `
         -Environment $Environment `
@@ -2181,7 +2306,9 @@ function Invoke-SnapshotDeviceCodeSignIn {
         -HttpInvoker $HttpInvoker
     if ($deviceResponse.StatusCode -ne 200) {
         $errorCode = Get-SnapshotSafeOAuthErrorCode -Body $deviceResponse.Body
-        throw [System.UnauthorizedAccessException]::new("Microsoft identity rejected the device-code request ($errorCode, HTTP $($deviceResponse.StatusCode)). Verify the public-client app registration, tenant and cloud.$rejectionHintEnglish")
+        $errorSummary = Get-SnapshotOAuthErrorSummary -Body $deviceResponse.Body -StatusCode $deviceResponse.StatusCode
+        $applicablePolicyHint = if ($errorCode -cin $script:OAuthConfigurationErrorCodes) { '' } else { $policyHint }
+        throw [System.UnauthorizedAccessException]::new("Microsoft identity rejected the device-code request ($errorSummary). Verify the public-client app registration, tenant and cloud.$rejectionHintEnglish$applicablePolicyHint")
     }
 
     $deviceCode = [string] (Get-RecordPropertyValue -InputObject $deviceResponse.Body -Name 'device_code')
@@ -2228,6 +2355,16 @@ function Invoke-SnapshotDeviceCodeSignIn {
         Write-Host "  Address: $($prompt.VerificationUri)"
         Write-Host "  Code: $($prompt.UserCode)"
         Write-Host '  The code is used only for this local sign-in and is not stored.'
+        $waitingMinutes = [int] [Math]::Ceiling($effectiveSignInSeconds / 60)
+        Write-Host "  Waiting for the sign-in, at most $waitingMinutes minute$(if ($waitingMinutes -ne 1) { 's' })."
+        Write-Host '  If the browser reports that access is blocked, your organization may not allow the sign-in with a code.'
+        if ($Resource -eq 'Mde') {
+            Write-Host '  Then press Ctrl+C and start the export again with a token in -MdeAccessToken; this sign-in is not needed then.'
+        }
+        else {
+            Write-Host '  Then press Ctrl+C, run the following command in this window and use -UseMgGraphSession instead of -GraphClientId:'
+            Write-Host "    $(Get-SnapshotMgGraphConnectCommand -TenantId $TenantId -Environment $Environment -RequiredScopes $RequiredScopes)"
+        }
     }
 
     try {
@@ -2309,17 +2446,19 @@ function Invoke-SnapshotDeviceCodeSignIn {
                     continue
                 }
                 'authorization_declined' {
-                    throw [System.UnauthorizedAccessException]::new('Microsoft sign-in was declined. No tenant collection was started.')
+                    throw [System.UnauthorizedAccessException]::new("Microsoft sign-in was declined. No tenant collection was started.$policyHint")
                 }
                 'expired_token' {
-                    throw [System.TimeoutException]::new('The Microsoft device code expired. Start the export again.')
+                    throw [System.TimeoutException]::new("The Microsoft device code expired. Start the export again.$policyHint")
                 }
                 default {
-                    throw [System.UnauthorizedAccessException]::new("Microsoft identity rejected device sign-in ($errorCode, HTTP $($tokenResponse.StatusCode)). No tenant collection was started.$rejectionHintEnglish")
+                    $errorSummary = Get-SnapshotOAuthErrorSummary -Body $tokenResponse.Body -StatusCode $tokenResponse.StatusCode
+                    $applicablePolicyHint = if ($errorCode -cin $script:OAuthConfigurationErrorCodes) { '' } else { $policyHint }
+                    throw [System.UnauthorizedAccessException]::new("Microsoft identity rejected device sign-in ($errorSummary). No tenant collection was started.$rejectionHintEnglish$applicablePolicyHint")
                 }
             }
         }
-        throw [System.TimeoutException]::new('Microsoft device sign-in reached its bounded deadline. Start the export again.')
+        throw [System.TimeoutException]::new("Microsoft device sign-in reached its bounded deadline. Start the export again.$policyHint")
     }
     finally {
         $monotonicDeadline.Stop()
@@ -2330,8 +2469,334 @@ function Invoke-SnapshotDeviceCodeSignIn {
     }
 }
 
-function Invoke-SnapshotGraphHttpRequest {
+function Get-SnapshotMgGraphConnectCommand {
+    <#
+    .SYNOPSIS
+    Returns the Connect-MgGraph command that creates a matching session.
+    #>
     [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [guid] $TenantId,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Global', 'USGov', 'USGovDoD', 'China')]
+        [string] $Environment,
+
+        [Parameter(Mandatory)]
+        [string[]] $RequiredScopes
+    )
+
+    $command = "Connect-MgGraph -TenantId $TenantId -Scopes $($RequiredScopes -join ',')"
+    if ($Environment -ne 'Global') {
+        $command += " -Environment $Environment"
+    }
+    return "$command -ContextScope Process"
+}
+
+function Get-SnapshotMgGraphSession {
+    <#
+    .SYNOPSIS
+    Verifies the current Microsoft Graph PowerShell session for this export.
+
+    .DESCRIPTION
+    Sends no request and reads no token. The commands are taken from the loaded
+    module itself, so a function of the same name in the caller's session is
+    never used. The scopes in the context can be incomplete, therefore they
+    only lead to warnings; Microsoft Graph decides on every request.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [guid] $TenantId,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Global', 'USGov', 'USGovDoD', 'China')]
+        [string] $Environment,
+
+        [Parameter(Mandatory)]
+        [string[]] $RequiredScopes
+    )
+
+    $connectCommand = Get-SnapshotMgGraphConnectCommand @PSBoundParameters
+    $module = @(Get-Module -Name $script:MgGraphModuleName -All) | Select-Object -First 1
+    if ($null -eq $module) {
+        throw [System.InvalidOperationException]::new("-UseMgGraphSession needs an existing Microsoft Graph PowerShell session, but the module $($script:MgGraphModuleName) is not loaded in this PowerShell session. Run Connect-MgGraph and the exporter in the same PowerShell window. If the module is missing, install it with: Install-Module $($script:MgGraphModuleName) -Scope CurrentUser. Then sign in with: $connectCommand")
+    }
+    $contextCommand = $module.ExportedCommands['Get-MgContext']
+    $requestCommand = $module.ExportedCommands['Invoke-MgGraphRequest']
+    $missingCapabilities = @(
+        if ($null -eq $contextCommand) { 'Get-MgContext' }
+        if ($null -eq $requestCommand) {
+            'Invoke-MgGraphRequest'
+        }
+        else {
+            foreach ($name in $script:MgGraphRequestParameters) {
+                if (-not $requestCommand.Parameters.ContainsKey($name)) { "Invoke-MgGraphRequest -$name" }
+            }
+            if ($requestCommand.Parameters.ContainsKey('OutputType')) {
+                $outputType = $requestCommand.Parameters['OutputType'].ParameterType
+                if ($outputType.IsEnum -and 'HttpResponseMessage' -notin [System.Enum]::GetNames($outputType)) {
+                    'Invoke-MgGraphRequest -OutputType HttpResponseMessage'
+                }
+            }
+        }
+    )
+    if ($missingCapabilities.Count -gt 0) {
+        throw [System.InvalidOperationException]::new("The loaded module $($script:MgGraphModuleName) $($module.Version) is too old for -UseMgGraphSession; it lacks $($missingCapabilities -join ', '). Update it with: Update-Module $($script:MgGraphModuleName). Then open a new PowerShell window and sign in with: $connectCommand")
+    }
+
+    $context = & $contextCommand
+    if ($null -eq $context) {
+        throw [System.InvalidOperationException]::new("There is no active Microsoft Graph PowerShell session. Sign in with: $connectCommand")
+    }
+    $sessionTenantId = [guid]::Empty
+    if (-not [guid]::TryParse([string] (Get-RecordPropertyValue -InputObject $context -Name 'TenantId'), [ref] $sessionTenantId)) {
+        throw [System.InvalidOperationException]::new("The current Microsoft Graph PowerShell session does not name its tenant. No request was sent. Sign in with: $connectCommand")
+    }
+    if ($sessionTenantId -ne $TenantId) {
+        throw [System.InvalidOperationException]::new("The current Microsoft Graph PowerShell session belongs to tenant $sessionTenantId, not to the requested tenant $TenantId. No request was sent. Sign in with: $connectCommand")
+    }
+    $sessionEnvironment = [string] (Get-RecordPropertyValue -InputObject $context -Name 'Environment')
+    if (-not [string]::Equals($sessionEnvironment, $Environment, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $shownEnvironment = if ($sessionEnvironment -cmatch '^[A-Za-z0-9_-]{1,40}$') { $sessionEnvironment } else { 'unknown' }
+        throw [System.InvalidOperationException]::new("The current Microsoft Graph PowerShell session uses the cloud environment $shownEnvironment, but -GraphEnvironment is $Environment. No request was sent. Sign in with: $connectCommand")
+    }
+
+    $sessionScopes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($scope in @(Get-RecordPropertyValue -InputObject $context -Name 'Scopes')) {
+        if (-not [string]::IsNullOrWhiteSpace([string] $scope)) { [void] $sessionScopes.Add([string] $scope) }
+    }
+    $missingScopes = @(
+        foreach ($required in $RequiredScopes) {
+            $sufficient = @($required) + @($script:MgGraphScopeAlternatives[$required])
+            if (@($sufficient | Where-Object { $_ -and $sessionScopes.Contains($_) }).Count -eq 0) { $required }
+        }
+    )
+    $otherScopes = @($sessionScopes | Where-Object { -not (Test-SnapshotReadOnlyScope -Scope $_) } | Sort-Object)
+    return [pscustomobject]@{
+        RequestCommand = $requestCommand
+        ModuleVersion = [string] $module.Version
+        ScopesReported = $sessionScopes.Count -gt 0
+        MissingScopes = [string[]] $missingScopes
+        WriteCapableScopes = [string[]] $otherScopes
+        ConnectCommand = $connectCommand
+    }
+}
+
+function New-SnapshotMgGraphSessionException {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Message,
+
+        [Parameter(Mandatory)]
+        [string] $BoundaryKind,
+
+        [Parameter(Mandatory)]
+        [uri] $Uri,
+
+        [AllowNull()]
+        [System.Exception] $InnerException
+    )
+
+    $exception = [System.InvalidOperationException]::new($Message, $InnerException)
+    $exception.Data['FailureKind'] = 'transport'
+    $exception.Data['BoundaryKind'] = $BoundaryKind
+    $exception.Data['Uri'] = Get-SafeUriDiagnostic -Uri $Uri
+    return $exception
+}
+
+function ConvertFrom-SnapshotMgGraphFailure {
+    <#
+    .SYNOPSIS
+    Maps a failed Invoke-MgGraphRequest to a response or a bounded exception.
+
+    .DESCRIPTION
+    The module retries throttled requests itself and reports an exhausted retry
+    as an AggregateException with one ApiException per attempt. That outcome is
+    returned as the HTTP response it stands for, so the collector applies its
+    own retry and error handling. Only a failed connection may be retried after
+    that; a refused redirect or a rejected parameter stays an error. Messages of
+    the module can contain response bodies and are never copied; only the
+    exception type name is shown.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [System.Exception] $Exception,
+
+        [Parameter(Mandatory)]
+        [System.Net.Http.HttpRequestMessage] $Request
+    )
+
+    $uri = $Request.RequestUri
+    $pending = [System.Collections.Generic.Queue[System.Exception]]::new()
+    $pending.Enqueue($Exception)
+    $attempts = [System.Collections.Generic.List[object]]::new()
+    $cause = $null
+    $connectionFailure = $null
+    while ($pending.Count -gt 0) {
+        $current = $pending.Dequeue()
+        $typeName = $current.GetType().FullName
+        $statusProperty = $current.PSObject.Properties['ResponseStatusCode']
+        if ($null -ne $statusProperty -and [int] $statusProperty.Value -ge 400 -and [int] $statusProperty.Value -le 599) {
+            $attempts.Add($current)
+            continue
+        }
+        if ($typeName -cmatch '^(?:Azure\.Identity|Microsoft\.Identity)\.|^Microsoft\.Graph\..*AuthenticationException$') {
+            $failure = New-SnapshotMgGraphSessionException `
+                -Message "The Microsoft Graph PowerShell session could not supply an access token ($($current.GetType().Name)). The session may have expired or been disconnected." `
+                -BoundaryKind 'graph-session-authentication-failed' `
+                -Uri $uri `
+                -InnerException $Exception
+            $failure.Data['StatusCode'] = 401
+            throw $failure
+        }
+        if ($current -is [System.Net.Http.HttpRequestException] -or
+            $current -is [System.IO.IOException] -or
+            $current -is [System.OperationCanceledException] -or
+            $current -is [System.TimeoutException]) {
+            $connectionFailure ??= $current
+        }
+        if ($null -eq $cause -and -not $typeName.StartsWith('System.Management.Automation.', [System.StringComparison]::Ordinal)) {
+            $cause = $current
+        }
+        if ($current -is [System.AggregateException]) {
+            foreach ($inner in $current.InnerExceptions) { $pending.Enqueue($inner) }
+        }
+        elseif ($null -ne $current.InnerException) {
+            $pending.Enqueue($current.InnerException)
+        }
+    }
+    if ($attempts.Count -eq 0) {
+        $shownCause = $connectionFailure ?? $cause ?? $Exception
+        throw (New-SnapshotMgGraphSessionException `
+                -Message "The Microsoft Graph PowerShell session could not complete the request ($($shownCause.GetType().Name))." `
+                -BoundaryKind $(if ($null -ne $connectionFailure) { 'graph-http-failed' } else { 'graph-session-request-failed' }) `
+                -Uri $uri `
+                -InnerException $Exception)
+    }
+
+    $lastAttempt = $attempts[$attempts.Count - 1]
+    $response = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode] [int] $lastAttempt.ResponseStatusCode)
+    $response.RequestMessage = [System.Net.Http.HttpRequestMessage]::new($Request.Method, $uri)
+    [void] $response.RequestMessage.Headers.TryAddWithoutValidation('Retry-Attempt', [string] ($attempts.Count - 1))
+    $responseHeaders = Get-RecordPropertyValue -InputObject $lastAttempt -Name 'ResponseHeaders'
+    foreach ($name in @('Retry-After', 'request-id')) {
+        $value = @(Get-RecordPropertyValue -InputObject $responseHeaders -Name $name) | Select-Object -First 1
+        if ($value) { [void] $response.Headers.TryAddWithoutValidation($name, [string] $value) }
+    }
+    return $response
+}
+
+function Invoke-SnapshotMgGraphSessionRequest {
+    <#
+    .SYNOPSIS
+    Sends one validated request through the Microsoft Graph PowerShell session.
+
+    .DESCRIPTION
+    Hands the validated HttpRequestMessage of the collector to the request
+    command of the module Microsoft.Graph.Authentication. The module adds the
+    access token of its session; this function never sees it.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [System.Management.Automation.CommandInfo] $RequestCommand,
+
+        [Parameter(Mandatory)]
+        [System.Net.Http.HttpRequestMessage] $Request,
+
+        [Parameter(Mandatory)]
+        [System.Threading.CancellationToken] $CancellationToken
+    )
+
+    $uri = $Request.RequestUri
+    $headers = @{}
+    foreach ($header in $Request.Headers) { $headers[[string] $header.Key] = @($header.Value) -join ', ' }
+    $parameters = @{
+        Method = $Request.Method.Method
+        # Given an absolute URI, the cmdlet replaces the cloud environment of the
+        # user's session and never restores it. A relative URI leaves the session
+        # untouched; the comparison below proves which address has answered.
+        Uri = [uri]::new($uri.PathAndQuery, [System.UriKind]::Relative)
+        Headers = $headers
+        OutputType = 'HttpResponseMessage'
+        SkipHttpErrorCheck = $true
+        ErrorAction = 'Stop'
+        # Debug output of the cmdlet contains complete response bodies.
+        Debug = $false
+        Verbose = $false
+    }
+    if ($null -ne $Request.Content) {
+        $parameters['Body'] = $Request.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        $parameters['ContentType'] = $Request.Content.Headers.ContentType.ToString()
+    }
+
+    # The cmdlet accepts no cancellation token, and its own retries can wait for
+    # minutes. Stopping the nested pipeline enforces the request time limit.
+    $pipeline = [powershell]::Create([System.Management.Automation.RunspaceMode]::CurrentRunspace)
+    $registration = $CancellationToken.Register([System.Action] $pipeline.Stop)
+    try {
+        [void] $pipeline.AddScript('
+            param($command, $parameters)
+            & $command @parameters -StatusCodeVariable mgGraphStatusCode
+            $mgGraphStatusCode
+        ', $true).AddArgument($RequestCommand).AddArgument($parameters)
+        $output = $null
+        $failure = $null
+        try {
+            $output = $pipeline.Invoke()
+        }
+        catch {
+            $failure = $_.Exception
+        }
+        # A stopped pipeline can end with or without an exception.
+        if ($pipeline.InvocationStateInfo.State -eq [System.Management.Automation.PSInvocationState]::Stopped) {
+            throw (New-SnapshotMgGraphSessionException `
+                    -Message 'The Microsoft Graph PowerShell session did not complete the request within the time limit.' `
+                    -BoundaryKind 'graph-http-failed' `
+                    -Uri $uri)
+        }
+        if ($null -ne $failure) {
+            return ConvertFrom-SnapshotMgGraphFailure -Exception $failure -Request $Request
+        }
+    }
+    finally {
+        $registration.Dispose()
+        $pipeline.Dispose()
+    }
+
+    $result = if ($output.Count -gt 0 -and $null -ne $output[0]) { $output[0].PSObject.BaseObject } else { $null }
+    if ($result -is [System.Net.Http.HttpResponseMessage]) {
+        $answeredUri = if ($null -ne $result.RequestMessage) { $result.RequestMessage.RequestUri } else { $null }
+        if ($null -eq $answeredUri -or -not [string]::Equals($answeredUri.AbsoluteUri, $uri.AbsoluteUri, [System.StringComparison]::Ordinal)) {
+            $result.Dispose()
+            throw (New-SnapshotMgGraphSessionException `
+                    -Message 'The Microsoft Graph PowerShell session returned the answer of a different address than the requested one, for example after a redirect. The answer was discarded.' `
+                    -BoundaryKind 'redirect-rejected' `
+                    -Uri $uri)
+        }
+        return $result
+    }
+    # The cmdlet returns a text/plain body as a bare string. Gateways answer
+    # errors that way, so the status code has to survive.
+    $statusCode = 0
+    if ($result -is [string] -and $output.Count -eq 2 -and
+        [int]::TryParse([string] $output[1], [ref] $statusCode) -and $statusCode -ge 200 -and $statusCode -le 599) {
+        $response = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode] $statusCode)
+        $response.Content = [System.Net.Http.StringContent]::new($result, $script:Utf8NoBom, 'text/plain')
+        return $response
+    }
+    throw (New-SnapshotMgGraphSessionException `
+            -Message 'The Microsoft Graph PowerShell session returned no usable HTTP response.' `
+            -BoundaryKind 'response-missing' `
+            -Uri $uri)
+}
+
+function Invoke-SnapshotGraphHttpRequest {
+    [CmdletBinding(DefaultParameterSetName = 'AccessToken')]
     param(
         [Parameter(Mandatory)]
         [ValidateSet('GET', 'POST')]
@@ -2343,8 +2808,12 @@ function Invoke-SnapshotGraphHttpRequest {
         [AllowNull()]
         [object] $Body,
 
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory, ParameterSetName = 'AccessToken')]
         [securestring] $AccessToken,
+
+        # HttpInvoker authenticates the request itself; no token is sent.
+        [Parameter(Mandatory, ParameterSetName = 'Session')]
+        [switch] $SessionAuthenticated,
 
         [Parameter(Mandatory)]
         [uri] $GraphEndpoint,
@@ -2355,6 +2824,8 @@ function Invoke-SnapshotGraphHttpRequest {
         [ValidateRange(1, 2147483647)]
         [long] $MaxResponseBytes = $script:DefaultHttpResponseMaxBytes,
 
+        [Parameter(ParameterSetName = 'AccessToken')]
+        [Parameter(Mandatory, ParameterSetName = 'Session')]
         [scriptblock] $HttpInvoker
     )
 
@@ -2412,11 +2883,13 @@ function Invoke-SnapshotGraphHttpRequest {
         # URI, endpoint and method are fully validated before the SecureString is
         # materialized. The plaintext reference and Authorization header are
         # cleared in finally and never copied into diagnostics.
-        $plainToken = [System.Net.NetworkCredential]::new('', $AccessToken).Password
-        if ([string]::IsNullOrWhiteSpace($plainToken)) {
-            throw [System.ArgumentException]::new('Microsoft Graph access token is empty.')
+        if (-not $SessionAuthenticated) {
+            $plainToken = [System.Net.NetworkCredential]::new('', $AccessToken).Password
+            if ([string]::IsNullOrWhiteSpace($plainToken)) {
+                throw [System.ArgumentException]::new('Microsoft Graph access token is empty.')
+            }
+            $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $plainToken)
         }
-        $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $plainToken)
         if ($null -ne $wireBody) {
             $request.Content = [System.Net.Http.StringContent]::new($wireBody, $script:Utf8NoBom, 'application/json')
         }
@@ -2441,6 +2914,7 @@ function Invoke-SnapshotGraphHttpRequest {
             }
         }
         catch {
+            if ($_.Exception.Data.Contains('FailureKind')) { throw }
             $exception = [System.InvalidOperationException]::new(
                 'Microsoft Graph HTTP request failed without following redirects.',
                 $_.Exception
@@ -2547,11 +3021,20 @@ function Invoke-SnapshotGraphHttpRequest {
         $headers = [ordered]@{}
         foreach ($header in $response.Headers) { $headers[[string] $header.Key] = @($header.Value) -join ',' }
         foreach ($header in $response.Content.Headers) { $headers[[string] $header.Key] = @($header.Value) -join ',' }
+        # A session transport repeats throttled requests itself and marks the
+        # last request with the number of repetitions.
+        $transportRetries = 0
+        $retryAttemptValues = $null
+        if ($null -ne $response.RequestMessage -and
+            $response.RequestMessage.Headers.TryGetValues('Retry-Attempt', [ref] $retryAttemptValues)) {
+            [void] [int]::TryParse([string] (@($retryAttemptValues) | Select-Object -First 1), [ref] $transportRetries)
+        }
         return [pscustomobject]@{
             StatusCode = $statusCode
             Headers = $headers
             Body = $responseBody
             ContentLengthBytes = [long] $contentLengthBytes
+            TransportRetries = [Math]::Max(0, $transportRetries)
         }
     }
     catch {
@@ -2580,10 +3063,14 @@ function Invoke-SnapshotGraphHttpRequest {
 }
 
 function New-GraphRequestInvoker {
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'AccessToken')]
     param(
-        [Parameter(Mandatory)]
+        [Parameter(Mandatory, ParameterSetName = 'AccessToken')]
         [securestring] $AccessToken,
+
+        # Request command of a session verified by Get-SnapshotMgGraphSession.
+        [Parameter(Mandatory, ParameterSetName = 'Session')]
+        [System.Management.Automation.CommandInfo] $SessionRequestCommand,
 
         [Parameter(Mandatory)]
         [uri] $GraphEndpoint,
@@ -2596,6 +3083,7 @@ function New-GraphRequestInvoker {
 
         # Offline contract tests only: receives the fully validated
         # HttpRequestMessage instead of the built-in SocketsHttpHandler.
+        [Parameter(ParameterSetName = 'AccessToken')]
         [AllowNull()]
         [scriptblock] $HttpInvoker
     )
@@ -2614,6 +3102,20 @@ function New-GraphRequestInvoker {
     # command lookup does not see this module's private functions. Capture the
     # module-bound function itself so the closure never resolves it by name.
     $graphHttpRequest = ${function:Invoke-SnapshotGraphHttpRequest}
+    $authentication = if ($PSCmdlet.ParameterSetName -eq 'Session') {
+        $sessionRequest = ${function:Invoke-SnapshotMgGraphSessionRequest}
+        $HttpInvoker = {
+            param($request, $completionOption, $cancellationToken)
+            & $sessionRequest -RequestCommand $SessionRequestCommand -Request $request -CancellationToken $cancellationToken
+        }.GetNewClosure()
+        @{ SessionAuthenticated = $true }
+    }
+    else {
+        @{ AccessToken = $AccessToken }
+    }
+    # Without an invoker, Invoke-SnapshotGraphHttpRequest uses the built-in
+    # transport. Its parameter is mandatory for a session and rejects $null.
+    if ($null -ne $HttpInvoker) { $authentication['HttpInvoker'] = $HttpInvoker }
     return {
         param($method, $uri, $body, $remainingExportSeconds)
         $effectiveTimeoutSeconds = if ($null -eq $remainingExportSeconds) {
@@ -2623,14 +3125,13 @@ function New-GraphRequestInvoker {
             [Math]::Min($TimeoutSeconds, [int] $remainingExportSeconds)
         }
         & $graphHttpRequest `
+            @authentication `
             -Method $method `
             -Uri $uri `
             -Body $body `
-            -AccessToken $AccessToken `
             -GraphEndpoint $GraphEndpoint `
             -TimeoutSeconds $effectiveTimeoutSeconds `
-            -MaxResponseBytes $MaxResponseBytes `
-            -HttpInvoker $HttpInvoker
+            -MaxResponseBytes $MaxResponseBytes
     }.GetNewClosure()
 }
 
@@ -3061,6 +3562,16 @@ function Invoke-GraphCollection {
             if ($requestId) {
                 [void] $requestIds.Add($requestId)
             }
+            # Repetitions inside the transport are dispatched requests as well.
+            # They count against the retry limit and the request allowance.
+            $transportRetries = [int] (Get-RecordPropertyValue -InputObject $response -Name 'TransportRetries')
+            $attempt += $transportRetries
+            $totalRetries += $transportRetries
+            if ($null -ne $ExportBudget) {
+                for ($index = 0; $index -lt $transportRetries; $index++) {
+                    [void] (Enter-SnapshotExportBudgetRequest -Budget $ExportBudget -Uri $currentUri)
+                }
+            }
 
             if ($statusCode -ge 300 -and $statusCode -lt 400) {
                 throw (New-CollectionBoundaryException `
@@ -3187,7 +3698,11 @@ function Add-GraphResultToSource {
         [object] $Result,
 
         [Parameter(Mandatory)]
-        [string] $CollectionName
+        [string] $CollectionName,
+
+        # Only the ID of a group member matters, so a member that Microsoft
+        # Graph repeats on a later page changes nothing.
+        [switch] $IgnoreDuplicateIds
     )
 
     $Source.pages = [int] $Source.pages + [int] $Result.Pages
@@ -3196,6 +3711,7 @@ function Add-GraphResultToSource {
     foreach ($existing in @($Source.requestIds)) { [void] $ids.Add([string] $existing) }
     foreach ($requestId in @($Result.RequestIds)) { [void] $ids.Add([string] $requestId) }
     $Source.requestIds = @($ids)
+    if ($IgnoreDuplicateIds) { return }
     foreach ($duplicate in @($Result.DuplicateIds)) {
         Add-SnapshotSourceError -Source $Source -Code 'graph.duplicate-id' -Message "$CollectionName returned duplicate id $duplicate; the first occurrence was retained." | Out-Null
     }
@@ -3891,11 +4407,20 @@ function Protect-PersonalString {
         [byte[]] $PseudonymizationSalt = @()
     )
 
-    $emailPattern = '(?i)(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.[\p{L}]{2,}(?![\p{L}\p{N}.\-])'
-    return [regex]::Replace($Value, $emailPattern, {
-            param($match)
-            Get-Sha256Pseudonym -Value $match.Value -PseudonymizationSalt $PseudonymizationSalt
-        })
+    # The first branch keeps the pseudonyms of earlier exports. The second one
+    # covers addresses whose last character before the @ is legal but less
+    # common, above all guest names (..#EXT#@..), combining marks and emoji.
+    $emailPattern = '(?:(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}._%+\-]+|(?<![\p{L}\p{N}\p{M}\p{Cs}._%+\-''!#^~])[\p{L}\p{N}\p{M}\p{Cs}._%+\-''!#^~]*[\p{M}\p{Cs}''!#^~])@[\p{L}\p{N}.\-]+\.[\p{L}]{2,}'
+    # A pseudonym can itself end up in front of another @, as in "a@b.example@c.example".
+    # Every pass removes at least one @, so the loop ends.
+    do {
+        $before = $Value
+        $Value = [regex]::Replace($before, $emailPattern, {
+                param($match)
+                Get-Sha256Pseudonym -Value $match.Value -PseudonymizationSalt $PseudonymizationSalt
+            })
+    } while ($Value -cne $before)
+    return $Value
 }
 
 function Test-SnapshotPersonalRecord {
@@ -3909,7 +4434,13 @@ function Test-SnapshotPersonalRecord {
         return $false
     }
     $odataType = [string] (Get-RecordPropertyValue -InputObject $Value -Name '@odata.type')
-    if ($odataType -match '(?i)\.user$') {
+    if ($odataType -match '(?i)\.(?:user|orgContact)$') {
+        return $true
+    }
+    # A reference to a partner organization states the kind of its target only
+    # in objectType; its display name can be the name of a person.
+    if ($odataType -match '(?i)\.directoryObjectPartnerReference$' -and
+        [string] (Get-RecordPropertyValue -InputObject $Value -Name 'objectType') -eq 'User') {
         return $true
     }
     foreach ($entry in (Get-RecordEntries -InputObject $Value)) {
@@ -3939,16 +4470,15 @@ function Protect-SnapshotPersonalDataValue {
     if ($null -eq $Value) { return $null }
     if ($PropertyName -and
         $script:DroppedPersonalDataProperties.Contains($PropertyName) -and
-        ($ParentIsPersonalRecord -or $PropertyName -notin @('city', 'state', 'country', 'preferredLanguage'))) {
+        ($ParentIsPersonalRecord -or $PropertyName -notin $script:PersonalRecordOnlyDroppedProperties)) {
         return $null
     }
     if ($Value -is [string] -or $Value -is [char]) {
         $protected = Protect-PersonalString -Value ([string] $Value) -PseudonymizationSalt $PseudonymizationSalt
         if ($PropertyName -in @('userPrincipalName', 'mail', 'email', 'emailAddress')) {
-            if ([string] $Value -match '^person-[a-f0-9]{24}$') {
-                return [string] $Value
-            }
-            if ($protected -ceq [string] $Value -and $Value) {
+            # The value names one person or mailbox as a whole. If the pattern
+            # left any part of it, that part could still be readable.
+            if ($Value -and $protected -cnotmatch '^person-[a-f0-9]{24}\z') {
                 return Get-Sha256Pseudonym -Value ([string] $Value) -PseudonymizationSalt $PseudonymizationSalt
             }
             return $protected
@@ -3961,9 +4491,6 @@ function Protect-SnapshotPersonalDataValue {
                 return Get-Sha256Pseudonym -Value ([string] $Value) -Prefix 'device' -PseudonymizationSalt $PseudonymizationSalt
             }
             return $protected
-        }
-        if ($PropertyName -in @('lastIpAddress', 'lastExternalIpAddress')) {
-            return $null
         }
         if ($ParentIsPersonalRecord -and $PropertyName -in @('displayName', 'givenName', 'surname') -and $protected -and -not $protected.StartsWith('person-')) {
             $first = [System.Globalization.StringInfo]::GetNextTextElement($protected)
@@ -3982,13 +4509,16 @@ function Protect-SnapshotPersonalDataValue {
     if ($Value -is [System.Collections.IDictionary] -or $Value -is [pscustomobject]) {
         $copy = [ordered]@{}
         $isPersonalRecord = Test-SnapshotPersonalRecord -Value $Value
+        $isDirectoryDevice = [string] (Get-RecordPropertyValue -InputObject $Value -Name '@odata.type') -match '(?i)\.device$'
         foreach ($entry in (Get-RecordEntries -InputObject $Value)) {
             if ($isPersonalRecord -and -not $script:PersonalRecordPropertyAllowlist.Contains($entry.Name)) {
                 continue
             }
+            # The name of a directory device is a host name like computerDnsName.
+            $isHostName = $isDirectoryDevice -and $entry.Name -in @('displayName', 'hostnames')
             $copy[$entry.Name] = Protect-SnapshotPersonalDataValue `
                 -Value $entry.Value `
-                -PropertyName $entry.Name `
+                -PropertyName $(if ($isHostName) { 'computerDnsName' } else { $entry.Name }) `
                 -PseudonymizationSalt $PseudonymizationSalt `
                 -ParentIsPersonalRecord $isPersonalRecord
         }
@@ -4055,11 +4585,17 @@ function Assert-SnapshotPersonalDataMinimized {
     )
 
     $serialized = ConvertTo-CanonicalJson -InputObject $Snapshot
-    $emailPattern = '[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.[\p{L}]{2,}'
-    if ($serialized -match $emailPattern) {
+    # An OData annotation such as "inheritsPermissionsFrom@odata.context": is a
+    # property name of Microsoft Graph, not an address.
+    $emailPattern = '[\p{L}\p{N}\p{M}\p{Cs}._%+\-''!#^~]@(?!odata\.[A-Za-z.]+":)[\p{L}\p{N}.\-]+\.[\p{L}]{2,}'
+    # In JSON text a line break is written as \n, whose letter would look like the
+    # part of an address before the @. The pseudonymization saw the real characters.
+    $unescaped = [regex]::Replace($serialized, '\\(?:u[0-9A-Fa-f]{4}|.)', ' ')
+    if ($unescaped -match $emailPattern) {
         throw [System.InvalidOperationException]::new('Personal-data minimization failed: the snapshot still contains an email or UPN pattern.')
     }
-    $directPersonalPropertyPattern = '"(?:businessPhones|mobilePhone|faxNumber|streetAddress|postalCode|officeLocation|employeeId|identities|imAddresses|otherMails|proxyAddresses|onPremisesDistinguishedName|onPremisesSamAccountName|onPremisesUserPrincipalName)":(?!null(?:[,}]))'
+    $directPersonalProperties = @($script:DroppedPersonalDataProperties | Where-Object { $_ -notin $script:PersonalRecordOnlyDroppedProperties })
+    $directPersonalPropertyPattern = '"(?:' + ($directPersonalProperties -join '|') + ')":(?!null(?:[,}]))'
     if ($serialized -match $directPersonalPropertyPattern) {
         throw [System.InvalidOperationException]::new('Personal-data minimization failed: the snapshot still contains a direct personal-data field.')
     }
@@ -4110,7 +4646,7 @@ function New-TenantSnapshotEnvelope {
 
         [string] $ProducerName = 'Export-DefenderRbacSnapshot.ps1',
 
-        [string] $ProducerRelease = '1.0.0',
+        [string] $ProducerRelease = $script:ExporterRelease,
 
         [string] $NormalizerVersion = 'defender-beta@1',
 
@@ -4448,6 +4984,59 @@ function Assert-TenantSnapshotStructure {
     return $true
 }
 
+function Assert-SnapshotOutputPath {
+    <#
+    .SYNOPSIS
+    Fails if a snapshot cannot be written to a path. Returns whether a file
+    already exists there. Creates no directory and leaves no file behind.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path
+    )
+
+    $fullPath = Resolve-SnapshotFileSystemPath -Path $Path
+    $reason = $null
+    $fileExists = [System.IO.File]::Exists($fullPath)
+    if ([System.IO.Directory]::Exists($fullPath) -or [string]::IsNullOrEmpty([System.IO.Path]::GetFileName($fullPath))) {
+        $reason = 'It is a directory. Name a file, for example snapshot.json.'
+    }
+    else {
+        # A missing directory is created only when the file is written. Until
+        # then its closest existing parent shows whether that is possible.
+        $directory = [System.IO.Path]::GetDirectoryName($fullPath)
+        while ($directory -and -not [System.IO.Directory]::Exists($directory) -and -not [System.IO.File]::Exists($directory)) {
+            $directory = [System.IO.Path]::GetDirectoryName($directory)
+        }
+        if (-not $directory) {
+            $reason = 'The directory does not exist.'
+        }
+        elseif ([System.IO.File]::Exists($directory)) {
+            $reason = "'$directory' is a file, not a directory."
+        }
+        else {
+            try {
+                $probePath = [System.IO.Path]::Combine($directory, [System.IO.Path]::GetFileName($fullPath) + '.tmp-' + [guid]::NewGuid().ToString('N'))
+                [System.IO.FileStream]::new($probePath, 'CreateNew', 'Write', 'None', 4096, [System.IO.FileOptions]::DeleteOnClose).Dispose()
+                if ($fileExists -and $IsWindows) {
+                    # Windows cannot replace a read-only file or one that
+                    # another program holds open.
+                    [System.IO.FileStream]::new($fullPath, 'Open', 'Write', 'ReadWrite, Delete').Dispose()
+                }
+            }
+            catch {
+                $reason = $_.Exception.GetBaseException().Message
+            }
+        }
+    }
+    if ($reason) {
+        throw [System.IO.IOException]::new("The snapshot cannot be written to '$fullPath'. $reason")
+    }
+    return $fileExists
+}
+
 function Write-TenantSnapshotFile {
     [CmdletBinding()]
     param(
@@ -4542,10 +5131,60 @@ function Write-TenantSnapshotFile {
     return $fullPath
 }
 
+function Get-SnapshotImportLimitWarning {
+    <#
+    .SYNOPSIS
+    Returns a warning if the application cannot import a written snapshot, or
+    may not be able to save it, and nothing otherwise.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path,
+
+        [Parameter(Mandatory)]
+        [ValidateRange(0, 2147483647)]
+        [int] $PrincipalCount,
+
+        [ValidateRange(1, 1073741824)]
+        [long] $MaxBytes = $script:ApplicationImportMaxBytes,
+
+        [ValidateRange(1, 1073741824)]
+        [long] $MaxValues = $script:ApplicationImportMaxValues,
+
+        [ValidateRange(1, 2147483647)]
+        [int] $MaxPrincipals = $script:ApplicationProjectMaxPrincipals
+    )
+
+    # The file is canonical JSON without whitespace. Without its strings, every
+    # comma and every non-empty container stands for exactly one more value.
+    $structure = [regex]::Replace([System.IO.File]::ReadAllText($Path).TrimEnd(), '"[^"\\]*(?:\\.[^"\\]*)*"', 's')
+    $values = 1L + [regex]::Count($structure, ',') + [regex]::Count($structure, '[\[{](?![\]}])')
+    $usage = @(
+        [pscustomobject]@{ Label = 'bytes'; Count = [System.IO.FileInfo]::new($Path).Length; Limit = $MaxBytes }
+        [pscustomobject]@{ Label = 'data values'; Count = $values; Limit = $MaxValues }
+        [pscustomobject]@{ Label = 'assignment targets and group members'; Count = [long] $PrincipalCount; Limit = [long] $MaxPrincipals }
+    )
+    $culture = [System.Globalization.CultureInfo]::InvariantCulture
+    $format = { param($entry) [string]::Format($culture, '{0:N0} {1} (limit {2:N0})', $entry.Count, $entry.Label, $entry.Limit) }
+    $advice = 'Group members usually need the most space: -AnalysisProfile Core leaves them out; add -IncludeEntraRoles and -IncludePim if you need this data.'
+    $exceeded = @($usage | Where-Object { $_.Count -gt $_.Limit } | ForEach-Object { & $format $_ })
+    if ($exceeded.Count -gt 0) {
+        return "The application cannot import this file, it is too large: $($exceeded -join ', '). $advice"
+    }
+    # A saved project holds more than the snapshot, so it reaches the limits first.
+    $close = @($usage | Where-Object { $_.Count -gt 0.75 * $_.Limit } | ForEach-Object { & $format $_ })
+    if ($close.Count -gt 0) {
+        return "This file is close to the import limits of the application, so saving the imported project may fail: $($close -join ', '). $advice"
+    }
+}
+
 Export-ModuleMember -Function @(
     'Add-GraphResultToSource',
     'Add-SnapshotSourceError',
     'Assert-SnapshotExportBudgetTime',
+    'Assert-SnapshotOutputPath',
     'Assert-SnapshotPersonalDataMinimized',
     'Assert-TenantSnapshotStructure',
     'Complete-SnapshotSource',
@@ -4559,7 +5198,9 @@ Export-ModuleMember -Function @(
     'Get-SnapshotGraphDeviceCodeToken',
     'Get-SnapshotGraphEndpoint',
     'Get-SnapshotIdentityEndpoint',
+    'Get-SnapshotImportLimitWarning',
     'Get-SnapshotMdeDeviceCodeToken',
+    'Get-SnapshotMgGraphSession',
     'Get-TenantSnapshotContentHash',
     'Invoke-GraphCollection',
     'Merge-GraphPages',

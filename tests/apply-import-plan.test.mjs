@@ -34,6 +34,15 @@ assert.deepEqual(applied.deviceGroups[0].accessGroupIds, ["local-p1"]);
 assert.equal(current.roles.length, 2, "application use case must not mutate the current model");
 assert.equal(Object.hasOwn(applied.roles[0], "sourcePresence"), false, "imports without observation context must keep the previous model shape");
 
+{
+  const groups = { deviceGroups: [{ id: "7", name: "Servers", rank: 1, rules: ["kept"] }, { id: "8", name: "Lab", rank: 2 }] };
+  const renamed = { deviceGroups: [{ id: "8", name: "Servers", rank: 1 }] };
+  const result = applyImportPlan({ current: groups, incoming: renamed, plan: buildImportPlan({ current: groups, incoming: renamed }) });
+  assert.deepEqual(result.deviceGroups.map(({ id, name, rank }) => [id, name, rank]), [["7", "Servers (ID 7)", null], ["8", "Servers", 1]], "a retained device group must not block the group that has its name or rank now");
+  assert.deepEqual(result.deviceGroups[0].rules, ["kept"]);
+  assert.equal(groups.deviceGroups[0].name, "Servers");
+}
+
 const nonAuthoritativeCurrent = {
   principals: [{ id: "retained-principal", externalId: "source-retained-principal", displayName: "Retained Principal", type: "group" }],
   roles: [{ id: "retained-role", externalId: "source-retained-role", name: "Retained Role", assignments: [{ principalIds: ["retained-principal"] }] }],
@@ -178,5 +187,23 @@ assert.throws(
   () => applyImportPlan({ current: presenceCurrent, incoming: presenceIncoming, plan: presencePlan, observation: { accessToken: "never persist" } }),
   /observation contains unsupported field accessToken/
 );
+
+// The same content captured later is no change, but its evidence is renewed.
+{
+  const capturedRole = (id, capturedAt, extra = {}) => ({
+    id, externalId: "source-role", name: "SOC", provenance: { capturedAt }, ...extra,
+    assignments: [{ id: "as-1", principalIds: [], sourceRecord: { capturedAt } }]
+  });
+  const stored = { principals: [], deviceGroups: [], importedEntraRoles: [], roles: [capturedRole("local-role", "2026-01-01T00:00:00.000Z", { createdAt: "2026-01-01T00:00:00.000Z" })] };
+  const later = { roles: [capturedRole("source-role", "2026-01-02T00:00:00.000Z", { createdAt: "2026-01-02T00:00:00.000Z", sourcePresence: { status: "untrusted" } })] };
+  const laterPlan = buildImportPlan({ current: stored, incoming: later });
+  assert.equal(laterPlan.counts.unchanged, 1);
+  const [role] = applyImportPlan({ current: stored, incoming: later, plan: laterPlan }).roles;
+  assert.equal(role.id, "local-role");
+  assert.equal(role.createdAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(role.provenance.capturedAt, "2026-01-02T00:00:00.000Z");
+  assert.equal(role.assignments[0].sourceRecord.capturedAt, "2026-01-02T00:00:00.000Z");
+  assert.equal(Object.hasOwn(role, "sourcePresence"), false);
+}
 
 console.log("apply import plan tests ok");

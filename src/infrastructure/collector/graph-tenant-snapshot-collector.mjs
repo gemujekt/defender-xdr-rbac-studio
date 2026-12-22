@@ -91,6 +91,9 @@ function projectMachine(payload) {
   return projected;
 }
 
+const isGroupPayload = payload => /\.group$/iu.test(String(payload?.["@odata.type"] ?? ""));
+const hasHiddenMembership = payload => String(payload?.visibility ?? "").toLowerCase() === "hiddenmembership";
+
 const asRecord = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 
 /**
@@ -319,7 +322,8 @@ function describeFailure(prefix, error, { label, permission, pim = false, subjec
  * - A rejected Graph token or HTTP 401 aborts the run: every later call would
  *   fail the same way.
  * - HTTP 403 on a mandatory source aborts the run with the missing
- *   permission named: principal resolution on its first 403, Defender RBAC
+ *   permission named: principal resolution on its first 403 (except the
+ *   additional check for partner references, which may fail), Defender RBAC
  *   only when all three collections answer 403. A 403 on a single Defender
  *   collection keeps the other two and makes the source `partial`.
  * - HTTP 403 on an optional source (Entra roles, PIM, groups, MDE) marks that
@@ -576,7 +580,7 @@ export function createGraphTenantSnapshotCollector({
       };
     }
 
-    async function fetchDirectoryObjects(source, ids, { types } = {}) {
+    async function fetchDirectoryObjects(source, ids, { types, optional = false } = {}) {
       const outcome = await invoke(source, async deadlineAt => {
         const result = await transport.getDirectoryObjectsByIds({
           ids,
@@ -597,13 +601,15 @@ export function createGraphTenantSnapshotCollector({
         return { ok: true, items: outcome.result.items };
       }
       if (outcome.error?.code === "deadline-exceeded") deadlineLatched = true;
-      source.errors.push(classifyFailure(outcome.error, {
+      const entry = classifyFailure(outcome.error, {
         prefix: "graph",
         label: "/v1.0/directoryObjects/getByIds",
         permission: PERMISSIONS.directory,
-        mandatory: true
-      }));
-      return { ok: false, items: [] };
+        mandatory: !optional
+      });
+      const tolerated = optional && !isDeadlineError(entry);
+      if (!tolerated) source.errors.push(entry);
+      return { ok: false, items: [], entry, tolerated };
     }
 
     function pushEntities(collection, items, sourceKind, source, { defaultODataType = null, project = null } = {}) {
@@ -850,6 +856,8 @@ export function createGraphTenantSnapshotCollector({
 
     const resolvedPrincipalIds = new Set();
     const checkedPrincipalIds = new Set();
+    const partnerCheckedIds = new Set();
+    let partnerCheckFailureCode = null;
     let principalRequestFailures = 0;
 
     const addResolvedItems = (items, requestedBatch) => {
@@ -871,7 +879,7 @@ export function createGraphTenantSnapshotCollector({
       }
     };
 
-    async function resolveBatches(ids, { types, phase }) {
+    async function resolveBatches(ids, { types, phase, partnerCheck = false }) {
       for (let offset = 0; offset < ids.length; offset += DIRECTORY_OBJECT_BATCH_SIZE) {
         const batch = ids.slice(offset, offset + DIRECTORY_OBJECT_BATCH_SIZE);
         if (deadlineExceeded()) {
@@ -879,12 +887,17 @@ export function createGraphTenantSnapshotCollector({
           principalRequestFailures += 1;
           return;
         }
-        const result = await fetchDirectoryObjects(directorySource, batch, types ? { types } : {});
+        const result = await fetchDirectoryObjects(directorySource, batch, { types, optional: partnerCheck });
+        if (result.tolerated) {
+          // A tenant that rejects the check once rejects every batch.
+          partnerCheckFailureCode = result.entry.code;
+          return;
+        }
         if (!result.ok) {
           principalRequestFailures += 1;
           continue;
         }
-        for (const id of batch) checkedPrincipalIds.add(id);
+        for (const id of batch) (partnerCheck ? partnerCheckedIds : checkedPrincipalIds).add(id);
         addResolvedItems(result.items, batch);
       }
     }
@@ -896,13 +909,24 @@ export function createGraphTenantSnapshotCollector({
       types: ["user", "group", "servicePrincipal"],
       phase: "typed principal resolution"
     });
+    // Graph excludes references to partner organizations (CSP, GDAP) from every
+    // search that does not name their type. The check only refines a not-found
+    // answer, so its failure does not make the source less complete.
+    await resolveBatches(validReferencedIds.filter(id => checkedPrincipalIds.has(id) && !resolvedPrincipalIds.has(id)), {
+      types: ["directoryObjectPartnerReference"],
+      phase: "partner reference check",
+      partnerCheck: true
+    });
 
     for (const id of validReferencedIds) {
       if (resolvedPrincipalIds.has(id)) continue;
+      const partnerCheckNote = partnerCheckFailureCode && !partnerCheckedIds.has(id)
+        ? ` The additional check for partner-organization objects was not possible (${partnerCheckFailureCode}).`
+        : "";
       directorySource.errors.push({
         code: checkedPrincipalIds.has(id) ? "graph.principal-not-found" : "graph.principal-unchecked",
         message: checkedPrincipalIds.has(id)
-          ? `Microsoft Graph returned no directory object for the checked principal ${id}.`
+          ? `Microsoft Graph returned no directory object for the checked principal ${id}. The assignment is retained for review.${partnerCheckNote}`
           : `The referenced principal ${id} could not be checked because of failed calls.`,
         retryable: !checkedPrincipalIds.has(id)
       });
@@ -925,15 +949,20 @@ export function createGraphTenantSnapshotCollector({
     }
     finishSource(directorySource);
 
-    const referencedGroupIds = data.principals
+    const groupsToRead = data.principals
       .filter(entity => referencedIds.has(entity.sourceId.toLowerCase()))
-      .filter(entity => /\.group$/iu.test(String(entity.payload?.["@odata.type"] ?? "")))
-      .map(entity => entity.sourceId.toLowerCase())
-      .sort();
+      .filter(entity => isGroupPayload(entity.payload))
+      .map(entity => ({
+        groupId: entity.sourceId.toLowerCase(),
+        displayName: entity.payload.displayName,
+        hidden: hasHiddenMembership(entity.payload),
+        nested: false
+      }))
+      .sort((left, right) => (left.groupId < right.groupId ? -1 : 1));
 
     // --- Transitive memberships for referenced groups (attributed to the
     // groups source, exactly like the PowerShell collector). ---
-    if (referencedGroupIds.length > 0) {
+    if (groupsToRead.length > 0) {
       const groupsSource = declareSource({
         id: "entra-groups",
         kind: "graph-groups",
@@ -945,9 +974,20 @@ export function createGraphTenantSnapshotCollector({
       let attempted = 0;
       let forbidden = 0;
       let succeeded = 0;
-      for (const [index, groupId] of referencedGroupIds.entries()) {
+      const queuedGroupIds = new Set(groupsToRead.map(group => group.groupId));
+      // Without Member.Read.Hidden, Graph can answer with an empty list instead
+      // of an error. Such a group is unknown and must not count as empty.
+      const recordHiddenGroup = ({ groupId, displayName }) => groupsSource.errors.push({
+        code: "graph.group-members-hidden",
+        message: `Group ${groupId} "${displayName ?? ""}" has hidden membership and Microsoft Graph returned no members. Without Member.Read.Hidden its members stay unknown, so no membership is recorded.`,
+        retryable: false
+      });
+      // A nested group with hidden membership joins the list while it is read:
+      // the members that its parent group reports can lack its own.
+      for (const [index, group] of groupsToRead.entries()) {
+        const { groupId } = group;
         if (deadlineExceeded()) {
-          const remaining = referencedGroupIds.length - index;
+          const remaining = groupsToRead.length - index;
           groupsSource.errors.push(deadlineEntry(`reading the memberships of ${remaining} ${remaining === 1 ? "group" : "groups"}`));
           break;
         }
@@ -966,12 +1006,21 @@ export function createGraphTenantSnapshotCollector({
           usePageSize = false;
           result = await fetchPages(groupsSource, base, options);
         }
+        if (group.nested && result.status === 403) {
+          // The assigned parent group was read; only this detail is hidden.
+          recordHiddenGroup(group);
+          continue;
+        }
         if (!result.ok) {
           if (result.status === 403) forbidden += 1;
           groupsSource.errors.push(result.entry);
           continue;
         }
         succeeded += 1;
+        if (group.hidden && result.items.length === 0) {
+          recordHiddenGroup(group);
+          continue;
+        }
         const memberIds = new Set();
         const members = [];
         for (const item of result.items) {
@@ -992,6 +1041,12 @@ export function createGraphTenantSnapshotCollector({
             id
           });
           addPrincipalEntity(payload, "graph-groups", "#microsoft.graph.directoryObject");
+          const nestedGroupId = id.toLowerCase();
+          if (isGroupPayload(payload) && hasHiddenMembership(payload)
+            && DIRECTORY_OBJECT_ID.test(nestedGroupId) && !queuedGroupIds.has(nestedGroupId)) {
+            queuedGroupIds.add(nestedGroupId);
+            groupsToRead.push({ groupId: nestedGroupId, displayName: payload.displayName, hidden: true, nested: true });
+          }
         }
         members.sort((left, right) => left.id.localeCompare(right.id, "en"));
         data.groupMemberships.push({

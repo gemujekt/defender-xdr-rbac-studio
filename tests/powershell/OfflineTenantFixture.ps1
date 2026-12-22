@@ -48,10 +48,29 @@ function New-OfflineTenantHttpInvoker {
         # requested, to prove that the exporter omits it.
         [string] $ExtraPrincipalId,
 
+        # Object IDs that the directory does not know (orphaned assignments).
+        [string[]] $MissingPrincipalIds = @(),
+
+        # Partner-organization objects. Like Microsoft Graph, the double returns
+        # them only when types names directoryObjectPartnerReference.
+        [object[]] $PartnerReferences = @(),
+
+        # getByIds pass (untyped, typed, partner) => HTTP status answered for it.
+        [hashtable] $FailingPrincipalPasses = @{},
+
+        # Fixture file name => assignments appended to its value array.
+        [hashtable] $AddedAssignments = @{},
+
+        # Fixture file name => literal text => JSON text that takes its place.
+        [hashtable] $FixtureReplacements = @{},
+
         # Path regular expression => number of HTTP 503 answers before success.
         [hashtable] $TransientFailures = @{},
 
-        [string] $RetryAfter = '1'
+        [string] $RetryAfter = '1',
+
+        # Group ID => members answered for it on one page instead of the fixture.
+        [hashtable] $GroupMembers = @{}
     )
 
     $state = [pscustomobject]@{
@@ -66,9 +85,15 @@ function New-OfflineTenantHttpInvoker {
         ForbiddenPaths = @($ForbiddenPaths)
         FailingPaths = $FailingPaths
         ExtraPrincipalId = $ExtraPrincipalId
+        MissingPrincipalIds = @($MissingPrincipalIds)
+        PartnerReferences = @($PartnerReferences)
+        FailingPrincipalPasses = $FailingPrincipalPasses
+        AddedAssignments = $AddedAssignments
+        FixtureReplacements = $FixtureReplacements
         TransientFailures = $TransientFailures
         TransientCounters = @{}
         RetryAfter = $RetryAfter
+        GroupMembers = $GroupMembers
     }
 
     return {
@@ -88,10 +113,21 @@ function New-OfflineTenantHttpInvoker {
         function Get-FixtureJson {
             param([string] $Name)
             $json = [System.IO.File]::ReadAllText([System.IO.Path]::Combine($state.FixtureRoot, $Name))
+            if ($state.FixtureReplacements.ContainsKey($Name)) {
+                foreach ($replacement in $state.FixtureReplacements[$Name].GetEnumerator()) {
+                    if (-not $json.Contains($replacement.Key)) { throw "Fixture $Name does not contain '$($replacement.Key)'." }
+                    $json = $json.Replace($replacement.Key, $replacement.Value)
+                }
+            }
             # The shared fixtures carry global-cloud links; a national-cloud
             # tenant returns links on its own Graph origin.
             if ($uri.IdnHost -ne 'graph.microsoft.com' -and $uri.IdnHost -ne 'api.security.microsoft.com') {
                 $json = $json.Replace('https://graph.microsoft.com/', "$($uri.Scheme)://$($uri.Authority)/")
+            }
+            if ($state.AddedAssignments.ContainsKey($Name)) {
+                $page = $json | ConvertFrom-Json -AsHashtable
+                $page['value'] = @($page['value']) + @($state.AddedAssignments[$Name])
+                $json = ConvertTo-Json -InputObject $page -Depth 30
             }
             return $json
         }
@@ -113,7 +149,25 @@ function New-OfflineTenantHttpInvoker {
         else {
             'other'
         }
-        $state.RequestLog.Add("$($request.Method.Method) $($uri.AbsoluteUri) token=$tokenLabel")
+        $principalRequest = $null
+        $principalPass = ''
+        if ($path -eq '/v1.0/directoryObjects/getByIds') {
+            $principalRequest = $request.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json -AsHashtable
+            $principalPass = if (-not $principalRequest.ContainsKey('types')) {
+                'untyped'
+            }
+            elseif ($principalRequest['types'] -isnot [System.Array]) {
+                'malformed'
+            }
+            elseif (@($principalRequest['types']) -contains 'directoryObjectPartnerReference') {
+                'partner'
+            }
+            else {
+                'typed'
+            }
+        }
+        $principalLabel = if ($null -ne $principalRequest) { " pass=$principalPass ids=$(@($principalRequest['ids']).Count)" } else { '' }
+        $state.RequestLog.Add("$($request.Method.Method) $($uri.AbsoluteUri)$principalLabel token=$tokenLabel")
 
         if ($uri.IdnHost -eq 'login.microsoftonline.com') {
             $form = $request.Content.ReadAsStringAsync().GetAwaiter().GetResult()
@@ -178,9 +232,16 @@ function New-OfflineTenantHttpInvoker {
                 return New-JsonResponse -Status 200 -Json (Get-FixtureJson $name)
             }
             '^/v1\.0/directoryObjects/getByIds$' {
-                $body = $request.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json -AsHashtable
-                $requested = [System.Collections.Generic.HashSet[string]]::new([string[]] @($body['ids']), [System.StringComparer]::OrdinalIgnoreCase)
-                $all = (Get-FixtureJson 'directory-principals.json' | ConvertFrom-Json -AsHashtable)['value']
+                if ($state.FailingPrincipalPasses.ContainsKey($principalPass)) {
+                    return New-JsonResponse -Status ([int] $state.FailingPrincipalPasses[$principalPass]) -Json '{"error":{"code":"Request_BadRequest","message":"Offline double: response body that must never be shown."}}' -Headers @{ 'Retry-After' = $state.RetryAfter }
+                }
+                $requested = [System.Collections.Generic.HashSet[string]]::new([string[]] @($principalRequest['ids']), [System.StringComparer]::OrdinalIgnoreCase)
+                $all = if ($principalPass -eq 'partner') {
+                    @($state.PartnerReferences)
+                }
+                else {
+                    @((Get-FixtureJson 'directory-principals.json' | ConvertFrom-Json -AsHashtable)['value'] | Where-Object { $_['id'] -notin $state.MissingPrincipalIds })
+                }
                 $hits = @($all | Where-Object { $requested.Contains([string] $_['id']) })
                 if ($state.ExtraPrincipalId) {
                     $hits += @{ id = $state.ExtraPrincipalId; displayName = 'Unrequested object'; '@odata.type' = '#microsoft.graph.group' }
@@ -188,6 +249,10 @@ function New-OfflineTenantHttpInvoker {
                 return New-JsonResponse -Status 200 -Json (ConvertTo-Json -InputObject @{ value = $hits } -Depth 20)
             }
             '^/v1\.0/groups/[0-9a-fA-F-]{36}/transitiveMembers$' {
+                $groupId = $path.Split('/')[3]
+                if ($state.GroupMembers.ContainsKey($groupId)) {
+                    return New-JsonResponse -Status 200 -Json (ConvertTo-Json -InputObject @{ value = @($state.GroupMembers[$groupId]) } -Depth 20)
+                }
                 if ($query -match 'skiptoken=fixture-page-2') {
                     return New-JsonResponse -Status 200 -Json (Get-FixtureJson 'group-transitive-members-page-2.json')
                 }
@@ -197,4 +262,114 @@ function New-OfflineTenantHttpInvoker {
         }
         return New-JsonResponse -Status 404 -Json '{"error":{"code":"Request_ResourceNotFound","message":"Offline double: unknown endpoint."}}'
     }.GetNewClosure()
+}
+
+<#
+.SYNOPSIS
+Double of the module Microsoft.Graph.Authentication for -UseMgGraphSession.
+
+.DESCRIPTION
+Behaves like Invoke-MgGraphRequest 2.42 where the exporter depends on it: a
+relative URI goes to the cloud of the session, the module adds the session token
+itself, a text/plain body comes back as a string and exhausted retries end in an
+AggregateException with one ApiException per attempt. HttpInvoker receives the
+request; nothing opens a network connection.
+#>
+function New-OfflineMgGraphModule {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [scriptblock] $HttpInvoker,
+
+        # Get-MgContext result; $null stands for a session that was never opened.
+        [AllowNull()]
+        [object] $Context,
+
+        [string] $GraphEndpoint = 'https://graph.microsoft.com',
+
+        [string] $AccessToken = 'offline-graph-access-token-0123456789',
+
+        # Repetitions of the module for HTTP 429, 503 and 504, as in the SDK.
+        [int] $MaxRetry = 3
+    )
+
+    if (-not ('OfflineApiException' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+
+public sealed class OfflineApiException : Exception
+{
+    public OfflineApiException(int status, string body) : base("HTTP request failed with status code: " + status + "." + body) { ResponseStatusCode = status; }
+    public int ResponseStatusCode { get; }
+    public IDictionary<string, IEnumerable<string>> ResponseHeaders { get; } = new Dictionary<string, IEnumerable<string>>();
+}
+'@
+    }
+    $state = [pscustomobject]@{
+        HttpInvoker = $HttpInvoker
+        Context = $Context
+        GraphEndpoint = $GraphEndpoint
+        AccessToken = $AccessToken
+        MaxRetry = $MaxRetry
+    }
+    New-Module -Name 'Microsoft.Graph.Authentication' -ArgumentList $state -ScriptBlock {
+        param($state)
+
+        function Get-MgContext {
+            [CmdletBinding()]
+            param()
+            $state.Context
+        }
+
+        function Connect-MgGraph { throw 'The exporter must not open a session.' }
+        function Disconnect-MgGraph { throw 'The exporter must not close the session.' }
+
+        function Invoke-MgGraphRequest {
+            [CmdletBinding()]
+            param(
+                [string] $Method = 'GET',
+                [uri] $Uri,
+                [object] $Body,
+                [System.Collections.IDictionary] $Headers,
+                [string] $ContentType,
+                [ValidateSet('HashTable', 'PSObject', 'HttpResponseMessage', 'Json')]
+                [string] $OutputType = 'HashTable',
+                [switch] $SkipHttpErrorCheck,
+                [string] $StatusCodeVariable
+            )
+
+            if ($Uri.IsAbsoluteUri) { throw 'An absolute URI would replace the cloud environment of the session.' }
+            $failures = [System.Collections.Generic.List[System.Exception]]::new()
+            while ($true) {
+                $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), [uri]::new([uri] $state.GraphEndpoint, $Uri))
+                foreach ($name in $Headers.Keys) { $request.Headers.Add($name, [string] $Headers[$name]) }
+                if ($failures.Count -gt 0) { $request.Headers.Add('Retry-Attempt', [string] $failures.Count) }
+                $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $state.AccessToken)
+                if ($null -ne $Body) {
+                    $request.Content = [System.Net.Http.ByteArrayContent]::new([byte[]] $Body)
+                    $request.Content.Headers.Add('Content-Type', $ContentType)
+                }
+                $response = & $state.HttpInvoker $request ([System.Net.Http.HttpCompletionOption]::ResponseContentRead) ([System.Threading.CancellationToken]::None)
+                if ([int] $response.StatusCode -notin @(429, 503, 504)) { break }
+                $failure = [OfflineApiException]::new([int] $response.StatusCode, $response.Content.ReadAsStringAsync().GetAwaiter().GetResult())
+                foreach ($header in $response.Headers) { $failure.ResponseHeaders[$header.Key] = $header.Value }
+                $failures.Add($failure)
+                if ($failures.Count -gt $state.MaxRetry) {
+                    throw [System.AggregateException]::new("Too many retries performed. More than $($state.MaxRetry) retries encountered while sending the request.", $failures)
+                }
+            }
+            if ($null -eq $response.RequestMessage) { $response.RequestMessage = $request }
+            # The real module writes complete response bodies to these streams.
+            Write-Debug "OFFLINE-DEBUG-BODY $($response.Content.ReadAsStringAsync().GetAwaiter().GetResult())"
+            Write-Verbose 'OFFLINE-VERBOSE-REQUEST'
+            if ($StatusCodeVariable) { $PSCmdlet.SessionState.PSVariable.Set($StatusCodeVariable, [int] $response.StatusCode) }
+            if ([string] $response.Content.Headers.ContentType.MediaType -eq 'text/plain') {
+                return $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            }
+            return $response
+        }
+
+        Export-ModuleMember -Function *
+    }
 }

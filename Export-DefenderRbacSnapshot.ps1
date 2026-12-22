@@ -15,7 +15,8 @@ members and the Microsoft Defender for Endpoint (MDE) machine inventory.
 The script sends only allowlisted read requests: GET requests plus the
 read-only POST /v1.0/directoryObjects/getByIds. It never requests or performs
 tenant writes, never follows redirects and never parses unverified token
-claims.
+claims. With -UseMgGraphSession, Microsoft's own module sends these requests;
+see that parameter for the differences.
 
 After successful authentication, every collection phase has one fail-closed
 budget across all Graph, MDE and local CSV sources: at most 5,000 dispatched
@@ -28,6 +29,11 @@ and 504 as well as connection failures are retried up to five times; the
 Retry-After header (seconds or HTTP date) is honored as long as the remaining
 budget permits it.
 
+An assigned principal that Microsoft Graph does not know, typically a deleted
+object, does not stop the export. The assignment is kept, the principal is
+listed on the console and the snapshot is marked partial. The same applies to a
+group with hidden membership for which Microsoft Graph returns no members.
+
 Without -AllowPartial, exceeding any limit prevents publication. With
 -AllowPartial, the result remains explicitly partial and non-authoritative.
 
@@ -38,6 +44,8 @@ Microsoft references used for this collector contract:
 - https://learn.microsoft.com/entra/identity-platform/v2-oauth2-device-code
 - https://learn.microsoft.com/entra/identity-platform/scenario-desktop-app-registration
 - https://learn.microsoft.com/entra/identity-platform/access-tokens
+- https://learn.microsoft.com/entra/identity/conditional-access/concept-authentication-flows
+- https://learn.microsoft.com/powershell/microsoftgraph/authentication-commands
 - https://learn.microsoft.com/graph/deployments
 - https://learn.microsoft.com/graph/throttling
 - https://learn.microsoft.com/graph/permissions-reference#rolemanagementreaddefender
@@ -58,7 +66,8 @@ parameter that may be passed by position.
 .PARAMETER OutFile
 Output path. A relative path is resolved against the current PowerShell
 location. Defaults to defender-rbac-snapshot-<tenant>-<yyyyMMdd-HHmm>.json in
-the current location.
+the current location. The exporter checks before the sign-in that the file can
+be written. An existing file is replaced only after a successful export.
 
 .PARAMETER AnalysisProfile
 Core reads Defender roles and the directly referenced principals.
@@ -73,8 +82,9 @@ license to obtain a complete snapshot without PIM. Cannot be combined with
 -IncludePim.
 
 .PARAMETER MinimizePersonalData
-Recursively pseudonymizes UPN and email values, shortens personal names,
-pseudonymizes MDE host names and removes MDE IP addresses.
+Recursively pseudonymizes UPN and email values, shortens the names of users and
+organizational contacts, pseudonymizes the names of devices (MDE host names and
+directory devices) and removes the IP and MAC addresses of MDE devices.
 
 .PARAMETER PseudonymizationSalt
 Optional secret salt for reproducible HMAC pseudonyms when
@@ -85,7 +95,10 @@ across snapshots.
 
 .PARAMETER IncludeGroupMembers
 Reads transitive members for assigned group principals. Groups with hidden
-membership additionally require the delegated scope Member.Read.Hidden.
+membership additionally require the delegated scope Member.Read.Hidden. Without
+it, Microsoft Graph can return an empty list instead of an error. The exporter
+therefore records such a group as unknown, not as empty, and marks the snapshot
+partial. Only current members are read; see -IncludePim for eligible members.
 
 .PARAMETER IncludeEntraRoles
 Reads Entra role definitions and role assignments (Graph v1.0). Requires the
@@ -97,6 +110,9 @@ reference target, always the Entra role definitions. Requires
 RoleManagement.Read.Directory: it is mandatory for those role definitions and
 per Microsoft documentation also covers the schedule instances, so the narrower
 RoleAssignmentSchedule/RoleEligibilitySchedule scopes alone are not sufficient.
+This covers Microsoft Entra directory roles only: eligible members of groups
+that are enabled for PIM (PIM for Groups) are not read. They appear as group
+members only while their membership is activated.
 PIM needs a Microsoft Entra ID P2 or Microsoft Entra ID Governance license.
 Without that license, an explicit -IncludePim run stops unless -AllowPartial is
 set, while the implicit PIM part of EffectiveAccess or Full is recorded as
@@ -108,8 +124,8 @@ rbacGroupName and aggregates observed device groups. Requests go to
 https://api.security.microsoft.com, but the MDE API expects tokens for the
 resource https://api.securitycenter.microsoft.com (API WindowsDefenderATP).
 With -GraphClientId the exporter performs a second device sign-in for the
-delegated permission Machine.Read; with -GraphAccessToken supply
--MdeAccessToken. Supported only for the global commercial cloud; Microsoft 365
+delegated permission Machine.Read; with -UseMgGraphSession or -GraphAccessToken
+supply -MdeAccessToken. Supported only for the global commercial cloud; Microsoft 365
 GCC, GCC High and DoD tenants use separate MDE endpoints and are not supported.
 
 .PARAMETER MdeAccessToken
@@ -136,6 +152,26 @@ directly against the documented Microsoft identity OAuth endpoints. The client
 ID is configuration, not a secret; no shared project app registration is used.
 For MDE without -MdeAccessToken, the same app also needs the delegated
 WindowsDefenderATP permission Machine.Read.
+
+.PARAMETER UseMgGraphSession
+Sign-in path for organizations that block device code flow: reuses the current
+session of Connect-MgGraph (module Microsoft.Graph.Authentication) in the same
+PowerShell window. The session must belong to -TenantId and -GraphEnvironment;
+otherwise the exporter stops before the first request and prints the matching
+Connect-MgGraph command. It never opens, changes or closes the session and
+never reads its access token.
+
+The exporter hands only its allowlisted read requests to Invoke-MgGraphRequest;
+the size, time and retry limits stay active. Two details are decided by the
+module of Microsoft: it repeats throttled requests itself (these repetitions
+count against the limits), and it follows a redirect before the exporter can
+reject the answer. An answer from any other address is discarded.
+
+Scopes that the session does not list and write-capable scopes only cause a
+warning, because Microsoft Graph decides on every request and a shared session
+often holds more scopes than this export needs. A session with read scopes only
+is recommended. The session covers Microsoft Graph only: for
+-IncludeMdeMachines or -AnalysisProfile Full, also supply -MdeAccessToken.
 
 .PARAMETER GraphEnvironment
 Cloud for both Microsoft identity and Graph. Global is the default and also
@@ -173,8 +209,12 @@ real Full/MDE collection can prove the MDE access.
 .PARAMETER AllowPartial
 Writes an explicitly partial, non-authoritative snapshot after source failures
 that are not fatal. Without this switch, every incomplete source aborts before
-a file is written; the only exception is the implicit PIM part of
-EffectiveAccess or Full in a tenant without the required license. An invalid
+a file is written. Findings about the tenant itself do not count as incomplete
+reads and need no switch: assigned principals without a directory object and
+groups with hidden membership and no returned members, which are both listed on
+the console, and the implicit PIM part of EffectiveAccess or Full in a tenant
+without the required license. The snapshot is then partial and
+non-authoritative as well. An invalid
 or expired Graph token (HTTP 401) and missing permissions or persistent
 throttling on the required Defender RBAC and directory sources always abort.
 With -AllowPartial, HTTP 403 or persistent throttling on an optional source
@@ -214,10 +254,13 @@ the credential to the selected tenant before any RBAC business collection
 starts.
 
 Some organizations block device code flow through Conditional Access. In that
-case an administrator can use the expert -GraphAccessToken path with a token
-obtained by an approved public-client flow. The same cloud-origin allowlist and
-tenant probe still apply. Tokens are held only in process memory and are never
-written to the snapshot or diagnostics.
+case sign in with Connect-MgGraph, which opens a browser or the Windows account
+picker instead, and pass -UseMgGraphSession. Its delegated scopes need the same
+administrator consent as an operator app; -ClientId of Connect-MgGraph selects
+your own app registration. The expert -GraphAccessToken path accepts a token
+obtained by another approved public-client flow. The same cloud-origin allowlist
+and tenant probe apply to every path. Tokens are held only in process memory and
+are never written to the snapshot or diagnostics.
 
 .EXAMPLE
 ./Export-DefenderRbacSnapshot.ps1 -TenantId 11111111-1111-4111-8111-111111111111 -GraphClientId aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa -OutFile snapshot.json
@@ -230,6 +273,15 @@ Defender roles, Entra roles, PIM and transitive group members.
 
 Verifies sign-in, tenant binding and the returned scopes without reading RBAC
 data or writing a file.
+
+.EXAMPLE
+Connect-MgGraph -TenantId 11111111-1111-4111-8111-111111111111 -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+./Export-DefenderRbacSnapshot.ps1 -TenantId 11111111-1111-4111-8111-111111111111 -UseMgGraphSession -OutFile snapshot.json
+
+Default run with an existing Microsoft Graph PowerShell session, for example
+where Conditional Access blocks device code flow. Run both commands in the same
+PowerShell window; -ContextScope Process keeps the sign-in out of the token
+cache on disk.
 
 .EXAMPLE
 ./Export-DefenderRbacSnapshot.ps1 -TenantId 11111111-1111-4111-8111-111111111111 -GraphClientId aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa -AnalysisProfile Core -OutFile snapshot-core.json
@@ -306,6 +358,8 @@ param(
 
     [securestring] $GraphAccessToken,
 
+    [switch] $UseMgGraphSession,
+
     [ValidateRange(60, 1800)]
     [int] $GraphSignInTimeoutSeconds = 900,
 
@@ -331,9 +385,22 @@ $exportBudget = $null
 $exportMaxElapsedSeconds = 900
 $mdeMachinesUri = 'https://api.security.microsoft.com/api/machines'
 $mdeTokenResource = 'https://api.securitycenter.microsoft.com'
+$mgGraphSession = $null
 
 $modulePath = Join-Path $PSScriptRoot 'src/powershell/DefenderRbacSnapshot.psm1'
-Import-Module $modulePath -Force
+try {
+    Import-Module $modulePath -Force
+}
+catch {
+    # Import-Module can wrap the PSSecurityException, so the category decides.
+    if ($_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::SecurityError) { throw }
+    # Windows marks every file of a downloaded ZIP archive, also in subfolders.
+    Write-Error -ErrorAction Continue -Message "Snapshot export failed: the PowerShell execution policy blocks a script file of this project. $($_.Exception.Message)"
+    # Not part of the error text: PowerShell can wrap that in the middle of the command.
+    Write-Host "Files from a downloaded ZIP archive are often blocked until you allow them. Run this command in the folder of this script ($PSScriptRoot) and repeat the export:"
+    Write-Host '    Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File'
+    exit 1
+}
 
 function Write-CollectorInfo {
     param(
@@ -439,6 +506,19 @@ function Test-ExportBudgetException {
         [string] $Exception.Data['BoundaryKind'] -match '^export-(request|byte|entity|time)-limit-exceeded$'
 }
 
+function Test-ToleratedPartnerCheckException {
+    # A rejected token and an exhausted export budget affect the whole export.
+    # An exception without a failure kind did not come from a request.
+    param(
+        [Parameter(Mandatory)]
+        [System.Exception] $Exception
+    )
+
+    return $Exception.Data.Contains('FailureKind') -and
+        (Get-ExceptionStatusCode -Exception $Exception) -ne 401 -and
+        -not (Test-ExportBudgetException -Exception $Exception)
+}
+
 function Get-CollectionErrorCode {
     param(
         [Parameter(Mandatory)]
@@ -496,6 +576,227 @@ function Get-ProtectedPayload {
         return Protect-SnapshotPersonalData -InputObject $Payload -PseudonymizationSalt $PseudonymizationSalt
     }
     return $Payload
+}
+
+function ConvertTo-ConsoleText {
+    # Tenant-supplied text can carry terminal escape sequences, line breaks or
+    # bidirectional overrides that would forge console output.
+    param(
+        [AllowNull()]
+        [AllowEmptyString()]
+        [string] $Text,
+
+        [ValidateRange(4, 2000)]
+        [int] $MaxLength = 120
+    )
+
+    $safeText = [regex]::Replace([string] $Text, '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]', '?')
+    if ($safeText.Length -le $MaxLength) {
+        return $safeText
+    }
+    $length = $MaxLength - 3
+    if ([char]::IsHighSurrogate($safeText[$length - 1])) { $length -= 1 }
+    return $safeText.Substring(0, $length) + '...'
+}
+
+function Get-AssignmentPrincipalIds {
+    param(
+        [AllowNull()]
+        [object] $Payload
+    )
+
+    foreach ($principalId in @(Get-RecordPropertyValue -InputObject $Payload -Name 'principalIds')) {
+        if (-not [string]::IsNullOrWhiteSpace([string] $principalId)) {
+            [string] $principalId
+        }
+    }
+    $singlePrincipalId = [string] (Get-RecordPropertyValue -InputObject $Payload -Name 'principalId')
+    if (-not [string]::IsNullOrWhiteSpace($singlePrincipalId)) {
+        $singlePrincipalId
+    }
+}
+
+function ConvertTo-PrincipalKey {
+    # Assignments may spell the same object ID differently (casing, braces).
+    param(
+        [Parameter(Mandatory)]
+        [string] $Id
+    )
+
+    $parsedId = [guid]::Empty
+    if ([guid]::TryParse($Id, [ref] $parsedId)) {
+        return $parsedId.ToString()
+    }
+    return $Id
+}
+
+function Write-PrincipalFindingSummary {
+    # Lists the principals without a directory object together with the
+    # assignments that reference them. All names come from the collected
+    # payloads, which -MinimizePersonalData has already pseudonymized.
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary] $Findings,
+
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary] $Data,
+
+        [AllowNull()]
+        [string] $PartnerCheckFailureCode
+    )
+
+    $maximumPrincipals = 50
+    $maximumAssignments = 10
+    $assignmentLabels = [ordered]@{
+        defenderRoleAssignments = 'Defender assignment'
+        entraRoleAssignments = 'Entra assignment'
+        pimActiveInstances = 'PIM active assignment'
+        pimEligibleInstances = 'PIM eligible assignment'
+    }
+    $shownIds = @($Findings.Keys | Sort-Object | Select-Object -First $maximumPrincipals)
+    $references = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($id in $shownIds) {
+        $references[$id] = [System.Collections.Generic.List[string]]::new()
+    }
+
+    $roleNames = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($collection in @('defenderRoleDefinitions', 'entraRoleDefinitions')) {
+        foreach ($definition in @($Data[$collection])) {
+            $payload = Get-RecordPropertyValue -InputObject $definition -Name 'payload'
+            $roleName = [string] (Get-RecordPropertyValue -InputObject $payload -Name 'displayName')
+            foreach ($field in @('id', 'templateId')) {
+                $roleId = [string] (Get-RecordPropertyValue -InputObject $payload -Name $field)
+                if ($roleId -and $roleName) { [void] $roleNames.TryAdd($roleId, $roleName) }
+            }
+        }
+    }
+
+    foreach ($collection in $assignmentLabels.Keys) {
+        foreach ($assignment in @($Data[$collection])) {
+            $payload = Get-RecordPropertyValue -InputObject $assignment -Name 'payload'
+            $line = $null
+            foreach ($principalId in @(Get-AssignmentPrincipalIds -Payload $payload)) {
+                $key = ConvertTo-PrincipalKey -Id $principalId
+                if (-not $references.ContainsKey($key)) { continue }
+                if ($null -eq $line) {
+                    $assignmentName = [string] (Get-RecordPropertyValue -InputObject $payload -Name 'displayName')
+                    $line = if ([string]::IsNullOrWhiteSpace($assignmentName)) {
+                        "$($assignmentLabels[$collection]) $(ConvertTo-ConsoleText -Text (Get-RecordPropertyValue -InputObject $payload -Name 'id'))"
+                    }
+                    else {
+                        '{0} "{1}"' -f $assignmentLabels[$collection], (ConvertTo-ConsoleText -Text $assignmentName)
+                    }
+                    $roleName = [string] (Get-RecordPropertyValue -InputObject (Get-RecordPropertyValue -InputObject $payload -Name 'roleDefinition') -Name 'displayName')
+                    $roleId = [string] (Get-RecordPropertyValue -InputObject $payload -Name 'roleDefinitionId')
+                    if (-not $roleName -and $roleNames.ContainsKey($roleId)) { $roleName = $roleNames[$roleId] }
+                    if ($roleName) { $line += ', role "{0}"' -f (ConvertTo-ConsoleText -Text $roleName) }
+                }
+                if (-not $references[$key].Contains($line)) { $references[$key].Add($line) }
+            }
+        }
+    }
+
+    Write-Host ''
+    $subject = if ($Findings.Count -eq 1) { '1 assigned principal has' } else { "$($Findings.Count) assigned principals have" }
+    Write-CollectorInfo -Message "$subject no directory object. Every assignment stays in the snapshot for review."
+    foreach ($id in $shownIds) {
+        $suffix = if ($Findings[$id] -eq 'graph.principal-id-invalid') { ' (not a valid object ID, not sent to Microsoft Graph)' } else { '' }
+        Write-Host "  - $(ConvertTo-ConsoleText -Text $id)$suffix"
+        $lines = @($references[$id] | Sort-Object)
+        foreach ($line in @($lines | Select-Object -First $maximumAssignments)) {
+            Write-Host "      $line"
+        }
+        if ($lines.Count -gt $maximumAssignments) {
+            Write-Host "      ... and $($lines.Count - $maximumAssignments) more assignments"
+        }
+    }
+    if ($Findings.Count -gt $maximumPrincipals) {
+        Write-Host "  ... and $($Findings.Count - $maximumPrincipals) more; all are in sources[].errors of the file."
+    }
+    Write-Host '  Usually the object was deleted while its assignment stayed; it is also possible that the account used for this export cannot see it.'
+    if ($PartnerCheckFailureCode) {
+        Write-Host "  The additional check for partner-organization objects (CSP/GDAP) was not possible ($PartnerCheckFailureCode), so a listed principal can also belong to a partner."
+    }
+    Write-Host '  Such an assignment is a typical cleanup candidate. Verify it in the Microsoft Defender portal or the Microsoft Entra admin center before you remove it.'
+}
+
+function New-GroupReadRequest {
+    param(
+        [Parameter(Mandatory)]
+        [object] $Payload,
+
+        [switch] $Nested
+    )
+
+    return [pscustomobject]@{
+        Id = [string] (Get-RecordPropertyValue -InputObject $Payload -Name 'id')
+        Name = [string] (Get-RecordPropertyValue -InputObject $Payload -Name 'displayName')
+        HiddenMembership = [string] (Get-RecordPropertyValue -InputObject $Payload -Name 'visibility') -eq 'HiddenMembership'
+        Nested = [bool] $Nested
+    }
+}
+
+function Test-GroupPayload {
+    param(
+        [AllowNull()]
+        [object] $Payload
+    )
+
+    return [string] (Get-RecordPropertyValue -InputObject $Payload -Name '@odata.type') -match '(?i)\.group$'
+}
+
+function Add-HiddenGroupFinding {
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary] $Source,
+
+        [Parameter(Mandatory)]
+        [object] $Group
+    )
+
+    Add-SnapshotSourceError -Source $Source -Code 'graph.group-members-hidden' -Message "Group $($Group.Id) `"$($Group.Name)`" has hidden membership and Microsoft Graph returned no members. Without Member.Read.Hidden its members stay unknown, so no membership is recorded." | Out-Null
+    $hiddenGroups.Add($Group)
+}
+
+function Write-HiddenGroupSummary {
+    param(
+        [Parameter(Mandatory)]
+        [object[]] $Groups
+    )
+
+    $maximumGroups = 50
+    Write-Host ''
+    $subject = if ($Groups.Count -eq 1) { '1 group with hidden membership' } else { "$($Groups.Count) groups with hidden membership" }
+    Write-CollectorInfo -Message "Microsoft Graph returned no members for $subject. The members are recorded as unknown, not as empty."
+    foreach ($group in @($Groups | Select-Object -First $maximumGroups)) {
+        Write-Host "  - $($group.Id) `"$(ConvertTo-ConsoleText -Text $group.Name)`""
+    }
+    if ($Groups.Count -gt $maximumGroups) {
+        Write-Host "  ... and $($Groups.Count - $maximumGroups) more; all are in sources[].errors of the file."
+    }
+    Write-Host '  Without the permission Member.Read.Hidden, Microsoft Graph can return an empty list for such a group instead of an error.'
+    Write-Host '  Grant Member.Read.Hidden and repeat the export. If it is already granted, the group really has no members.'
+}
+
+function Write-BlockingSourceErrors {
+    param(
+        [Parameter(Mandatory)]
+        [object[]] $BlockingSources
+    )
+
+    $maximumMessagesPerCode = 5
+    Write-CollectorInfo -Message 'These errors prevent the export:'
+    foreach ($blocking in $BlockingSources) {
+        foreach ($group in @($blocking.Errors | Group-Object -Property { $_.code })) {
+            $messages = @($group.Group | ForEach-Object { [string] $_.message } | Select-Object -Unique)
+            foreach ($message in @($messages | Select-Object -First $maximumMessagesPerCode)) {
+                Write-Host "  $($blocking.Id), $($group.Name): $(ConvertTo-ConsoleText -Text (Get-ProtectedPayload -Payload $message) -MaxLength 500)"
+            }
+            if ($messages.Count -gt $maximumMessagesPerCode) {
+                Write-Host "  $($blocking.Id), $($group.Name): ... and $($messages.Count - $maximumMessagesPerCode) more"
+            }
+        }
+    }
 }
 
 function Assert-ExportProcessingTime {
@@ -644,11 +945,12 @@ try {
         throw [System.ArgumentException]::new('-GraphClientId must be the application (client) ID of the operator app, not the empty GUID.')
     }
     $hasGraphClientId = $graphClientIdSupplied
-    if ($hasGraphClientId -and $GraphAccessToken) {
-        throw [System.ArgumentException]::new('Choose exactly one Microsoft Graph authentication path: -GraphClientId for device sign-in (recommended) or -GraphAccessToken for an expert BYOT token.')
+    $authenticationPathCount = @(@($hasGraphClientId, [bool] $GraphAccessToken, [bool] $UseMgGraphSession) | Where-Object { $_ }).Count
+    if ($authenticationPathCount -gt 1) {
+        throw [System.ArgumentException]::new('Choose exactly one Microsoft Graph authentication path: -GraphClientId for device sign-in (recommended), -UseMgGraphSession for an existing Connect-MgGraph session or -GraphAccessToken for an expert BYOT token.')
     }
-    if (-not $hasGraphClientId -and -not $GraphAccessToken) {
-        throw [System.ArgumentException]::new('Microsoft Graph authentication is required. Supply the operator-owned public-client ID with -GraphClientId (recommended; no secret) or an existing SecureString token with -GraphAccessToken (expert BYOT).')
+    if ($authenticationPathCount -eq 0) {
+        throw [System.ArgumentException]::new('Microsoft Graph authentication is required. Supply the operator-owned public-client ID with -GraphClientId (recommended; no secret), reuse an existing Connect-MgGraph session with -UseMgGraphSession, or pass an existing SecureString token with -GraphAccessToken (expert BYOT).')
     }
 
     $mdeAuthenticationMode = $null
@@ -661,6 +963,9 @@ try {
         }
         elseif ($hasGraphClientId) {
             $mdeAuthenticationMode = 'device-code'
+        }
+        elseif ($UseMgGraphSession) {
+            throw [System.ArgumentException]::new("The Microsoft Graph PowerShell session cannot supply a Defender for Endpoint token. For -IncludeMdeMachines and -AnalysisProfile Full, also supply -MdeAccessToken (resource $mdeTokenResource), or use -AnalysisProfile EffectiveAccess for an export without the machine inventory.")
         }
         else {
             throw [System.ArgumentException]::new("-IncludeMdeMachines and -AnalysisProfile Full need a Defender for Endpoint token for the resource $mdeTokenResource. Use -GraphClientId for a second device sign-in (delegated Machine.Read) or supply -MdeAccessToken.")
@@ -685,6 +990,13 @@ try {
         # Resolve against the PowerShell location; .NET would use the process
         # working directory, which Set-Location does not change.
         $OutFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+    }
+    else {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+        $OutFile = Join-Path (Get-Location).ProviderPath "defender-rbac-snapshot-$($TenantId.ToString())-$stamp.json"
+    }
+    if (-not $WhatIfPermissions -and (Assert-SnapshotOutputPath -Path $OutFile)) {
+        Write-CollectorInfo -Message "The file $OutFile already exists. A successful export replaces it."
     }
 
     $httpInvokerParameters = @{}
@@ -725,10 +1037,33 @@ try {
                 -Message "Microsoft additionally returned the read-only scopes $($additionalGraphScopes -join ', '). The exporter does not use them."
         }
     }
+    elseif ($UseMgGraphSession) {
+        $mgGraphSession = Get-SnapshotMgGraphSession -TenantId $TenantId -Environment $GraphEnvironment -RequiredScopes $requiredScopes.ToArray()
+        $graphAuthenticationMode = 'mg-graph-session'
+        Write-CollectorInfo -Message "Using the existing Microsoft Graph PowerShell session for tenant $TenantId in cloud $GraphEnvironment (module version $($mgGraphSession.ModuleVersion))."
+        if (-not $mgGraphSession.ScopesReported) {
+            Write-CollectorWarning -Message "The Microsoft Graph PowerShell session reports no scopes, so they cannot be checked in advance. This export needs $($requiredScopes -join ', ')."
+        }
+        elseif ($mgGraphSession.MissingScopes.Count -gt 0) {
+            Write-CollectorWarning -Message "The Microsoft Graph PowerShell session does not list the scopes $($mgGraphSession.MissingScopes -join ', '). Microsoft Graph decides on every request; if it denies access, sign in with: $($mgGraphSession.ConnectCommand)"
+        }
+        if ($mgGraphSession.WriteCapableScopes.Count -gt 0) {
+            $shownScopes = @($mgGraphSession.WriteCapableScopes | Select-Object -First 10 | ForEach-Object { ConvertTo-ConsoleText -Text $_ }) -join ', '
+            if ($mgGraphSession.WriteCapableScopes.Count -gt 10) {
+                $shownScopes += " and $($mgGraphSession.WriteCapableScopes.Count - 10) more"
+            }
+            Write-CollectorWarning -Message "The Microsoft Graph PowerShell session holds scopes that are not provably read-only: $shownScopes. The exporter sends only its allowlisted read requests, but a session with read scopes only is recommended."
+        }
+    }
     else {
         $effectiveGraphAccessToken = $GraphAccessToken
     }
-    $graphRequestInvoker = New-GraphRequestInvoker -AccessToken $effectiveGraphAccessToken -GraphEndpoint $graphEndpoint @httpInvokerParameters
+    $graphRequestInvoker = if ($null -ne $mgGraphSession) {
+        New-GraphRequestInvoker -SessionRequestCommand $mgGraphSession.RequestCommand -GraphEndpoint $graphEndpoint
+    }
+    else {
+        New-GraphRequestInvoker -AccessToken $effectiveGraphAccessToken -GraphEndpoint $graphEndpoint @httpInvokerParameters
+    }
 
     # The tenant probe runs on its own budget so that an interactive MDE
     # sign-in does not consume the collection time. Its consumption is
@@ -763,6 +1098,17 @@ try {
             Write-Host '  Scope verification: every required scope is present in the Microsoft identity token response.'
             if ($additionalGraphScopes.Count -gt 0) {
                 Write-Host "  Additional read-only scopes: $($additionalGraphScopes -join ', ')"
+            }
+        }
+        elseif ($graphAuthenticationMode -eq 'mg-graph-session') {
+            if (-not $mgGraphSession.ScopesReported) {
+                Write-Host '  Scope verification: the session reports no scopes; the scopes above remain unverified until the RBAC reads succeed.'
+            }
+            elseif ($mgGraphSession.MissingScopes.Count -gt 0) {
+                Write-Host "  Scope verification: the session does not list $($mgGraphSession.MissingScopes -join ', '); these scopes remain unverified until the RBAC reads succeed."
+            }
+            else {
+                Write-Host '  Scope verification: the session lists every required scope or a documented higher-privileged one; the RBAC reads themselves were not tested.'
             }
         }
         else {
@@ -821,11 +1167,6 @@ try {
 
     if ($GraphEnvironment -ne 'Global') {
         Write-CollectorWarning -Message "Microsoft documents the Defender custom app scopes (customAppScopes) as unavailable in cloud $GraphEnvironment. If the endpoint returns no data, the snapshot remains partial and non-authoritative."
-    }
-
-    if ([string]::IsNullOrWhiteSpace($OutFile)) {
-        $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
-        $OutFile = Join-Path (Get-Location).ProviderPath "defender-rbac-snapshot-$($TenantId.ToString())-$stamp.json"
     }
 
     $snapshotStarted = [datetime]::UtcNow
@@ -972,16 +1313,7 @@ try {
         @(
             foreach ($assignmentCollection in @('defenderRoleAssignments', 'entraRoleAssignments', 'pimActiveInstances', 'pimEligibleInstances')) {
                 foreach ($assignment in @($data[$assignmentCollection])) {
-                    $payload = Get-RecordPropertyValue -InputObject $assignment -Name 'payload'
-                    foreach ($principalId in @(Get-RecordPropertyValue -InputObject $payload -Name 'principalIds')) {
-                        if (-not [string]::IsNullOrWhiteSpace([string] $principalId)) {
-                            [string] $principalId
-                        }
-                    }
-                    $singlePrincipalId = [string] (Get-RecordPropertyValue -InputObject $payload -Name 'principalId')
-                    if (-not [string]::IsNullOrWhiteSpace($singlePrincipalId)) {
-                        $singlePrincipalId
-                    }
+                    Get-AssignmentPrincipalIds -Payload (Get-RecordPropertyValue -InputObject $assignment -Name 'payload')
                 }
             }
         ) | Sort-Object -Unique
@@ -989,10 +1321,12 @@ try {
 
     $principalIds = [System.Collections.Generic.List[string]]::new()
     $principalIdSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $principalFindings = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($principalId in $allPrincipalIds) {
         $parsedPrincipalId = [guid]::Empty
         if (-not [guid]::TryParse([string] $principalId, [ref] $parsedPrincipalId)) {
             Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-id-invalid' -Message "Principal ID $principalId is not a GUID and was not sent to Microsoft Graph." | Out-Null
+            $principalFindings[[string] $principalId] = 'graph.principal-id-invalid'
             continue
         }
         if ($principalIdSet.Add($parsedPrincipalId.ToString())) {
@@ -1002,19 +1336,22 @@ try {
 
     $resolvedPrincipalIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $checkedPrincipalIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $partnerCheckedIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $partnerCheckFailureCode = $null
     $principalTransportFailures = 0
-    foreach ($batchPass in @('untyped', 'typed')) {
+    foreach ($batchPass in @('untyped', 'typed', 'partner')) {
         # An if statement unrolls its output, so the array is rebuilt with @().
         # Some tenants contain principal types that Graph returns incompletely
         # from an untyped getByIds call. The typed pass retries only the missing
         # IDs with the documented user, group and servicePrincipal types before
-        # placeholders are recorded.
+        # placeholders are recorded. Graph excludes references to partner
+        # organizations (CSP, GDAP) from every search that does not name their
+        # type, so the last pass asks for them before an ID counts as not found.
         $passIds = @(
-            if ($batchPass -eq 'untyped') {
-                $principalIds
-            }
-            else {
-                $principalIds | Where-Object { -not $resolvedPrincipalIds.Contains($_) }
+            switch ($batchPass) {
+                'untyped' { $principalIds }
+                'typed' { $principalIds | Where-Object { -not $resolvedPrincipalIds.Contains($_) } }
+                'partner' { $principalIds | Where-Object { $checkedPrincipalIds.Contains($_) -and -not $resolvedPrincipalIds.Contains($_) } }
             }
         )
         for ($offset = 0; $offset -lt $passIds.Count; $offset += 1000) {
@@ -1027,7 +1364,7 @@ try {
             else {
                 [ordered]@{
                     ids = $batch
-                    types = @('user', 'group', 'servicePrincipal')
+                    types = if ($batchPass -eq 'typed') { @('user', 'group', 'servicePrincipal') } else { , @('directoryObjectPartnerReference') }
                 }
             }
             try {
@@ -1038,7 +1375,14 @@ try {
                     -RequestInvoker $graphRequestInvoker `
                     -ExportBudget $exportBudget
                 foreach ($checkedId in $batch) { [void] $checkedPrincipalIds.Add([string] $checkedId) }
-                $resultName = if ($batchPass -eq 'untyped') { 'principals' } else { 'principals-typed-fallback' }
+                if ($batchPass -eq 'partner') {
+                    foreach ($checkedId in $batch) { [void] $partnerCheckedIds.Add([string] $checkedId) }
+                }
+                $resultName = switch ($batchPass) {
+                    'untyped' { 'principals' }
+                    'typed' { 'principals-typed-fallback' }
+                    'partner' { 'principals-partner-references' }
+                }
                 Add-GraphResultToSource -Source $entraSource -Result $principalResult -CollectionName $resultName
                 $principalTransformationIndex = 0L
                 foreach ($payload in @($principalResult.Items)) {
@@ -1066,12 +1410,19 @@ try {
                 }
             }
             catch {
+                if ($batchPass -eq 'partner' -and (Test-ToleratedPartnerCheckException -Exception $_.Exception)) {
+                    # The directory already answered for these IDs; the partner
+                    # check only refines that finding. A tenant or cloud that
+                    # rejects it once rejects every batch.
+                    $partnerCheckFailureCode = Get-CollectionErrorCode -Exception $_.Exception -Fallback 'graph.request-failed'
+                    break
+                }
                 if ((Test-AuthorizationGraphException -Exception $_.Exception) -or
                     ((Test-FatalGraphException -Exception $_.Exception) -and -not $AllowPartial)) {
                     throw
                 }
                 $principalTransportFailures += 1
-                if ($batchPass -eq 'untyped') {
+                if ($batchPass -ne 'typed') {
                     Add-CollectionFailureToSource -Source $entraSource -Exception $_.Exception -Fallback 'graph.principal-batch-failed' -Message $_.Exception.Message
                 }
                 else {
@@ -1084,7 +1435,11 @@ try {
 
     foreach ($missingId in @($principalIds | Where-Object { -not $resolvedPrincipalIds.Contains($_) })) {
         if ($checkedPrincipalIds.Contains([string] $missingId)) {
-            Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-not-found' -Message "Principal $missingId was checked successfully but Graph returned no directory object. The assignment is retained for review." | Out-Null
+            $partnerCheckNote = if ($partnerCheckFailureCode -and -not $partnerCheckedIds.Contains([string] $missingId)) {
+                " The additional check for partner-organization objects was not possible ($partnerCheckFailureCode)."
+            }
+            Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-not-found' -Message "Principal $missingId was checked successfully but Graph returned no directory object. The assignment is retained for review.$partnerCheckNote" | Out-Null
+            $principalFindings[[string] $missingId] = 'graph.principal-not-found'
         }
         else {
             Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-unchecked' -Message "Principal $missingId could not be checked because every applicable request failed before a Graph result was available. No not-found claim is made." | Out-Null
@@ -1095,20 +1450,20 @@ try {
     }
     Complete-SnapshotSource -Source $entraSource -CompletedAt ([datetime]::UtcNow) | Out-Null
 
+    $hiddenGroups = [System.Collections.Generic.List[object]]::new()
     if ($IncludeGroupMembers) {
-        $groupIds = @(
-            @(
+        $groups = [System.Collections.Generic.List[object]]::new()
+        $queuedGroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($group in @(
                 foreach ($principal in @($data.principals)) {
                     $payload = Get-RecordPropertyValue -InputObject $principal -Name 'payload'
-                    $odataType = [string] (Get-RecordPropertyValue -InputObject $payload -Name '@odata.type')
-                    if ($odataType -match '(?i)\.group$') {
-                        [string] (Get-RecordPropertyValue -InputObject $payload -Name 'id')
-                    }
+                    if (Test-GroupPayload -Payload $payload) { New-GroupReadRequest -Payload $payload }
                 }
-            ) | Where-Object { $_ } | Sort-Object -Unique
-        )
+            ) | Sort-Object -Property Id) {
+            if ($group.Id -and $queuedGroupIds.Add($group.Id)) { $groups.Add($group) }
+        }
 
-        if ($groupIds.Count -gt 0) {
+        if ($groups.Count -gt 0) {
             Write-CollectorInfo -Message 'Reading transitive group members.'
             $groupSource = New-SnapshotSource `
                 -Id 'entra-groups' `
@@ -1123,11 +1478,19 @@ try {
                 [void] $knownPrincipalIds.Add([string] (Get-RecordPropertyValue -InputObject $known -Name 'sourceId'))
             }
 
-            foreach ($groupId in $groupIds) {
+            # A nested group with hidden membership joins the list while it is
+            # read: the members that its parent group reports can lack its own.
+            for ($groupIndex = 0; $groupIndex -lt $groups.Count; $groupIndex += 1) {
+                $group = $groups[$groupIndex]
+                $groupId = $group.Id
                 try {
                     $memberUri = "$graphEndpoint/v1.0/groups/$groupId/transitiveMembers"
                     $memberResult = Invoke-GraphCollection -Uri $memberUri -RequestInvoker $graphRequestInvoker -ExportBudget $exportBudget
-                    Add-GraphResultToSource -Source $groupSource -Result $memberResult -CollectionName 'groupMemberships'
+                    Add-GraphResultToSource -Source $groupSource -Result $memberResult -CollectionName 'groupMemberships' -IgnoreDuplicateIds
+                    if ($group.HiddenMembership -and $memberResult.Items.Count -eq 0) {
+                        Add-HiddenGroupFinding -Source $groupSource -Group $group
+                        continue
+                    }
                     $memberIds = [System.Collections.Generic.List[string]]::new()
                     $rawMembers = [System.Collections.Generic.List[object]]::new()
                     $memberTransformationIndex = 0L
@@ -1139,6 +1502,10 @@ try {
                         $protectedMember = Get-ProtectedPayload -Payload $member
                         $memberIds.Add($memberId)
                         $rawMembers.Add($protectedMember)
+                        if (Test-GroupPayload -Payload $protectedMember) {
+                            $nestedGroup = New-GroupReadRequest -Payload $protectedMember -Nested
+                            if ($nestedGroup.HiddenMembership -and $queuedGroupIds.Add($nestedGroup.Id)) { $groups.Add($nestedGroup) }
+                        }
                         if ($knownPrincipalIds.Add($memberId)) {
                             $data.principals.Add(
                                 (New-SnapshotEntity -SourceId $memberId -SourceKind 'graph-groups' -CapturedAt ([datetime]::UtcNow) -Payload $protectedMember)
@@ -1157,6 +1524,11 @@ try {
                     )
                 }
                 catch {
+                    if ($group.Nested -and (Get-ExceptionStatusCode -Exception $_.Exception) -eq 403) {
+                        # The assigned parent group was read; only this detail is hidden.
+                        Add-HiddenGroupFinding -Source $groupSource -Group $group
+                        continue
+                    }
                     if (Test-CollectionFailureIsFatal -Exception $_.Exception -Criticality Optional) {
                         throw
                     }
@@ -1268,26 +1640,37 @@ try {
         -Data $data `
         -CapturedAt $snapshotStarted `
         -PublishedAt $publishedAt
-    # A missing PIM license is a tenant capability, not a failed read. In the
-    # implicit PIM part of EffectiveAccess/Full it therefore does not block the
-    # file; the snapshot stays explicitly partial and the console says so.
-    $acceptedUnavailableSourceIds = @(
-        if ($pimLicenseMissing -and -not $pimRequestedExplicitly) {
-            foreach ($pimSource in $pimSources) {
-                $pimErrorCodes = @($pimSource.errors | ForEach-Object { $_.code })
-                if ($pimErrorCodes.Count -gt 0 -and @($pimErrorCodes | Where-Object { $_ -ne 'graph.pim-license-required' }).Count -eq 0) {
-                    $pimSource.id
-                }
+    # Some error entries are findings about the tenant, not failed reads, and do
+    # not block the file: an assigned principal that the directory does not know
+    # (or whose ID cannot name a directory object at all), a group that hides
+    # its members and, in the implicit PIM part of EffectiveAccess/Full, a missing
+    # PIM license. The snapshot stays explicitly partial and the console says so.
+    $acceptedFindingCodes = @{
+        'entra-directory' = @('graph.principal-not-found', 'graph.principal-id-invalid')
+        'entra-groups' = @('graph.group-members-hidden')
+    }
+    if ($pimLicenseMissing -and -not $pimRequestedExplicitly) {
+        foreach ($pimSource in $pimSources) {
+            $acceptedFindingCodes[[string] $pimSource.id] = @('graph.pim-license-required')
+        }
+    }
+    $blockingSources = @(
+        foreach ($source in $sources) {
+            $acceptedCodes = @($acceptedFindingCodes[[string] $source.id])
+            $sourceErrors = @($source.errors)
+            $blockingErrors = @($sourceErrors | Where-Object { $_.code -notin $acceptedCodes })
+            if ($blockingErrors.Count -gt 0 -or ($source.status -ne 'complete' -and $sourceErrors.Count -eq 0)) {
+                [pscustomobject]@{ Id = [string] $source.id; Status = [string] $source.status; Errors = $blockingErrors }
             }
         }
     )
-    $blockingSources = @($sources | Where-Object {
-            ($_.status -ne 'complete' -or @($_.errors).Count -gt 0) -and $_.id -notin $acceptedUnavailableSourceIds
-        })
     if ($blockingSources.Count -gt 0 -and -not $AllowPartial) {
+        Write-BlockingSourceErrors -BlockingSources $blockingSources
         $failedSources = @($blockingSources | ForEach-Object {
-                $firstCode = @($_.errors | ForEach-Object { $_.code }) | Select-Object -First 1
-                if ($firstCode) { "$($_.id): $($_.status), $firstCode" } else { "$($_.id): $($_.status)" }
+                $codes = @($_.Errors | Group-Object -Property { $_.code } | ForEach-Object {
+                        if ($_.Count -gt 1) { "$($_.Name) x$($_.Count)" } else { $_.Name }
+                    })
+                "$($_.Id): $(@($_.Status) + $codes -join ', ')"
             }) -join '; '
         throw [System.InvalidOperationException]::new("Snapshot collection is incomplete ($failedSources). No file was written. Fix the source failures or repeat with -AllowPartial to create an explicitly non-authoritative recovery snapshot.")
     }
@@ -1326,7 +1709,7 @@ try {
         Write-Host "  Entra roles: $(@($data.entraRoleDefinitions).Count) definitions, $(@($data.entraRoleAssignments).Count) assignments"
     }
     if ($IncludePim) {
-        Write-Host "  PIM: $(@($data.pimActiveInstances).Count) active, $(@($data.pimEligibleInstances).Count) eligible"
+        Write-Host "  PIM (Entra directory roles): $(@($data.pimActiveInstances).Count) active, $(@($data.pimEligibleInstances).Count) eligible"
     }
     if ($IncludeMdeMachines) {
         $mdeObservationCount = @($data.deviceGroupObservations | Where-Object { $_.sourceKind -eq 'mde-machines' }).Count
@@ -1343,8 +1726,17 @@ try {
     Write-Host "  Analysis profile: $AnalysisProfile"
     Write-Host "  Export budget: $($exportBudget.Requests)/$($exportBudget.MaxRequests) requests, $($exportBudget.ResponseBytes)/$($exportBudget.MaxResponseBytes) Bytes"
     Write-Host "  Content hash: $($snapshot.contentHash)"
+    if ($principalFindings.Count -gt 0) {
+        Write-PrincipalFindingSummary -Findings $principalFindings -Data $data -PartnerCheckFailureCode $partnerCheckFailureCode
+    }
+    if ($hiddenGroups.Count -gt 0) {
+        Write-HiddenGroupSummary -Groups $hiddenGroups.ToArray()
+    }
     Write-Host ''
-    Write-Host 'Next: open the application, go to "Data import and output", choose "Refresh data state" on the card "Current data state" and select this file.'
+    $importLimitWarning = Get-SnapshotImportLimitWarning -Path $writtenPath -PrincipalCount (@($data.principals).Count + $principalFindings.Count)
+    if ($importLimitWarning) {
+        Write-CollectorWarning -Message $importLimitWarning
+    }
     if ($snapshot.status -ne 'complete') {
         Write-CollectorWarning -Message 'The snapshot is partial and non-authoritative. Missing entries must not be treated as deletions.'
     }
@@ -1354,12 +1746,20 @@ try {
     if (-not $DeviceGroupCsv) {
         Write-CollectorWarning -Message 'Device-group rules, rank, remediation level and access list have no public API path. Capture them in the Microsoft Defender portal under Settings > Endpoints > Permissions > Device groups (https://security.microsoft.com/securitysettings/endpoints/machine_groups) and add them with -DeviceGroupCsv.'
     }
-    Write-CollectorInfo -Message 'Next step: in the workbench, choose Edit and import the file under Data import and output.'
+    Write-Host 'Next: open the application, go to "Data import and output", choose "Refresh data state" on the card "Current data state" and select this file.'
 }
 catch {
     # Write-Error would itself become a terminating error under
     # $ErrorActionPreference = 'Stop' and skip the documented exit code.
-    Write-Error -Message "Snapshot export failed: $($_.Exception.Message)" -ErrorAction Continue
+    $failureMessage = $_.Exception.Message
+    if ($null -ne $mgGraphSession -and (Get-ExceptionStatusCode -Exception $_.Exception) -in @(401, 403)) {
+        $connectCommand = $mgGraphSession.ConnectCommand
+        if ($failureMessage.Contains('Member.Read.Hidden')) {
+            $connectCommand = $connectCommand -replace '(?<= -Scopes )\S+', '$0,Member.Read.Hidden'
+        }
+        $failureMessage += " Sign in again with: $connectCommand"
+    }
+    Write-Error -Message "Snapshot export failed: $failureMessage" -ErrorAction Continue
     exit 1
 }
 finally {

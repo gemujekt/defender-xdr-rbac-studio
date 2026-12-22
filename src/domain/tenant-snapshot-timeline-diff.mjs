@@ -1,5 +1,5 @@
 import { canonicalizeJson } from "../infrastructure/integrity/canonical-json.mjs";
-import { TENANT_SNAPSHOT_DATA_COLLECTIONS } from "./tenant-snapshot-semantics.mjs";
+import { TENANT_SNAPSHOT_DATA_COLLECTIONS, snapshotRecordId, snapshotRecordKey } from "./tenant-snapshot-semantics.mjs";
 
 export const TENANT_SNAPSHOT_TIMELINE_DIFF_API_VERSION = "1.0.0";
 
@@ -58,7 +58,8 @@ function indexEntities(snapshot, collection, role, diagnostics) {
       });
       return;
     }
-    if (index.has(sourceId)) {
+    const key = snapshotRecordKey(collection, record, sourceId);
+    if (index.has(key)) {
       diagnostics.push({
         severity: "warning",
         code: "timeline-diff.duplicate-source-id",
@@ -66,7 +67,7 @@ function indexEntities(snapshot, collection, role, diagnostics) {
         message: `Duplicate sourceId "${sourceId}"; the later entry replaces the earlier one in the comparison.`
       });
     }
-    index.set(sourceId, asRecord(record.payload) || {});
+    index.set(key, asRecord(record.payload) || {});
   });
   return index;
 }
@@ -187,10 +188,11 @@ export function diffTenantSnapshots({ before, after }) {
     const afterIndex = indexEntities(afterSnapshot, collection, "after", diagnostics);
     const entries = [];
 
-    const allIds = [...new Set([...beforeIndex.keys(), ...afterIndex.keys()])].sort();
-    for (const sourceId of allIds) {
-      const beforePayload = beforeIndex.get(sourceId);
-      const afterPayload = afterIndex.get(sourceId);
+    const allKeys = [...new Set([...beforeIndex.keys(), ...afterIndex.keys()])].sort();
+    for (const key of allKeys) {
+      const sourceId = snapshotRecordId(key);
+      const beforePayload = beforeIndex.get(key);
+      const afterPayload = afterIndex.get(key);
       if (beforePayload === undefined) {
         entries.push({ sourceId, change: "added", label: displayLabel(afterPayload) });
         continue;
@@ -213,7 +215,7 @@ export function diffTenantSnapshots({ before, after }) {
       added: entries.filter(entry => entry.change === "added").length,
       removed: entries.filter(entry => entry.change === "removed").length,
       changed: entries.filter(entry => entry.change === "changed").length,
-      unchanged: allIds.length - entries.length
+      unchanged: allKeys.length - entries.length
     };
     totals.added += counts.added;
     totals.removed += counts.removed;

@@ -191,6 +191,9 @@ jobs:
           & $env:POWERSHELL_7416 -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'
           if ($LASTEXITCODE -ne 0) { throw "Pester failed with exit code $LASTEXITCODE." }
 
+  # macOS is not part of this workflow: GitHub does not always assign a macOS
+  # runner, and a missing runner must not block a release. The CI workflow runs
+  # the same tests on macOS for every commit on main.
   powershell-unix:
     name: PowerShell collector on ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
@@ -207,10 +210,6 @@ jobs:
             label: Linux arm64
             archive: powershell-7.4.16-linux-arm64.tar.gz
             sha256: 9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06
-          - os: macos-15
-            label: macOS arm64
-            archive: powershell-7.4.16-osx-arm64.tar.gz
-            sha256: d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8
     permissions:
       contents: read
     steps:

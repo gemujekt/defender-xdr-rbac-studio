@@ -7,6 +7,146 @@ follows [Keep a Changelog]; released versions follow [Semantic Versioning].
 
 No changes yet.
 
+## 0.4.2 – 2026-12-23
+
+**Files exported with 0.4.0 or 0.4.1 usually cannot be imported. Export again
+with the scripts of 0.4.2.** The older exporter calculated a wrong checksum as
+soon as a text contained certain characters, for example a narrow no-break space
+or an emoji. A role description that Microsoft ships in every tenant contains
+such a character, so practically every export with the default profile is
+affected. The application rejects these files correctly. Neither editing the
+file nor updating only the application helps.
+
+This and the next two problems come from the first run against a real tenant,
+reported by an external tester. The fixes are verified with simulated tenants; a
+complete run against a real tenant is not confirmed yet.
+
+### Fixed: PowerShell exporter
+
+- **Checksum:** the exporter now writes exactly the canonical JSON the
+  application checks (RFC 8785). Shared test vectors keep both sides in step.
+- **Sign-in:** the exporter stopped with "Microsoft identity returned an unsafe
+  device verification URI" when Microsoft sent the sign-in address
+  `login.microsoft.com`. It now accepts the known Microsoft sign-in domains and
+  names the host if it still rejects an address.
+- **Assignments without a directory object:** a single leftover assignment, for
+  example of a deleted account, prevented the whole export with
+  `graph.principal-not-found`. The file is now written, marked as partial, and
+  the console lists each affected ID with its assignments and roles.
+  `-AllowPartial` is not needed for this. Failed or skipped checks still prevent
+  the file.
+- **Partner-organization objects:** the exporter and the collection service now
+  look up missing IDs a third time as partner references (CSP/GDAP), which
+  Microsoft Graph leaves out of its default search.
+- **`-MinimizePersonalData`, aborted exports:** the option stopped every export
+  that includes Entra roles, and exports with an email address at the end of a
+  sentence, with "the snapshot still contains an email or UPN pattern".
+- **`-MinimizePersonalData`, missed names:** user principal names of guests
+  (`…#EXT#@…`) and addresses with some special characters directly before the
+  `@` stayed readable in free text such as descriptions. **Check minimized files
+  you have already shared.** Existing pseudonyms stay the same.
+- **`-MinimizePersonalData`, missed fields:** the network addresses of devices
+  (`ipAddresses`, MAC addresses), the names of directory devices and the names,
+  phone numbers and addresses of organizational contacts stayed in the file.
+  They are now removed or pseudonymized.
+- **Downloaded ZIP on Windows:** the documented command unblocked only the
+  scripts, not the module they need, so the export did not start. The
+  documentation and a new message of the exporter name the correct command.
+- **Groups with hidden membership:** if Microsoft Graph returns no members for
+  such a group, the export records them as unknown and names the group instead
+  of recording an empty group.
+- **Repeated group members:** a member that Microsoft Graph returns twice no
+  longer prevents the file.
+- **Output path:** the exporter checks `-OutFile` before the sign-in and says when
+  it will replace an existing file.
+- **Time correction:** an export no longer stops with "Collection clock moved
+  backwards" when the computer sets its clock back during the run.
+
+### Added: PowerShell exporter
+
+- **Import limits:** the exporter warns if the application cannot import the
+  file because of its size, or if the file is close to the limits.
+- **Script version:** exported files name the version of the scripts that
+  created them (`producer.release`). Before, it was always `1.0.0`.
+- **`-UseMgGraphSession`** uses an existing `Connect-MgGraph` session, for
+  organizations that block device code sign-in through Conditional Access.
+  Tenant and cloud must match; otherwise the exporter stops before the first
+  request and prints the matching `Connect-MgGraph` command. For the device
+  inventory, `-MdeAccessToken` is needed as well.
+- The sign-in prompt says how long the exporter waits and what to do if the
+  browser reports that access is blocked.
+- Rejected sign-ins show the Microsoft error number (`AADSTS…`) and, where it
+  fits, a note on Conditional Access.
+- If an export stops because of incomplete sources, the console lists the
+  errors that caused it.
+
+### Fixed: setup script
+
+- With the Microsoft Graph module, `Initialize-DefenderRbacAccess.ps1` left its
+  sign-in with write permissions in the user profile. It now names these
+  permissions, keeps the session in the PowerShell window and closes it at the
+  end. A Graph PowerShell sign-in you saved earlier has to be renewed afterwards.
+
+### Fixed: data import in the application
+
+- **Entra assignments with PIM data:** Microsoft Graph lists a permanent Entra
+  assignment also among the active PIM assignments. The application treated the
+  two records as a contradiction, showed no access for these roles and could not
+  save the data state. It now joins them.
+- **Ended assignments:** if an Entra role has no assignments any more, a complete
+  data state now ends the access it gave. Before, the last assignment stayed
+  active.
+- **Smaller exports:** if a file lacks PIM, Entra assignment or membership data
+  that the current data state has, the application says so and asks first.
+- **Device groups from the machine inventory:** rank, rule, remediation level and
+  access groups are shown as "Not in this data state" instead of invented
+  values, and they no longer cause findings or prevent saving. The same device
+  group from the inventory and from a portal CSV is joined into one, and the
+  rule text of the CSV is shown as written.
+- **Change review:** objects are no longer reported as changed only because the
+  export has a new time stamp.
+- **Several tenants:** data of another tenant can no longer be added to an
+  existing project in editing mode.
+- **Demo data in the tenant view:** "Refresh data state" kept the roles,
+  accounts and device groups of the demo model, or of another tenant, next to
+  your own data and included them in the analysis. A data state of another tenant
+  now replaces the previous one, which is saved as a local version first.
+  **If you refreshed the demo model with 0.4.1 or older, import the file once in
+  editing mode with "Create new local project from this file".**
+- **Findings:** members of assigned groups are no longer reported one by one as
+  "Review user identity in the model". Users with a direct assignment still are.
+- **Partner objects, devices and organizational contacts** in assigned groups
+  are labelled as such instead of "Group", and their access is not shown as
+  confirmed.
+- **Wrong checksum:** the message names the two possible causes, an edited file
+  or an export with 0.4.1 or older, and what to do in each case.
+- **Large files:** the import reads files up to 32 MB instead of 10 MB. New
+  checks name the limits of 1,000,000 data values and 20,000 assignment targets
+  and group members. Before, everything above 20,000 was lost without a message
+  when the project was loaded again.
+- **Same display name:** two directory objects with the same name, for example
+  a person's regular and admin account, were merged into one assignment target.
+  The directory object ID now decides. **If you work with an imported project,
+  import the data state again.**
+- **Assignments without a directory object** are preselected as placeholders and
+  accepted in one step. They carry the label **Missing object** in the views.
+- **Exported projects** no longer grow with each new import and keep their group
+  membership evidence.
+- Errors are listed before warnings, invalid large files are assessed in
+  seconds instead of up to a minute, and the findings worklist is divided into
+  pages of 50.
+
+### Project
+
+- **Release workflow:** a release no longer waits for a macOS runner, because
+  GitHub does not always assign one. The CI workflow still runs the PowerShell
+  tests on macOS. For 0.4.2 they ran on a maintainer's Mac.
+
+### Known limits
+
+- After a refresh of a project from an older version, many group members can
+  appear once as "Changed".
+
 ## 0.4.1 – 2026-12-17
 
 Maintenance release. The application behaves as in 0.4.0 except for the

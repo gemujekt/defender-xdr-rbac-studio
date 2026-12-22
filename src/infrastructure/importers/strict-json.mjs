@@ -19,6 +19,15 @@ export class ForbiddenJsonKeyError extends SyntaxError {
   }
 }
 
+export class JsonValueLimitError extends SyntaxError {
+  constructor(maxValues) {
+    super(`JSON contains more than ${maxValues} values`);
+    this.name = "JsonValueLimitError";
+    this.code = "json.value-limit";
+    this.path = "";
+  }
+}
+
 const JSON_MAX_NESTING = 512;
 const FORBIDDEN_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const pointerToken = value => String(value).replaceAll("~", "~0").replaceAll("/", "~1");
@@ -28,11 +37,13 @@ const isJsonWhitespace = character => character === " " || character === "\t" ||
 /**
  * Parses untrusted JSON without letting JSON.parse silently collapse duplicate
  * object members. Literal and escaped spellings of the same decoded key are
- * treated as duplicates at every nesting level.
+ * treated as duplicates at every nesting level. `maxValues` bounds the number
+ * of values before anything is allocated for them.
  */
-export function parseJsonRejectingDuplicateKeys(text) {
+export function parseJsonRejectingDuplicateKeys(text, { maxValues = Number.POSITIVE_INFINITY } = {}) {
   if (typeof text !== "string") throw new TypeError("JSON input must be a string");
   let index = 0;
+  let values = 0;
 
   const syntaxError = message => {
     const error = new SyntaxError(`${message} at character ${index}`);
@@ -86,6 +97,8 @@ export function parseJsonRejectingDuplicateKeys(text) {
     }
   };
   const parseValue = (path, depth) => {
+    values += 1;
+    if (values > maxValues) throw new JsonValueLimitError(maxValues);
     if (depth > JSON_MAX_NESTING) syntaxError(`JSON exceeds the ${JSON_MAX_NESTING} level nesting limit`);
     skipWhitespace();
     const character = text[index];

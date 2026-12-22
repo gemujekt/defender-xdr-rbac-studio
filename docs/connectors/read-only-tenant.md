@@ -1,6 +1,6 @@
 # Live tenant connection in read-only mode
 
-Updated: 6 December 2026
+Updated: 23 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -92,7 +92,7 @@ The Defender provider still exists only in Graph beta. The result is recorded in
 | Entra assignments | `/roleManagement/directory/roleAssignments` | Graph v1.0 | `RoleManagement.Read.Directory` | stable, `$select/$expand/$filter` |
 | PIM active instances | `/roleManagement/directory/roleAssignmentScheduleInstances` | Graph v1.0 | `RoleAssignmentSchedule.Read.Directory` or `RoleManagement.Read.Directory`; license Entra ID P2 or Entra ID Governance | store separately from direct assignments |
 | PIM eligible instances | `/roleManagement/directory/roleEligibilityScheduleInstances` | Graph v1.0 | `RoleEligibilitySchedule.Read.Directory` or `RoleManagement.Read.Directory`; license as above | eligibility is not active access |
-| Referenced directory objects | `POST /directoryObjects/getByIds` | Graph v1.0 | `Directory.Read.All` | only already referenced IDs, at most 1,000 per batch; typed fallback only for unresolved IDs; objects that were not requested are discarded |
+| Referenced directory objects | `POST /directoryObjects/getByIds` | Graph v1.0 | `Directory.Read.All` | only already referenced IDs, at most 1,000 per batch; typed fallback only for unresolved IDs, at last as partner references (`directoryObjectPartnerReference`); objects that were not requested are discarded |
 | Transitive group members | `/groups/{id}/transitiveMembers?$top=999` | Graph v1.0 | `GroupMember.Read.All` or `Directory.Read.All`; additionally `Member.Read.Hidden` for groups with hidden membership | resolve nested groups completely; fall back to no `$top` on HTTP 400 |
 | Tenant metadata | `/organization` | Graph v1.0 | `Organization.Read.All` or `Directory.Read.All` | name and verified domains; also serves as read evidence for the `entra-directory` source, even for a tenant without assignments |
 | MDE devices | `https://api.security.microsoft.com/api/machines` | Defender for Endpoint API (WindowsDefenderATP), token resource `https://api.securitycenter.microsoft.com` | `Machine.Read.All` | returns `rbacGroupId` and `rbacGroupName`, among others; HTTP 404 on the first page counts as an empty inventory |
@@ -200,7 +200,7 @@ The collection service `npm run sync:tenant` implements these rules with the fol
 - **Polling interval:** 15 minutes (`--poll-interval-ms`), maximum runtime 8 minutes (`--max-run-duration-ms`).
 - **Freshness:** A data state counts as fresh until the polling interval plus the maximum runtime plus 5 minutes after its capture, so 28 minutes with the default values.
 - **Failed runs:** Every failed run is recorded in the store (`lastOutcome: "failure"`, `consecutiveFailures`, `lastError` with code and message, `nextAttemptAt`). The delay starts at 30 seconds, doubles with each further failure up to at most one hour and spreads by ±20%. If a failed run cannot be stored, for example because the store or the lock is unavailable, the running service waits locally with a growing delay up to the polling interval.
-- **Partial states:** A partial state is published but carries no deletion authority. `lastError` names the incomplete sources, for example “Partial state without deletion authority. Incomplete sources: mde-machines: access denied (mde.http-403).” The first retry follows after `--partial-retry-ms` (default 1 minute). If the cause stays the same (`partialSignature`), the delay doubles up to the polling interval; `consecutivePartialRuns` counts these runs. An unchanged replay in between does not reset the escalation; a complete or failed run does.
+- **Partial states:** A partial state is published but carries no deletion authority. `lastError` names the incomplete sources, for example “Partial state without deletion authority. Incomplete sources: mde-machines: access denied (mde.http-403).” The first retry follows after `--partial-retry-ms` (default 1 minute). If the cause stays the same (`partialSignature`), the delay doubles up to the polling interval; `consecutivePartialRuns` counts these runs. An unchanged replay in between does not reset the escalation; a complete or failed run does. An assignment whose target has no directory object (`graph.principal-not-found`) keeps every run partial until the assignment is removed in the tenant; the last complete state then no longer advances.
 - **Results:** `published` (new state), `unchanged` (identical replay), `not-due`, `busy` (another run holds the lock) and `failed`. The exit code is 0 for a run that was executed or not due, 1 for a failed run and 2 for a usage or configuration error.
 
 The store keeps per tenant only the last state and the last complete state, plus the deviation from the previous run; superseded revisions are cleaned up. It writes compactly and stores structurally identical data states only once (encoding `snapshot-refs-v1`).

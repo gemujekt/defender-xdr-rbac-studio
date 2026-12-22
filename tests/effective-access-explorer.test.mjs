@@ -503,6 +503,12 @@ assert.ok(aclReport.diagnostics.some(item => item.code === "device-acl-unavailab
 assert.ok(!aclReport.paths.some(path => path.deviceGroups.some(link => link.deviceGroup.id === "device-open")));
 assert.ok(result.paths.some(path => path.deviceGroups.some(link => link.deviceGroup.id === "device-open")), "explicit empty ACL remains an open correlation");
 
+const observedOnly = observedProject();
+observedOnly.deviceGroups.find(group => group.id === "device-open").evidenceKind = "device-observation";
+const observedOnlyReport = exploreEffectiveAccess(observedOnly, query);
+assert.ok(observedOnlyReport.diagnostics.some(item => item.code === "device-acl-unavailable"));
+assert.ok(!observedOnlyReport.paths.some(path => path.deviceGroups.some(link => link.deviceGroup.id === "device-open")), "the machine inventory does not state an open ACL");
+
 const exactEnd = temporalProject();
 const endingReport = exploreEffectiveAccess(exactEnd, { principalId: "group-time", asOf: "2026-07-19T14:00:00.000Z", membershipComplete: true });
 assert.equal(endingReport.paths.find(path => path.assignment.id === "active").activity.status, "inactive", "validity uses [start, end), without a final instant of phantom access");
@@ -522,6 +528,15 @@ const serviceReport = exploreEffectiveAccess(serviceIdentity, query);
 assert.equal(serviceReport.principal.type, "servicePrincipal");
 assert.equal(serviceReport.summary.confirmedPathCount, 0, "legacy group encoding must not certify a service identity");
 assert.ok(serviceReport.paths.every(path => path.effect === "possible"));
+
+for (const [objectType, type] of [["directoryObjectPartnerReference", "partnerReference"], ["orgContact", "orgContact"], ["device", "device"]]) {
+  const project = observedProject();
+  project.principals[0].type = "group";
+  project.principals[0].objectType = `#microsoft.graph.${objectType}`;
+  const report = exploreEffectiveAccess(project, query);
+  assert.equal(report.principal.type, type);
+  assert.equal(report.summary.confirmedPathCount, 0, `legacy group encoding must not certify an object of type ${objectType}`);
+}
 
 const unresolvedNoAccess = observedProject();
 unresolvedNoAccess.principals[0].unresolved = true;

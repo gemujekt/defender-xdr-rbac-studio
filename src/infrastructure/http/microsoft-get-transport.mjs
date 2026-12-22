@@ -119,7 +119,7 @@ export const MICROSOFT_DIRECTORY_OBJECTS_BY_IDS_ENDPOINT = deepFreeze({
   url: "https://graph.microsoft.com/v1.0/directoryObjects/getByIds",
   method: "POST",
   maxIds: 1_000,
-  allowedTypes: ["user", "group", "servicePrincipal"]
+  allowedTypes: ["user", "group", "servicePrincipal", "directoryObjectPartnerReference"]
 });
 
 const ERROR_MESSAGES = Object.freeze({

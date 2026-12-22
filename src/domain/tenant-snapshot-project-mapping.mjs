@@ -13,6 +13,24 @@ export const DEVICE_EVIDENCE_KINDS = Object.freeze({
 const OBSERVATION_ONLY_DESCRIPTION =
   "Observed from the device inventory. Rules, rank, remediation level, and access groups have no public API path and must be added as portal evidence.";
 
+/**
+ * Names the settings of a device group that the data state does not contain.
+ * Every group except the default group has a rank, so an empty rank is always
+ * unknown. An empty remediation level is unknown for each group that comes from
+ * a tenant data state, and so are empty rules, because only the default group
+ * has none. For a group known only from the machine inventory, empty access
+ * groups mean "unknown" as well, never "none".
+ */
+export function unknownDeviceGroupFields(group) {
+  const observedOnly = group?.evidenceKind === DEVICE_EVIDENCE_KINDS.OBSERVATION;
+  return [
+    ...(group && (group.rank === null || group.rank === undefined) && group.isDefault !== true ? ["rank"] : []),
+    ...(group?.evidenceKind && group.isDefault !== true && !asArray(group.rules).length && !trimmed(group.rulesText) ? ["rules"] : []),
+    ...(group?.evidenceKind && !trimmed(group.remediation) ? ["remediation"] : []),
+    ...(observedOnly && !asArray(group.accessGroupIds).length ? ["accessGroupIds"] : [])
+  ];
+}
+
 const UNASSIGNED_DEVICE_GROUP_ID = "0";
 const DEVICE_GROUP_ID_FIELDS = Object.freeze(["rbacGroupId", "machineGroupId", "deviceGroupId"]);
 
@@ -53,13 +71,18 @@ function observationKey(payload) {
   return deviceGroupKey(payload);
 }
 
-function observationName(payload, key) {
+function declaredName(payload) {
   const candidates = [payload?.name, payload?.displayName, payload?.rbacGroupName, payload?.groupName, payload?.Name, payload?.["Group name"]];
   for (const candidate of candidates) {
     const label = trimmed(candidate);
     if (label) return label;
   }
-  return `Device scope ${key}`;
+  return "";
+}
+
+// Compared like the names in the project check, which must be unique.
+function deviceGroupNameKey(name) {
+  return trimmed(name).normalize("NFKC").replace(/\s+/gu, " ").toLowerCase();
 }
 
 function normalizedRank(value) {
@@ -106,12 +129,14 @@ function indexDevices(devices) {
  * Maps the observed device evidence of a tenant snapshot to project device
  * groups. Observations prove that a group exists and which devices reference
  * it; they never prove rules, rank, remediation or ACL. Portal evidence keeps
- * whatever it declares. The result is deterministic and ordered by identity.
+ * whatever it declares. A machine record and a portal record of the same group
+ * become one group. The result is deterministic and ordered by identity.
  */
 export function mapSnapshotDeviceGroups({ deviceGroupObservations = [], devices = [] } = {}) {
   const diagnostics = [];
   const { groups: deviceIndex, unassigned } = indexDevices(devices);
-  const mapped = new Map();
+  const observedGroups = new Map();
+  const portalGroups = new Map();
 
   asArray(deviceGroupObservations).forEach((entity, index) => {
     const payload = entityPayload(entity);
@@ -138,7 +163,7 @@ export function mapSnapshotDeviceGroups({ deviceGroupObservations = [], devices 
     const group = {
       id: key,
       externalId: trimmed(payload.externalId) || trimmed(payload.id) || key,
-      name: observationName(payload, key),
+      name: declaredName(payload) || `Device scope ${key}`,
       description: description || (fromPortal ? "" : OBSERVATION_ONLY_DESCRIPTION),
       rank: normalizedRank(payload.rank),
       rules,
@@ -152,6 +177,9 @@ export function mapSnapshotDeviceGroups({ deviceGroupObservations = [], devices 
       provenance
     };
     if (remediation) group.remediation = remediation;
+    // The portal CSV carries the rule as free text. It is shown as written.
+    if (typeof payload.rules === "string" && trimmed(payload.rules)) group.rulesText = trimmed(payload.rules);
+    const mapped = fromPortal ? portalGroups : observedGroups;
     if (mapped.has(key)) {
       diagnostics.push({ severity: "warning", code: "device-group-observation-duplicate", path, message: `Device scope ${key} occurred more than once; the later observation replaces the earlier one.` });
     }
@@ -161,15 +189,13 @@ export function mapSnapshotDeviceGroups({ deviceGroupObservations = [], devices 
   // Devices may reference a group that no observation declared. The group then
   // still exists in the tenant, so it must stay visible instead of vanishing.
   for (const [key, observed] of deviceIndex) {
-    if (mapped.has(key)) {
-      const group = mapped.get(key);
-      if (group.evidenceKind === DEVICE_EVIDENCE_KINDS.PORTAL && observed.deviceIds.size) {
-        group.evidenceKind = DEVICE_EVIDENCE_KINDS.MIXED;
-      }
+    if (observedGroups.has(key)) continue;
+    if (portalGroups.has(key)) {
+      if (observed.deviceIds.size) portalGroups.get(key).evidenceKind = DEVICE_EVIDENCE_KINDS.MIXED;
       continue;
     }
     const deviceIds = [...observed.deviceIds].sort();
-    mapped.set(key, {
+    observedGroups.set(key, {
       id: key,
       externalId: key,
       name: observed.name || `Device scope ${key}`,
@@ -192,8 +218,77 @@ export function mapSnapshotDeviceGroups({ deviceGroupObservations = [], devices 
     diagnostics.push({ severity: "info", code: "devices-without-device-group", path: "/data/devices", message: `${unassigned} ${unassigned === 1 ? "device is" : "devices are"} not assigned to a device scope.` });
   }
 
-  const deviceGroups = [...mapped.values()].sort((left, right) => left.id.localeCompare(right.id, "en"));
-  return { deviceGroups, diagnostics };
+  const byId = (left, right) => left.id.localeCompare(right.id, "en");
+  const deviceGroups = [
+    ...joinDeviceGroupRecords(observedGroups, portalGroups, diagnostics).sort(byId),
+    ...[...portalGroups.values()].sort(byId)
+  ];
+  makeDeviceGroupNamesUnique(deviceGroups, diagnostics);
+  return { deviceGroups: deviceGroups.sort(byId), diagnostics };
+}
+
+/**
+ * Joins the machine record and the portal record of one device group: ID and
+ * devices come from the machines, the settings from the portal. The portal
+ * shows no ID, so a portal record may carry one of its own; the name then
+ * identifies the group, but only if it occurs once on each side. Joined
+ * records are removed from `portalGroups`.
+ */
+function joinDeviceGroupRecords(observedGroups, portalGroups, diagnostics) {
+  const partners = new Map();
+  for (const [key, observed] of observedGroups) {
+    const portal = portalGroups.get(key);
+    if (!portal) continue;
+    partners.set(observed, portal);
+    portalGroups.delete(key);
+    const portalName = declaredName(portal.raw), observedName = declaredName(observed.raw);
+    if (!portalName) portal.name = observed.name;
+    else if (observedName && deviceGroupNameKey(portalName) !== deviceGroupNameKey(observedName)) {
+      diagnostics.push({ severity: "warning", code: "device-group-name-differs", path: "/data/deviceGroupObservations", message: `Device scope ${key} is named “${observed.name}” in the machine inventory and “${portal.name}” in the portal record. Both were joined by ID. Check the ID in the portal record.` });
+    }
+  }
+  const openByName = groups => {
+    const index = new Map();
+    for (const group of groups) {
+      const name = deviceGroupNameKey(group.name);
+      index.set(name, [...(index.get(name) || []), group]);
+    }
+    return index;
+  };
+  const openObserved = openByName([...observedGroups.values()].filter(group => !partners.has(group)));
+  for (const [name, portals] of openByName(portalGroups.values())) {
+    const observed = openObserved.get(name) || [];
+    if (observed.length !== 1 || portals.length !== 1) continue;
+    partners.set(observed[0], portals[0]);
+    portalGroups.delete(portals[0].id);
+  }
+  return [...observedGroups.values()].map(observed => {
+    const portal = partners.get(observed);
+    if (!portal) return observed;
+    return {
+      ...portal,
+      id: observed.id,
+      externalId: observed.externalId,
+      deviceIds: observed.deviceIds,
+      deviceCount: observed.deviceCount,
+      evidenceKind: DEVICE_EVIDENCE_KINDS.MIXED,
+      machineRecord: { raw: observed.raw, provenance: observed.provenance }
+    };
+  });
+}
+
+// The project identifies device groups by unique names. Records that cannot be
+// joined without guessing are all kept; the later ones get their ID as a suffix.
+function makeDeviceGroupNamesUnique(groups, diagnostics) {
+  const used = new Set();
+  for (const group of groups) {
+    const name = group.name;
+    while (used.has(deviceGroupNameKey(group.name))) group.name = group.name === name ? `${name} (ID ${group.id})` : `${group.name}*`;
+    used.add(deviceGroupNameKey(group.name));
+    if (group.name !== name) {
+      diagnostics.push({ severity: "warning", code: "device-group-name-ambiguous", path: "/data/deviceGroupObservations", message: `The device scope name “${name}” occurs more than once in the file. The records were not joined; one is shown as “${group.name}”.` });
+    }
+  }
 }
 
 /**
@@ -258,8 +353,122 @@ export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceNam
   return { transitiveMemberships: edges, diagnostics };
 }
 
+/**
+ * Microsoft Graph lists an active directory role assignment twice: as a role
+ * assignment and as a PIM schedule instance whose `roleAssignmentOriginId` is
+ * the ID of that role assignment. Both records describe one assignment. The
+ * schedule instance adds the period and says whether the role was activated.
+ */
+export function joinActiveEntraAssignments(entraAssignments = [], activePimInstances = []) {
+  const records = asArray(entraAssignments).map(assignment => ({ assignment, instance: null, kind: "direct" }));
+  const open = new Map(records.map(record => [trimmed(record.assignment?.id), record]).filter(([id]) => id));
+  const sameReference = (left, right) => trimmed(left).toLowerCase() === trimmed(right).toLowerCase();
+  for (const instance of asArray(activePimInstances)) {
+    const kind = trimmed(instance?.assignmentType).toLowerCase() === "assigned" ? "direct" : "pim-active";
+    const id = [instance?.roleAssignmentOriginId, instance?.id].map(trimmed).find(candidate => {
+      const assignment = open.get(candidate)?.assignment;
+      return assignment
+        && sameReference(assignment.principalId, instance.principalId)
+        && sameReference(assignment.roleDefinitionId, instance.roleDefinitionId);
+    });
+    if (id) {
+      Object.assign(open.get(id), { instance, kind });
+      open.delete(id);
+    } else {
+      records.push({ assignment: instance, instance: null, kind });
+    }
+  }
+  return records;
+}
+
+/**
+ * The project model needs assignment IDs that are unique across all roles.
+ * Repeated IDs get a prefix; `externalId` keeps the ID of the source.
+ */
+export function makeAssignmentIdsUnique(roles = []) {
+  const used = new Set();
+  for (const assignment of asArray(roles).flatMap(role => asArray(role?.assignments))) {
+    const id = trimmed(assignment?.id);
+    if (!id) continue;
+    if (used.has(id)) {
+      const prefixed = `${trimmed(assignment.kind) || trimmed(assignment.assignmentType) || "assignment"}-${id}`;
+      assignment.id = prefixed;
+      for (let suffix = 2; used.has(assignment.id); suffix += 1) assignment.id = `${prefixed}-${suffix}`;
+    }
+    used.add(trimmed(assignment.id));
+  }
+}
+
+const EVIDENCE_COLLECTION_LABELS = Object.freeze({
+  entraRoleAssignments: "Entra role assignments",
+  pimActiveInstances: "Active PIM assignments",
+  pimEligibleInstances: "PIM eligibilities",
+  groupMemberships: "Group memberships"
+});
+const PORTAL_SETTINGS_LABEL = "Portal settings of device scopes (rank, rules, remediation level, access groups)";
+
+/**
+ * Whether the snapshot states every active and eligible directory role
+ * assignment. A tenant without the license for PIM has no PIM assignments, so
+ * the role assignments alone are complete.
+ */
+export function snapshotStatesAllEntraAssignments(snapshot) {
+  const complete = collections => collections.every(collection => collectionSourceStatus(snapshot, collection) === "complete");
+  const pim = ["pimActiveInstances", "pimEligibleInstances"];
+  return complete(["entraRoleDefinitions", "entraRoleAssignments"])
+    && (complete(pim) || pim.every(collection => pimLicenseMissing(snapshot, collection)));
+}
+
+function pimLicenseMissing(snapshot, collection) {
+  const sources = collectionSources(snapshot, collection);
+  return sources.length > 0 && sources.every(source => asArray(source.errors).length > 0
+    && source.errors.every(error => error?.code === "graph.pim-license-required"));
+}
+
+/**
+ * Lists the evidence of the current project that an update could lose: the
+ * update replaces the assignments of every delivered role and all group
+ * memberships as a whole. Evidence is at risk if the snapshot does not state it
+ * completely and either contains fewer records or was complete before.
+ * `incoming` is the snapshot in the form of the project model.
+ */
+export function reducedEvidenceCollections({ project, incoming, snapshot } = {}) {
+  const deliveredRoleIds = new Set(asArray(incoming?.importedEntraRoles).flatMap(roleReferences));
+  const delivered = role => roleReferences(role).some(id => deliveredRoleIds.has(id));
+  const stored = evidenceCounts(project, delivered), received = evidenceCounts(incoming, delivered);
+  const previous = project?.graphImports?.evidence?.snapshot;
+  const portalGroups = groups => asArray(groups).filter(group => [DEVICE_EVIDENCE_KINDS.PORTAL, DEVICE_EVIDENCE_KINDS.MIXED].includes(group?.evidenceKind));
+  const observedIds = new Set(asArray(incoming?.deviceGroups).filter(group => group?.evidenceKind === DEVICE_EVIDENCE_KINDS.OBSERVATION).map(group => group.id));
+  const lostPortalSettings = portalGroups(project?.deviceGroups).filter(group => observedIds.has(group.id)).length;
+  return [...Object.entries(stored)
+    .map(([collection, count]) => ({ collection, label: EVIDENCE_COLLECTION_LABELS[collection], count, status: collectionSourceStatus(snapshot, collection) }))
+    .filter(item => item.count > 0 && item.status !== "complete"
+      && (received[item.collection] < item.count || collectionSourceStatus(previous, item.collection) === "complete")),
+  ...(lostPortalSettings ? [{ collection: "deviceGroupObservations", label: PORTAL_SETTINGS_LABEL, count: lostPortalSettings, status: "missing" }] : [])];
+}
+
+function roleReferences(role) {
+  return [role?.externalId, role?.templateId, role?.id].map(trimmed).filter(Boolean);
+}
+
+function evidenceCounts(project, countsRole) {
+  const assignments = asArray(project?.importedEntraRoles).filter(countsRole).flatMap(role => asArray(role?.assignments));
+  const fromPim = assignment => assignment?.scheduleInstance || assignment?.kind === "pim-active" || trimmed(assignment?.provenance?.sourceKind) === "graph-pim";
+  const active = assignments.filter(assignment => assignment?.kind !== "pim-eligible");
+  return {
+    entraRoleAssignments: active.filter(assignment => assignment?.scheduleInstance || !fromPim(assignment)).length,
+    pimActiveInstances: active.filter(fromPim).length,
+    pimEligibleInstances: assignments.length - active.length,
+    groupMemberships: asArray(project?.graphImports?.evidence?.transitiveMemberships).length
+  };
+}
+
+function collectionSources(snapshot, collection) {
+  return asArray(snapshot?.sources).filter(source => asArray(source?.collections).includes(collection));
+}
+
 function collectionSourceStatus(snapshot, collection) {
-  const sources = asArray(snapshot?.sources).filter(source => asArray(source?.collections).includes(collection));
+  const sources = collectionSources(snapshot, collection);
   if (!sources.length) return "missing";
   return sources.every(source => source?.status === "complete" && asArray(source?.errors).length === 0)
     ? "complete"
@@ -333,10 +542,12 @@ export function evaluateSnapshotFeatureReadiness({
   const principalIds = new Set(safePrincipals.map(principal => trimmed(principal?.id)).filter(Boolean));
   const assignedPrincipalIds = new Set(assignments.flatMap(assignment => asArray(assignment?.principalIds)).map(trimmed).filter(Boolean));
   const missingAssignedPrincipalIds = [...assignedPrincipalIds].filter(id => !principalIds.has(id));
-  const assignedGroupIds = new Set(assignments.flatMap(assignment => asArray(assignment?.principalIds)).filter(id => {
-    const principal = safePrincipals.find(item => item?.id === id);
-    return principal?.type === "group";
-  }));
+  // The type of an unresolved principal is an assumption, so it cannot lack membership evidence.
+  // The project model also stores service principals and partner objects as "group"; they have no members.
+  const isGroup = item => item?.type === "group" && item.unresolved !== true
+    && String(item.objectType ?? item.raw?.["@odata.type"] ?? "group").toLowerCase().includes("group");
+  const groupIds = new Set(safePrincipals.filter(isGroup).map(item => item.id));
+  const assignedGroupIds = new Set(assignments.flatMap(assignment => asArray(assignment?.principalIds)).filter(id => groupIds.has(id)));
   const coveredMembershipGroupIds = new Set(asArray(snapshot?.data?.groupMemberships).map(entity => {
     const payload = entityPayload(entity);
     return trimmed(payload?.groupId) || trimmed(payload?.id) || trimmed(entity?.sourceId);
@@ -361,10 +572,16 @@ export function evaluateSnapshotFeatureReadiness({
   const entraRoleSourcesComplete = !hasEntraEvidence || [entraRoleDefinitionsSource, entraRoleAssignmentsSource, pimActiveSource, pimEligibleSource].every(status => status === "complete" || status === "missing");
   const roleSourcesComplete = roleDefinitionsSource === "complete" && roleAssignmentsSource === "complete" && entraRoleSourcesComplete;
   const roleInventoryReady = roleSourcesComplete && unresolvedRoleDefinitions.length === 0;
+  // A missing source does not limit the delivered roles, but "complete" would hide the gap.
+  const missingEntraSources = hasEntraEvidence
+    ? Object.entries({ entraRoleAssignments: entraRoleAssignmentsSource, pimActiveInstances: pimActiveSource, pimEligibleInstances: pimEligibleSource })
+      .filter(([, status]) => status === "missing").map(([collection]) => EVIDENCE_COLLECTION_LABELS[collection])
+    : [];
+  const missingEntraDetail = missingEntraSources.length ? ` Not contained in the file: ${missingEntraSources.join(", ")}.` : "";
   const roleInventory = allRoles.length
     ? capability("role-inventory", roleInventoryReady ? "ready" : "limited", "Role inventory", roleInventoryReady
-      ? `${countNoun(allRoles.length, "relevant role definition", "relevant role definitions")} and ${countNoun(assignments.length, "assignment", "assignments")} were imported from complete sources.`
-      : `${countNoun(allRoles.length, "relevant role definition", "relevant role definitions")} and ${countNoun(assignments.length, "assignment", "assignments")} were imported. ${unresolvedRoleDefinitions.length ? `${unresolvedRoleDefinitions.length === 1 ? "1 referenced role definition is missing" : `${unresolvedRoleDefinitions.length} referenced role definitions are missing`}${roleSourcesComplete ? "." : ", and at least one role source is incomplete."}` : "At least one role source is incomplete."}`, { roleCount: allRoles.length, defenderRoleCount: safeRoles.length, entraRoleCount: safeEntraRoles.length, assignmentCount: assignments.length, unresolvedRoleDefinitionCount: unresolvedRoleDefinitions.length, roleDefinitionsSource, roleAssignmentsSource, entraRoleDefinitionsSource, entraRoleAssignmentsSource, pimActiveSource, pimEligibleSource })
+      ? `${countNoun(allRoles.length, "relevant role definition", "relevant role definitions")} and ${countNoun(assignments.length, "assignment", "assignments")} were imported${missingEntraDetail ? "." : " from complete sources."}${missingEntraDetail}`
+      : `${countNoun(allRoles.length, "relevant role definition", "relevant role definitions")} and ${countNoun(assignments.length, "assignment", "assignments")} were imported. ${unresolvedRoleDefinitions.length ? `${unresolvedRoleDefinitions.length === 1 ? "1 referenced role definition is missing" : `${unresolvedRoleDefinitions.length} referenced role definitions are missing`}${roleSourcesComplete ? "." : ", and at least one role source is incomplete."}` : "At least one role source is incomplete."}${missingEntraDetail}`, { roleCount: allRoles.length, defenderRoleCount: safeRoles.length, entraRoleCount: safeEntraRoles.length, assignmentCount: assignments.length, unresolvedRoleDefinitionCount: unresolvedRoleDefinitions.length, roleDefinitionsSource, roleAssignmentsSource, entraRoleDefinitionsSource, entraRoleAssignmentsSource, pimActiveSource, pimEligibleSource })
     : capability("role-inventory", "blocked", "Role inventory", "No usable role definition was delivered.", { roleCount: 0, assignmentCount: assignments.length, roleDefinitionsSource, roleAssignmentsSource, entraRoleDefinitionsSource, entraRoleAssignmentsSource });
 
   const permissionMatrix = !allRoles.length
@@ -412,7 +629,11 @@ export function evaluateSnapshotFeatureReadiness({
     { assignedGroupCount: assignedGroupIds.size, coveredGroupCount: coveredMembershipGroupIds.size, uncoveredGroupCount: uncoveredAssignedGroupIds.length, membershipCount: asArray(transitiveMemberships).length, membershipSource }
   );
 
-  const deviceScopes = portalDeviceEvidence
+  // A portal export may cover only some of the groups that the machines name.
+  const observedOnlyCount = asArray(deviceGroups).filter(group => group?.evidenceKind === DEVICE_EVIDENCE_KINDS.OBSERVATION).length;
+  const deviceScopes = portalDeviceEvidence && observedOnlyCount
+    ? capability("device-scopes", "limited", "Device scopes", `${countNoun(observedOnlyCount, "device scope is", "device scopes are")} known only from the machine inventory. Assignment rules, rank, remediation level, and access groups are documented for the other ${asArray(deviceGroups).length - observedOnlyCount}.`, { groupCount: asArray(deviceGroups).length, observedOnlyCount, evidence: "portal" })
+    : portalDeviceEvidence
     ? capability("device-scopes", "ready", "Device scopes", `${asArray(deviceGroups).length === 1 ? "1 device scope is" : `${asArray(deviceGroups).length} device scopes are`} documented by a complete portal export.`, { groupCount: asArray(deviceGroups).length, evidence: "portal" })
     : asArray(deviceGroups).length
       ? capability("device-scopes", "limited", "Device scopes", `${asArray(deviceGroups).length === 1 ? "1 device scope was" : `${asArray(deviceGroups).length} device scopes were`} detected. Assignment rules, rank, remediation level, and access groups are not completely documented without a portal export.`, { groupCount: asArray(deviceGroups).length, evidence: deviceSource })
@@ -449,6 +670,11 @@ export function inferSnapshotWorkloads(roles = [], workloadCatalog = []) {
 }
 
 export default {
+  unknownDeviceGroupFields,
+  joinActiveEntraAssignments,
+  makeAssignmentIdsUnique,
+  snapshotStatesAllEntraAssignments,
+  reducedEvidenceCollections,
   mapSnapshotDeviceGroups,
   mapSnapshotMembershipEvidence,
   evaluateSnapshotFeatureReadiness,

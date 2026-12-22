@@ -2,7 +2,7 @@
 
 As of: 14 December 2026
 
-Applies to: Defender XDR Access Assurance Workbench 0.4.1
+Applies to: Defender XDR Access Assurance Workbench 0.4.2
 
 ## Goal and reliable boundary
 
@@ -565,8 +565,8 @@ new fixture, a new capability or a new versioned definition.
 - Portal-only device group values still require separate evidence.
 - External usability, manual accessibility and design partner evidence is still
   missing.
-- The first run of the CI, release and GitHub Pages workflows on GitHub is
-  pending.
+- A complete run against a real tenant is not confirmed. A first external attempt
+  with version 0.4.1 stopped early; the problems found are fixed in 0.4.2.
 
 These open items do not diminish the value of the tenant-free loop. They define
 precisely which few risks still have to be accepted with a real environment and

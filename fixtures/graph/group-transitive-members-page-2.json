@@ -1,3 +1,31 @@
 {
-  "value": []
+  "value": [
+    {
+      "id": "b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1",
+      "displayName": "Petra Partner",
+      "givenName": "Petra",
+      "surname": "Partner",
+      "jobTitle": "Consultant",
+      "companyName": "Fabrikam",
+      "mail": "petra.partner@fabrikam.example",
+      "mailNickname": "petra.partner",
+      "phones": [
+        { "number": "+49 30 5550100", "type": "mobile" }
+      ],
+      "addresses": [
+        { "city": "Berlin", "countryOrRegion": "Germany", "postalCode": "10115", "street": "Example Street 1" }
+      ],
+      "proxyAddresses": ["SMTP:petra.partner@fabrikam.example"],
+      "@odata.type": "#microsoft.graph.orgContact"
+    },
+    {
+      "id": "d1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1",
+      "deviceId": "d2d2d2d2-d2d2-4d2d-8d2d-d2d2d2d2d2d2",
+      "displayName": "LAP-PETRA-PARTNER",
+      "operatingSystem": "Windows",
+      "operatingSystemVersion": "10.0.26100.1",
+      "trustType": "AzureAd",
+      "@odata.type": "#microsoft.graph.device"
+    }
+  ]
 }

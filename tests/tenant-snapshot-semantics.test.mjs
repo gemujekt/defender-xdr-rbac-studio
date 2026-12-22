@@ -217,6 +217,18 @@ assert.ok(duplicateResult.diagnostics.some(item => item.code === "duplicate-enti
 assert.ok(duplicateResult.diagnostics.some(item => item.code === "duplicate-set-value" && item.path.endsWith("/allowedResourceActions/1")));
 assert.ok(duplicateResult.diagnostics.some(item => item.code === "duplicate-set-value" && item.path === "/tenant/verifiedDomains/1"));
 
+// The machine inventory and the portal may each describe a device group once.
+const deviceGroupRecords = completeSnapshot();
+const portalRecord = wrap("portal-evidence", groupId, { id: groupId, name: "SOC devices", rank: "" });
+deviceGroupRecords.sources.push({ id: "portal", kind: "portal-evidence", collections: ["deviceGroupObservations"], apiVersion: null, endpoint: null, readOnly: true, status: "complete", startedAt: now, completedAt: now, pages: 0, retries: 0, requestIds: [], errors: [] });
+deviceGroupRecords.data.deviceGroupObservations.push(portalRecord);
+const duplicateRecords = () => validateTenantSnapshotSemantics(deviceGroupRecords).diagnostics.filter(item => item.code === "duplicate-entity-source-id").map(item => [item.path, item.message]);
+assert.deepEqual(duplicateRecords(), []);
+deviceGroupRecords.data.deviceGroupObservations.push(structuredClone(portalRecord));
+assert.deepEqual(duplicateRecords(), [["/data/deviceGroupObservations/2/sourceId", "The stable ID 42 occurs more than once in deviceGroupObservations."]]);
+deviceGroupRecords.data.deviceGroupObservations[2] = structuredClone(deviceGroupRecords.data.deviceGroupObservations[0]);
+assert.equal(duplicateRecords().length, 1);
+
 const brokenReferences = completeSnapshot();
 brokenReferences.data.defenderRoleAssignments[0].payload.roleDefinitionId = "missing-role";
 brokenReferences.data.defenderRoleAssignments[0].payload.principalIds = ["missing-principal"];

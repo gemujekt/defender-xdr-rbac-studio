@@ -181,6 +181,16 @@ assert.deepEqual(invalidResult.diagnostics, [
 ]);
 assert.deepEqual(invalid, invalidBefore, "invalid semantic validation must not normalize or discard project data");
 
+// Roles of a tenant are identified by their ID. Equal names are only a warning
+// when every role with this name has its own source ID.
+const sameNameResult = externalIds => validateProjectSemantics({
+  principals: [], deviceGroups: [], importedEntraRoles: [],
+  roles: externalIds.map((externalId, index) => ({ id: `role-${index}`, ...(externalId ? { externalId } : {}), name: "SOC", assignments: [] }))
+});
+assert.deepEqual(sameNameResult(["a", "b"]).diagnostics.map(item => [item.severity, item.code]), [["warning", "duplicate-role-name"]]);
+assert.equal(sameNameResult(["a", "b"]).valid, true);
+for (const externalIds of [["a", "a"], ["a", null], [null, "b"], ["a", "b", "a"]]) assert.equal(sameNameResult(externalIds).valid, false, JSON.stringify(externalIds));
+
 const reordered = Object.fromEntries(Object.entries(invalid).reverse());
 assert.deepEqual(
   validateProjectSemantics(reordered),

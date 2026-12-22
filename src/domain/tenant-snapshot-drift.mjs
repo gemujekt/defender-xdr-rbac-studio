@@ -1,4 +1,4 @@
-import { TENANT_SNAPSHOT_DATA_COLLECTIONS } from "./tenant-snapshot-semantics.mjs";
+import { TENANT_SNAPSHOT_DATA_COLLECTIONS, snapshotRecordId, snapshotRecordKey } from "./tenant-snapshot-semantics.mjs";
 
 export const TENANT_SNAPSHOT_DRIFT_API_VERSION = "1.1.0";
 
@@ -88,8 +88,9 @@ function indexEntities(snapshot, collection) {
   for (const entity of entities) {
     const id = normalizedId(entity?.sourceId ?? entity?.payload?.id ?? entity?.raw?.id);
     if (!id) throw new TypeError(`${collection} contains an entity without a stable sourceId.`);
-    if (result.has(id)) throw new TypeError(`${collection} contains the sourceId ${id} more than once.`);
-    result.set(id, entity);
+    const key = snapshotRecordKey(collection, entity, id);
+    if (result.has(key)) throw new TypeError(`${collection} contains the sourceId ${id} more than once.`);
+    result.set(key, entity);
   }
   return result;
 }
@@ -258,13 +259,14 @@ function compareProviderShapes(previous, current) {
   for (const collection of TENANT_SNAPSHOT_DATA_COLLECTIONS) {
     const beforeEntities = indexEntities(previous, collection);
     const afterEntities = indexEntities(current, collection);
-    const matchedIds = [...beforeEntities.keys()]
-      .filter(entityId => afterEntities.has(entityId))
+    const matchedKeys = [...beforeEntities.keys()]
+      .filter(key => afterEntities.has(key))
       .sort((left, right) => left.localeCompare(right, "en"));
 
-    for (const entityId of matchedIds) {
-      const before = entityShape(beforeEntities.get(entityId));
-      const after = entityShape(afterEntities.get(entityId));
+    for (const key of matchedKeys) {
+      const entityId = snapshotRecordId(key);
+      const before = entityShape(beforeEntities.get(key));
+      const after = entityShape(afterEntities.get(key));
       const pointers = [...new Set([...before.keys(), ...after.keys()])].sort();
       for (const pointer of pointers) {
         if (pointer === "") continue;
@@ -441,10 +443,11 @@ function compareTenantEntities(previous, current, authoritativeCollections) {
   for (const collection of TENANT_SNAPSHOT_DATA_COLLECTIONS) {
     const before = indexEntities(previous, collection);
     const after = indexEntities(current, collection);
-    const ids = [...new Set([...before.keys(), ...after.keys()])].sort();
-    for (const entityId of ids) {
-      const oldEntity = before.get(entityId);
-      const newEntity = after.get(entityId);
+    const keys = [...new Set([...before.keys(), ...after.keys()])].sort();
+    for (const key of keys) {
+      const entityId = snapshotRecordId(key);
+      const oldEntity = before.get(key);
+      const newEntity = after.get(key);
       const path = `/data/${collection}/${pointerToken(entityId)}`;
       if (!oldEntity) {
         changes.push({ classification: "tenant-entity", type: "added", path, collection, entityId, changedPaths: ["/"] });

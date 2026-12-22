@@ -180,6 +180,13 @@ export function importDiagnosticPresentation(diagnostic, { text = null } = {}) {
   const phase = normalizeSourceValue(diagnostic?.phase).toLowerCase();
   const message = String(diagnostic?.message ?? "");
   const path = normalizeSourceValue(diagnostic?.path);
+  if (code === "json.value-limit") {
+    const limit = Number(message.match(/more than (\d+) values/u)?.[1]);
+    return Object.freeze({
+      message: `The file contains more than ${limit ? limit.toLocaleString("en-US") : "the permitted number of"} data values. That is the limit of the data import.`,
+      location: null
+    });
+  }
   if (code === "json.parse" || (phase === "parse" && !code.startsWith("json.duplicate"))) {
     const location = jsonSyntaxErrorLocation(message, text);
     const where = location?.line ? ` (line ${location.line}, column ${location.column})` : "";
@@ -201,6 +208,16 @@ export function importDiagnosticPresentation(diagnostic, { text = null } = {}) {
     if (label) {
       return Object.freeze({ message: `${path ? `“${path}” must` : "The data state must"} be ${label}.`, location: null });
     }
+  }
+  if (code === "content-hash.mismatch") {
+    return Object.freeze({ message: "The content does not match the checksum in the file.", location: null });
+  }
+  if (code === "canonical.node-limit") {
+    const limit = Number(message.match(/the (\d+) node limit/u)?.[1]);
+    return Object.freeze({
+      message: `The data state contains more than ${limit ? limit.toLocaleString("en-US") : "the permitted number of"} data values. The checksum of larger data states cannot be verified.`,
+      location: null
+    });
   }
   return null;
 }

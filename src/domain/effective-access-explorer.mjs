@@ -1,3 +1,5 @@
+import { unknownDeviceGroupFields } from "./tenant-snapshot-project-mapping.mjs";
+
 export const EFFECTIVE_ACCESS_API_VERSION = "1.0.0";
 
 export const EFFECTIVE_ACCESS_EFFECTS = Object.freeze([
@@ -257,20 +259,36 @@ function indexRoles(project, add) {
   };
 }
 
+// Directory objects that are neither a user nor a group. An assigned group can
+// contain all of them, but the model cannot confirm access for any of them.
+const OTHER_DIRECTORY_OBJECTS = Object.freeze([
+  { pattern: /serviceprincipal/iu, type: "servicePrincipal", label: "Service identity" },
+  { pattern: /directoryobjectpartnerreference/iu, type: "partnerReference", label: "Partner object" },
+  { pattern: /orgcontact/iu, type: "orgContact", label: "Organizational contact" },
+  { pattern: /graph\.device$/iu, type: "device", label: "Device" }
+]);
+
+/**
+ * Legacy projects encode only user/group. Returns the provider's more specific
+ * type and its label, or null for users, groups and unknown types.
+ */
+export function otherDirectoryObject(principal) {
+  const objectType = String(principal?.objectType ?? principal?.raw?.["@odata.type"] ?? principal?.type);
+  return OTHER_DIRECTORY_OBJECTS.find(item => item.pattern.test(objectType)) ?? null;
+}
+
 function principalDescriptor(entry) {
   const principal = entry.entity;
-  // Legacy projects encode only user/group. Preserve the provider's more
-  // specific type instead of certifying a service identity as a user group.
-  const serviceIdentity = /serviceprincipal/i.test(String(principal.objectType ?? principal.raw?.["@odata.type"] ?? principal.type));
+  const other = otherDirectoryObject(principal);
   return {
     id: entry.id,
-    type: serviceIdentity ? "servicePrincipal" : identifier(principal.type) || "unknown",
+    type: other?.type || identifier(principal.type) || "unknown",
     displayName: identifier(principal.displayName) || entry.id,
     ...(identifier(principal.externalId) ? { externalId: identifier(principal.externalId) } : {}),
     ...(identifier(principal.upn ?? principal.userPrincipalName)
       ? { userPrincipalName: identifier(principal.upn ?? principal.userPrincipalName) }
       : {}),
-    unresolved: principal.unresolved === true || serviceIdentity,
+    unresolved: principal.unresolved === true || other !== null,
     provenance: provenance("principals", entry.id)
   };
 }
@@ -1029,7 +1047,7 @@ function pathDeviceGroups({ assignment, scopes, selectedPrincipal, reachable, de
 
     for (const entry of deviceGroups.values()) {
       const rawAcl = entry.entity.accessGroupIds;
-      if (rawAcl === undefined) {
+      if (rawAcl === undefined || unknownDeviceGroupFields(entry.entity).includes("accessGroupIds")) {
         add("warning", "device-acl-unavailable", `${entry.path}/accessGroupIds`,
           "The access list of the device scope is missing. Without portal evidence, it must not be interpreted as an open access list.");
         continue;
