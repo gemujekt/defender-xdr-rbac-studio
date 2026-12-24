@@ -1,6 +1,6 @@
 # Privacy and local data processing
 
-Updated: 22 December 2026 · applies to version `0.4.2`
+Updated: 24 December 2026 · applies to version `0.4.3`
 
 This document describes the technically implemented behavior of the Defender XDR
 Access Assurance Workbench. It does not replace the legal privacy notice of an
@@ -159,8 +159,8 @@ service is not affected by this action; it is deleted as described above.
 Anyone who provides the static artifacts or the read service to others is
 responsible for their own server logs, cookies, access controls, retention periods
 and a suitable legal notice. The recommended technical hosting contract is in
-[`docs/deployment.md`](docs/deployment.md), the reference architecture with sign-in
-in [`docs/connectors/read-only-tenant.md`](docs/connectors/read-only-tenant.md).
+[`docs/deployment.md`](https://github.com/gemujekt/defender-xdr-rbac-studio/blob/main/docs/deployment.md), the reference architecture with sign-in
+in [`docs/connectors/read-only-tenant.md`](https://github.com/gemujekt/defender-xdr-rbac-studio/blob/main/docs/connectors/read-only-tenant.md).
 
 If the hosted application is operated with a same-origin retrieval service, the
 browser uses exclusively fixed read-only routes and the cookie session of the host.
@@ -180,7 +180,7 @@ privacy role must be named at the latest before this operation.
 ## Privacy-friendly reports
 
 Public issues must not contain real tenant data, tokens, keys or non-anonymized
-exports. Guidance on reporting safely is in [`SUPPORT.md`](SUPPORT.md). Security
+exports. Guidance on reporting safely is in [`SUPPORT.md`](https://github.com/gemujekt/defender-xdr-rbac-studio/blob/main/SUPPORT.md). Security
 reports go exclusively through the private channel in [`SECURITY.md`](SECURITY.md). A
 dedicated privacy contact becomes necessary as soon as an operator processes personal
 data through server logs or operation for others.

@@ -1,7 +1,7 @@
 # Guide: Create a Defender RBAC snapshot and work with it in the assurance workbench
 
-Updated: 23 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.2  
+Updated: 24 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.4.3  
 Export script: `Export-DefenderRbacSnapshot.ps1`  
 Collection service: `scripts/run-tenant-snapshot-sync.mjs`  
 License: Apache-2.0
@@ -99,20 +99,20 @@ actual delivered package name, for example `20260927`.
 macOS or Linux:
 
 ```bash
-shasum -a 256 -c defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip.sha256
+shasum -a 256 -c defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip.sha256
 ```
 
 Expected output:
 
 ```text
-defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip: OK
+defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip: OK
 ```
 
 Windows PowerShell:
 
 ```powershell
-$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
-$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
+$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $actual -eq $expected
 ```
 
@@ -196,7 +196,8 @@ You will find it in the Microsoft Entra admin center under **Entra ID** >
 Übersicht > Eigenschaften, field Mandanten-ID). Do not use the display name or
 the primary domain.
 
-Note down the tenant ID without any additional spaces. The exporter rejects the
+Note down the tenant ID without any additional spaces. The scripts reject a
+domain name such as `contoso.com` and name what they expect. The exporter also rejects the
 empty GUID `00000000-0000-0000-0000-000000000000` before any network call.
 
 ## 7. Preparing PowerShell
@@ -218,7 +219,7 @@ Set-Location '<path-to-unpacked-package>\source'
 Example on Windows:
 
 ```powershell
-Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.2-delivery-YYYYMMDD\source'
+Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD\source'
 ```
 
 Record the Application (client) ID of your operator-owned public-client app. It
@@ -853,7 +854,7 @@ close to them, a warning names the limit; see “The file is too large or contai
 too many entries” in chapter 24.
 
 **Version of the scripts.** The field `producer.release` of the file names the
-version of the scripts that created it, for example `0.4.2`. Up to version 0.4.1,
+version of the scripts that created it, for example `0.4.3`. Up to version 0.4.1,
 it always contained `1.0.0`. Mention the value when you report a problem.
 
 Exit codes: `0` when the snapshot was written or `-WhatIfPermissions` passed;
@@ -2225,7 +2226,8 @@ The browser could not run the application runtime before the user interface was
 built; the card states the technical reason under **Diagnosis:**.
 Common causes are an outdated browser without ES2022 support or an incompletely
 transferred file. Reload the page, use a current browser (Chrome, Edge, Firefox
-or Safari) and check the file against the checksums supplied in `SHA256SUMS`.
+or Safari) and check the file against the checksums supplied next to it in
+`RELEASE-SHA256SUMS`.
 Saved data is not deleted by the startup failure. Include the diagnosis line when
 you open a GitHub issue.
 

@@ -36,7 +36,7 @@ body:
     attributes:
       label: Version or commit
       description: Release version or full Git commit in which the bug occurs
-      placeholder: "e.g. 0.4.2 or 0123456789abcdef..."
+      placeholder: "e.g. 0.4.3 or 0123456789abcdef..."
     validations:
       required: true
 

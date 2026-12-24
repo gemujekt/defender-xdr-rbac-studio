@@ -358,7 +358,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle="dist/release-bundle"
-          assets=("$bundle/defender-xdr-rbac-studio.html" "$bundle/build-manifest.json" "$bundle/SHA256SUMS" "$bundle/LICENSE" "$bundle/THIRD_PARTY_NOTICES.txt" "$bundle/sbom.cdx.json" "$bundle/VEX.cdx.json" "$bundle/NPM-AUDIT-SUMMARY.json" "$bundle/SECURITY.md" "$bundle/PRIVACY.md" "$bundle/SUPPLY-CHAIN.md" "$bundle/release-bundle-manifest.json" "$bundle/RELEASE-SHA256SUMS" "dist/$EXPECTED_TECHNICAL_ZIP_NAME" "dist/$EXPECTED_TECHNICAL_ZIP_NAME.sha256")
+          assets=("$bundle/defender-xdr-rbac-studio.html" "$bundle/build-manifest.json" "$bundle/LICENSE" "$bundle/THIRD_PARTY_NOTICES.txt" "$bundle/sbom.cdx.json" "$bundle/VEX.cdx.json" "$bundle/NPM-AUDIT-SUMMARY.json" "$bundle/SECURITY.md" "$bundle/PRIVACY.md" "$bundle/SUPPLY-CHAIN.md" "$bundle/release-bundle-manifest.json" "$bundle/RELEASE-SHA256SUMS" "dist/$EXPECTED_TECHNICAL_ZIP_NAME" "dist/$EXPECTED_TECHNICAL_ZIP_NAME.sha256")
           if [[ -f "$bundle/NOTICE" ]]; then assets+=("$bundle/NOTICE"); fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \

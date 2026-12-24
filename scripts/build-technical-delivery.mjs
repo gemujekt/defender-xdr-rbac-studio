@@ -13,7 +13,7 @@ import {
   writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -25,6 +25,7 @@ const evidenceBaseline = JSON.parse(readFileSync(join(projectRoot, "docs", "curr
 const releaseBundleRoot = join(projectRoot, "dist", "release-bundle");
 export const TECHNICAL_DELIVERY_SOURCE_ROOTS = Object.freeze([
   ".github",
+  "assets",
   "community",
   "definitions",
   "demo-data",
@@ -58,6 +59,20 @@ export const TECHNICAL_DELIVERY_SOURCE_FILES = Object.freeze([
   "package.json",
   "playwright.bff-no-server.config.mjs",
   "playwright.config.mjs"
+]);
+// Repository document -> its copy in the documentation/ folder of the package.
+const DOCUMENTATION_TARGETS = new Map([
+  ["docs/connectors/export-defender-rbac-snapshot.md", "documentation/export-defender-rbac-snapshot.md"],
+  ["docs/architecture/resilient-snapshot-import.md", "documentation/resilient-snapshot-import.md"],
+  ["docs/APPLICATION-MANUAL.html", "documentation/APPLICATION-MANUAL.html"],
+  ["docs/GUIDE-SNAPSHOT-AND-APPLICATION.md", "documentation/GUIDE-SNAPSHOT-AND-APPLICATION.md"],
+  ["docs/GUIDE-SNAPSHOT-AND-APPLICATION.html", "documentation/GUIDE-SNAPSHOT-AND-APPLICATION.html"],
+  ["docs/SETUP-AND-DEPLOYMENT-STAGES.html", "documentation/SETUP-AND-DEPLOYMENT-STAGES.html"],
+  ["docs/connectors/local-live-readonly-preview.md", "documentation/local-live-readonly-preview.md"],
+  ["docs/connectors/read-only-tenant.md", "documentation/read-only-tenant-reference-architecture.md"],
+  ["docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md", "documentation/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md"],
+  ["docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.html", "documentation/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.html"],
+  ["docs/current-evidence-baseline.json", "documentation/current-evidence-baseline.json"]
 ]);
 const forbiddenSourceName = /(?:^|\/)(?:\.env(?:\..*)?|id_rsa(?:\..*)?|id_ed25519(?:\..*)?)$|\.(?:key|pem|p12|pfx)$/iu;
 const ignoredOperatingSystemArtifact = /(?:^|\/)(?:\.DS_Store|Thumbs\.db)$/iu;
@@ -211,7 +226,28 @@ function run(command, args, cwd, env = process.env) {
   return result.stdout.trim();
 }
 
-function deliveryReadme({ packageRootName, sourceDateEpoch }) {
+const relativeLink = /(\]\(|\b(?:src|href|srcset)=")([^)"\s#]+)/gu;
+const isExternalLink = target => /^(?:[a-z][a-z0-9+.-]*:|\/)/iu.test(target);
+
+// The copies under documentation/ lie flat, while their originals sit in
+// subfolders of docs/. Links follow the copy, or point to the original in source/.
+export function documentationCopy(content, sourcePath, documentationTargets) {
+  return content.replace(relativeLink, (match, prefix, target) => {
+    if (isExternalLink(target)) return match;
+    const repositoryPath = posix.normalize(posix.join(posix.dirname(sourcePath), target));
+    const delivered = documentationTargets.get(repositoryPath) ?? `source/${repositoryPath}`;
+    return `${prefix}${posix.relative("documentation", delivered)}`;
+  });
+}
+
+export function brokenDeliveryLinks(path, content, deliveredPaths) {
+  return [...content.matchAll(relativeLink)]
+    .map(([, , target]) => target)
+    .filter(target => !isExternalLink(target)
+      && !deliveredPaths.has(posix.normalize(posix.join(posix.dirname(path), target))));
+}
+
+export function deliveryReadme({ packageRootName, sourceDateEpoch }) {
   return `# Defender XDR Access Assurance Workbench – technical delivery package
 
 Package: \`${packageRootName}\`
@@ -228,19 +264,37 @@ Reproducible source time: \`${new Date(sourceDateEpoch * 1000).toISOString()}\`
    document explains the three deployment stages and lists the exact steps,
    prerequisites and success criteria for each.
 3. Open \`application/defender-xdr-rbac-studio.html\` locally in a current browser.
-4. For a tenant snapshot, prepare PowerShell 7.4+ and an operator-owned
-   public client app with public client flows enabled and the documented
-   delegated read scopes. A Graph PowerShell module or client secret is not
-   required.
-5. Open the interactive full guide
-   \`documentation/GUIDE-SNAPSHOT-AND-APPLICATION.html\`, work through it, and
-   then run \`source/Export-DefenderRbacSnapshot.ps1\`. A Markdown edition
+4. To read your own tenant, open PowerShell 7.4 or newer in \`source/\`. On
+   Windows, first run
+   \`Get-ChildItem -Recurse -Include *.ps1,*.psm1 | Unblock-File\` there once.
+   The setup script needs the Azure CLI or the PowerShell module
+   \`Microsoft.Graph.Authentication\`. It creates one read-only app
+   registration, shows its plan and asks first:
+
+   \`\`\`powershell
+   az login --allow-no-subscriptions     # skip this line if you use the Microsoft Graph module instead
+   ./Initialize-DefenderRbacAccess.ps1
+   ./Export-DefenderRbacSnapshot.ps1 -TenantId '<tenant-guid>' -GraphClientId '<application-client-guid>' -WhatIfPermissions
+   ./Export-DefenderRbacSnapshot.ps1 -TenantId '<tenant-guid>' -GraphClientId '<application-client-guid>' -OutFile snapshot.json
+   \`\`\`
+
+   The setup script ends by printing the two export commands with your IDs. The
+   first one only checks the sign-in, the second one creates the snapshot.
+5. If your organization blocks device code sign-in, use a Microsoft Graph
+   PowerShell session instead of the commands in step 4:
+
+   \`\`\`powershell
+   Connect-MgGraph -TenantId '<tenant-guid>' -Scopes RoleManagement.Read.Defender,Directory.Read.All,RoleManagement.Read.Directory -ContextScope Process
+   ./Export-DefenderRbacSnapshot.ps1 -TenantId '<tenant-guid>' -UseMgGraphSession -OutFile snapshot.json
+   \`\`\`
+
+   Roles, licenses and all options are described in the interactive full guide
+   \`documentation/GUIDE-SNAPSHOT-AND-APPLICATION.html\`; a Markdown edition
    with identical content is stored next to it.
-6. Import the snapshot in the app under **Data import and output**. If it is
-   rejected, use the self-service error center for the diagnostic report,
-   JSON or CSV correction and a renewed check. Local data recovery remains
-   explicitly untrusted. Then complete the correction assistant and choose
-   deliberately between a new local project and an additive addition.
+6. In the application, open **Data import and output**, choose **Refresh data
+   state** and select \`snapshot.json\`. If the file is rejected, use the
+   self-service error center for the diagnostic report, JSON or CSV correction
+   and a renewed check. Local data recovery remains explicitly untrusted.
 7. For daily work with the application, open the complete manual
    \`documentation/APPLICATION-MANUAL.html\`. It contains all twelve chapters
    of the user manual built into the application, with search, product
@@ -355,57 +409,19 @@ export function buildTechnicalDelivery(options) {
       const source = safeSource(relativePath);
       register(source, join("source", relativePath));
     }
-  register(
-    safeSource("docs/connectors/export-defender-rbac-snapshot.md"),
-    "documentation/export-defender-rbac-snapshot.md"
-  );
-  register(
-    safeSource("docs/architecture/resilient-snapshot-import.md"),
-    "documentation/resilient-snapshot-import.md"
-  );
-  register(
-    safeSource("docs/APPLICATION-MANUAL.html"),
-    "documentation/APPLICATION-MANUAL.html"
-  );
-  register(
-    safeSource("docs/GUIDE-SNAPSHOT-AND-APPLICATION.md"),
-    "documentation/GUIDE-SNAPSHOT-AND-APPLICATION.md"
-  );
-  register(
-    safeSource("docs/GUIDE-SNAPSHOT-AND-APPLICATION.html"),
-    "documentation/GUIDE-SNAPSHOT-AND-APPLICATION.html"
-  );
-  register(
-    safeSource("docs/SETUP-AND-DEPLOYMENT-STAGES.html"),
-    "documentation/SETUP-AND-DEPLOYMENT-STAGES.html"
-  );
-  register(
-    safeSource("docs/connectors/local-live-readonly-preview.md"),
-    "documentation/local-live-readonly-preview.md"
-  );
-  register(
-    safeSource("docs/connectors/read-only-tenant.md"),
-    "documentation/read-only-tenant-reference-architecture.md"
-  );
-  register(
-    safeSource("docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md"),
-    "documentation/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md"
-  );
-  register(
-    safeSource("docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.html"),
-    "documentation/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.html"
-  );
-  register(
-    safeSource("docs/current-evidence-baseline.json"),
-    "documentation/current-evidence-baseline.json"
-  );
+    for (const [source, destination] of DOCUMENTATION_TARGETS) register(safeSource(source), destination);
 
   mkdirSync(stageRoot, { recursive: true });
   const epochDate = new Date(options.sourceDateEpoch * 1000);
   for (const [destination, source] of [...entries].sort(([left], [right]) => left.localeCompare(right, "en"))) {
     const target = join(stageRoot, destination);
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(source, target);
+    const repositoryPath = normalizedPath(relative(projectRoot, source));
+    if (destination.startsWith("documentation/") && destination.endsWith(".md")) {
+      writeFileSync(target, documentationCopy(readFileSync(source, "utf8"), repositoryPath, DOCUMENTATION_TARGETS), "utf8");
+    } else {
+      copyFileSync(source, target);
+    }
     chmodSync(target, 0o644);
     utimesSync(target, epochDate, epochDate);
   }
@@ -417,6 +433,12 @@ export function buildTechnicalDelivery(options) {
   const payloadFiles = listFiles(stageRoot)
     .map(file => ({ absolute: file, path: normalizedPath(relative(stageRoot, file)) }))
     .sort((left, right) => left.path.localeCompare(right.path, "en"));
+  const deliveredPaths = new Set(payloadFiles.map(file => file.path));
+  const brokenLinks = payloadFiles
+    .filter(file => file.path.endsWith(".md"))
+    .flatMap(file => brokenDeliveryLinks(file.path, readFileSync(file.absolute, "utf8"), deliveredPaths)
+      .map(target => `${file.path} -> ${target}`));
+  if (brokenLinks.length > 0) throw new Error(`Delivered documents contain broken links: ${brokenLinks.join(", ")}`);
   const artifacts = payloadFiles.map(file => {
     const content = readFileSync(file.absolute);
     return { path: file.path, bytes: content.length, sha256: sha256(content) };

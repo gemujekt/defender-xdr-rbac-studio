@@ -149,7 +149,8 @@ param(
     [ValidateSet('Exporter', 'CollectionService')]
     [string] $Mode = 'Exporter',
 
-    [guid] $TenantId,
+    [ValidateScript({ [guid]::TryParse($_, [ref] [guid]::Empty) }, ErrorMessage = "'{0}' is not a tenant ID. Use the tenant ID (a GUID such as 11111111-1111-4111-8111-111111111111), not a domain name. It is shown in the Microsoft Entra admin center under Entra ID > Overview.")]
+    [string] $TenantId,
 
     [ValidateLength(1, 120)]
     [string] $DisplayName,
@@ -184,6 +185,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+if ($TenantId) { $TenantId = ([guid] $TenantId).ToString() }
 $GraphRoot = 'https://graph.microsoft.com/v1.0'
 $GraphResourceAppId = '00000003-0000-0000-c000-000000000000'
 $DefenderEndpointResourceAppId = 'fc780465-2017-40d4-a0c5-307022471b92'

@@ -5,14 +5,14 @@
   "classification": "synthetic-demo-data-only",
   "tenant": {
     "id": "10000000-0000-4000-8000-000000000001",
-    "displayName": "Nordlicht Werke, Live-Demo",
+    "displayName": "Nordlicht Werke, live demo",
     "realTenantData": false
   },
   "files": [
     {
       "path": "01-nordlicht-werke-demo-project.json",
-      "bytes": 22852,
-      "sha256": "6ee092e5009af50aa036074620b39f48f9c0db316be14404372d87955a20cf99",
+      "bytes": 22826,
+      "sha256": "7a27da0c1746e035b23080121fcee3ccfb8c1cba12d36a412c1a648691ee33ec",
       "expected": {
         "contract": "project",
         "valid": true
@@ -20,8 +20,8 @@
     },
     {
       "path": "02-nordlicht-werke-valid-tenant-snapshot.json",
-      "bytes": 13850,
-      "sha256": "cf1262d2dae9012417daafb83b06f78db5417c0757d35d42f343f39c5d06d064",
+      "bytes": 13843,
+      "sha256": "1a66af46de7ac32c66f99dcce7a6e1d1c3c5d347e3faf11ac59c181b58c9eddf",
       "expected": {
         "contract": "tenant-snapshot",
         "valid": true,
@@ -30,8 +30,8 @@
     },
     {
       "path": "03-nordlicht-werke-graph-bundle.json",
-      "bytes": 9368,
-      "sha256": "675a925473bd65f3535b35ee16c9e27ff7bcedb874c7c1b4a374a8f10cfa5fc4",
+      "bytes": 9361,
+      "sha256": "21adaa0c179f6d54bcfb87892cc7a957829701884a25f2fd72f113d6e9cc779a",
       "expected": {
         "contract": "graph-bundle",
         "valid": true,
@@ -40,8 +40,8 @@
     },
     {
       "path": "04-nordlicht-werke-portal-export.csv",
-      "bytes": 2377,
-      "sha256": "20f5f8ffb01948b8e2c2dd13228f7293114b3d78b55a7e9687947b140fd53341",
+      "bytes": 2372,
+      "sha256": "cda9552f87cc7c37debe35c63c60349ae650cd583d0738b92ad9ebe343afb243",
       "expected": {
         "contract": "portal-csv",
         "rows": 3
@@ -49,8 +49,8 @@
     },
     {
       "path": "05-nordlicht-werke-extended-tenant-snapshot.json",
-      "bytes": 23941,
-      "sha256": "eee865d8ed7bcc6f0524dba286686b9ae8e6bf483554205e00aac6a44caeedab",
+      "bytes": 23916,
+      "sha256": "22a402deb7b7ce213519bbc7a31600e2f5602e9396fcd6d3c8382163356e0479",
       "expected": {
         "contract": "tenant-snapshot",
         "valid": true,
@@ -59,8 +59,8 @@
     },
     {
       "path": "90-invalid-semantic-unresolved-assignment.json",
-      "bytes": 13798,
-      "sha256": "307f486a829b2eba05acd5e4e4745b5c7f98cdf5cd9d4655d7d3b84b0b85c109",
+      "bytes": 13791,
+      "sha256": "fcb0851d2ffbdee8f9784f1525adede0568e5352870dd1978c43210c8fe0844d",
       "expected": {
         "contract": "tenant-snapshot",
         "valid": false,

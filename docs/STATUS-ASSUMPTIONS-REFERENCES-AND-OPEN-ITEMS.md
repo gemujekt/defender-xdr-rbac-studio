@@ -1,9 +1,9 @@
 # Status, assumptions, references and open items
 
-Updated: 23 December 2026  
+Updated: 24 December 2026  
 Coverage validation against Microsoft Learn: 5 December 2026 (`docs/product/defender-coverage-validation-2026-12.md`)
 
-Valid for: Defender XDR Access Assurance Workbench 0.4.2  
+Valid for: Defender XDR Access Assurance Workbench 0.4.3  
 Machine-readable evidence baseline: `docs/current-evidence-baseline.json`
 
 ## Purpose and authority
@@ -148,23 +148,21 @@ listed with their own review date in
 
 ## Current automated evidence
 
-Project verification, the complete browser suite and the PowerShell suite were
-run on 22 December 2026 on the state of version 0.4.2, before its release
-commit. The release build has not been repeated for 0.4.2 yet; it requires that
-commit. The large
+Project verification, the complete browser suite, the PowerShell suite and the
+release build were run on 24 December 2026 on the state of version 0.4.3. The large
 import measurement comes from the complete validation run of 7 November 2026;
 each row names its run date. A plain-language summary of what works and what
 does not is in the `README.md` section "What works today and what does not".
 
 | Check | Result (date of run) | Proves | Does not prove |
 | --- | --- | --- | --- |
-| Project verification | passed (22 December 2026) | Build, contracts, fixtures, integrity and domain behavior | Behavior against a real tenant |
-| Chromium | 206 passed, 2 intentionally skipped, 0 failed (22 December 2026) | Complete local Chromium suite including the snapshot import regression, the start-up guard, the runtime error notice, storage failure paths and the live read-only service | Portal or real touch-device acceptance |
-| Portable browser core | 3 passed, 0 failed (22 December 2026) | Core journey in Chromium, Firefox and WebKit | Complete non-Chromium state coverage |
-| Accessibility | 9 passed, 0 failed (22 December 2026) | Automated axe checks of views and dialogs | Manual screen reader, keyboard and touch acceptance |
-| PowerShell | 350 passed, 0 failed, 1 Windows-only test skipped (22 December 2026) | Pester 5.7.1 on PowerShell 7.5.0 with Node.js 24.23.0 in a Linux x64 container: paging, retry including Retry-After, JSON transport, hash, failure state, minimization and offline end-to-end exporter runs against a fixture stub, including assignments without a directory object, texts with invisible characters and emoji, blocked device code sign-in and `-UseMgGraphSession` against a stand-in module; on 22 December 2026 `-UseMgGraphSession` was also checked outside the suite with the real module Microsoft.Graph.Authentication 2.42.0 against a local test server without internet access; 28 of the cases cover the setup script `Initialize-DefenderRbacAccess.ps1` against a tenant stub (plan and dry run, permissions, consent, certificate, repeat run, refusal to reuse an app registration with a foreign owner or credential, removal). The properties this reuse check reads (`owners`, `federatedIdentityCredentials`, `passwordCredentials`, `keyCredentials` and `/me`) were compared with the Microsoft Graph v1.0 `$metadata` on 14 December 2026. On 12 December 2026 the setup script was additionally checked outside the suite: all 10 types and 32 fields it sends or reads match the Microsoft Graph v1.0 `$metadata`; the parameters it uses exist in Azure CLI 2.94.1 and Microsoft.Graph.Authentication 2.42.0; without a sign-in, with a rejected token against Microsoft Graph and without any sign-in tool it stops with the documented message and exit code 1 | Real token, consent and tenant behavior; for the setup script a complete run with a real administrator sign-in, including app creation and replication delays; the Windows run happens in CI |
-| Large import | median 2,657.55 ms, p95 2,827.83 ms and maximum 2,847.81 ms against a 5,000 ms budget (7 November 2026, separate run); within the full suite on 22 December 2026, in parallel with other tests, p95 3,783.06 ms | 20,000 assignment targets and 2,000 device groups in 20 fresh Chromium contexts using Chromium 149.0.7827.55 and Node.js 24.14.1 on macOS arm64 | Human task time and tenant network behavior |
-| Release (version 0.4.0) | 14 files including the CycloneDX SBOM, the VEX statement with the recorded dependency audit (0 known vulnerabilities in 7 production dependencies) and the security, privacy and supply-chain notes, built twice, byte-identical and verified (8 December 2026) | Reproducible offline release | Publisher signature or provenance attestation |
+| Project verification | passed (24 December 2026) | Build, contracts, fixtures, integrity and domain behavior | Behavior against a real tenant |
+| Chromium | 208 passed, 2 intentionally skipped, 0 failed (24 December 2026) | Complete local Chromium suite including the snapshot import regression, the start-up guard, the runtime error notice, storage failure paths and the live read-only service | Portal or real touch-device acceptance |
+| Portable browser core | 3 passed, 0 failed (24 December 2026) | Core journey in Chromium, Firefox and WebKit | Complete non-Chromium state coverage |
+| Accessibility | 9 passed, 0 failed (24 December 2026) | Automated axe checks of views and dialogs | Manual screen reader, keyboard and touch acceptance |
+| PowerShell | 353 passed, 0 failed, 1 Windows-only test skipped (24 December 2026) | Pester 5.7.1 on PowerShell 7.5.0 with Node.js 24.14.1 in a Linux x64 container: paging, retry including Retry-After, JSON transport, hash, failure state, minimization and offline end-to-end exporter runs against a fixture stub, including assignments without a directory object, texts with invisible characters and emoji, blocked device code sign-in and `-UseMgGraphSession` against a stand-in module; on 22 December 2026 `-UseMgGraphSession` was also checked outside the suite with the real module Microsoft.Graph.Authentication 2.42.0 against a local test server without internet access; 33 of the cases cover the setup script `Initialize-DefenderRbacAccess.ps1` against a tenant stub (plan and dry run, permissions, consent, certificate, repeat run, refusal to reuse an app registration with a foreign owner or credential, removal). The properties this reuse check reads (`owners`, `federatedIdentityCredentials`, `passwordCredentials`, `keyCredentials` and `/me`) were compared with the Microsoft Graph v1.0 `$metadata` on 14 December 2026. On 12 December 2026 the setup script was additionally checked outside the suite: all 10 types and 32 fields it sends or reads match the Microsoft Graph v1.0 `$metadata`; the parameters it uses exist in Azure CLI 2.94.1 and Microsoft.Graph.Authentication 2.42.0; without a sign-in, with a rejected token against Microsoft Graph and without any sign-in tool it stops with the documented message and exit code 1 | Real token, consent and tenant behavior; for the setup script a complete run with a real administrator sign-in, including app creation and replication delays; the Windows run happens in CI |
+| Large import | median 2,657.55 ms, p95 2,827.83 ms and maximum 2,847.81 ms against a 5,000 ms budget (7 November 2026, separate run); within the full suite on 24 December 2026, in parallel with other tests, p95 3,677.24 ms | 20,000 assignment targets and 2,000 device groups in 20 fresh Chromium contexts using Chromium 149.0.7827.55 and Node.js 24.14.1 on macOS arm64 | Human task time and tenant network behavior |
+| Release bundle | 13 files including the CycloneDX SBOM, the VEX statement with the recorded dependency audit (0 known vulnerabilities in 7 production dependencies) and the security, privacy and supply-chain notes, built twice, byte-identical and verified (24 December 2026); the delivery ZIP was built twice as well | Reproducible offline release | Publisher signature or provenance attestation |
 | Microsoft Graph contract | 10 routes, 6 query options, 55 read fields and 138 Graph-shaped payloads in 36 test and demo files match Microsoft's published `$metadata` for v1.0 and beta, 0 errors, 0 warnings, 2 tolerated documentation conflicts (8 December 2026, `npm run graph:contract`; the added type `directoryObjectPartnerReference` was checked against the published `$metadata` on 22 December 2026, 0 errors, 0 warnings) | Requests and response shapes as Microsoft declares them; the PowerShell and Node allowlists are identical | Permissions, paging, throttling and real values; the Defender for Endpoint device API, whose description requires sign-in |
 
 A snapshot import regression test with synthetic data covers unresolvable
@@ -240,9 +238,10 @@ the application shows.
   certificate sign-in of the collection service (PS256), group paging with
   `$top=999`, `$expand=roleDefinition`, the exporter's second device sign-in,
   behavior without Entra ID P2 and in national clouds;
-- the CI and release workflows for version 0.4.2; for version 0.4.1 they passed
-  on GitHub, including the PowerShell jobs on Windows, Linux and macOS. For
-  0.4.2, GitHub assigned no macOS runner, so the PowerShell tests ran on a
+- the CI and release workflows for version 0.4.3, and the first run of the separate
+  `macOS` workflow on GitHub. For version 0.4.2 the
+  release workflow and all CI jobs except macOS passed; GitHub assigned no macOS
+  runner, so the PowerShell tests ran on a
   maintainer's Mac instead (23 December 2026, macOS 27, arm64, PowerShell 7.4.16:
   347 passed, 0 failed, 4 that apply only to Linux or Windows skipped);
 - size limits: the exporter warns when a data state exceeds what the application
@@ -266,7 +265,7 @@ the application shows.
   the tenant.
 
 The project is published as open source under Apache-2.0 at
-`gemujekt/defender-xdr-rbac-studio`; 0.4.0 is the first public release, 0.4.2 the
+`gemujekt/defender-xdr-rbac-studio`; 0.4.0 is the first public release, 0.4.3 the
 current version. The
 decisions behind it and the remaining repository settings are recorded in
 `docs/product/community-release-owner-decision-record.md`.

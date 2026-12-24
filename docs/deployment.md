@@ -1,6 +1,6 @@
 # Build, deployment and release contract
 
-Updated: 23 December 2026 · version `0.4.2`
+Updated: 24 December 2026 · version `0.4.3`
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -86,7 +86,7 @@ With an explicit, source-bound time,
 verifier builds the complete bundle twice in separate temporary
 directories, requires identical file sets and byte-identical content, and only then
 promotes exactly one of the two verified states. The directory
-contains the offline HTML, build manifest, internal hash manifest,
+contains the offline HTML, build manifest,
 third-party notices, the normalized runtime SBOM, the closed
 `release-bundle-manifest.json`, `RELEASE-SHA256SUMS`, the project `LICENSE`
 (Apache-2.0) and the project `NOTICE`. `dist/` is ignored build output and therefore leaves no
@@ -470,7 +470,7 @@ Before a release tag, at least `npm run build`, `npm run verify`,
 must be run against exactly the candidate. Recipients can download all assets into the same
 directory and run
 `sha256sum -c RELEASE-SHA256SUMS` there. The file uses portable
-basenames and covers the offline HTML, build manifest, internal hash manifest,
+basenames and covers the offline HTML, build manifest,
 project license, third-party notices, SBOM and release bundle manifest; an
 existing `NOTICE` is included as well. The checksum file itself is, as the
 only file, not contained in itself for reasons of circularity. The canonical

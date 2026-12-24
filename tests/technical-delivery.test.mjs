@@ -5,6 +5,9 @@ import {
   assertBuildInputsTracked,
   assertNoTechnicalDeliveryWorktreeChanges,
   assertNoUntrackedTechnicalDeliveryPaths,
+  brokenDeliveryLinks,
+  deliveryReadme,
+  documentationCopy,
   parseTechnicalDeliveryOptions,
   selectTrackedTechnicalDeliveryPaths,
   TECHNICAL_DELIVERY_SOURCE_FILES,
@@ -13,6 +16,40 @@ import {
 
 assert.ok(TECHNICAL_DELIVERY_SOURCE_ROOTS.includes("definitions"));
 assert.ok(TECHNICAL_DELIVERY_SOURCE_FILES.includes(".node-version"));
+assert.ok(TECHNICAL_DELIVERY_SOURCE_ROOTS.includes("assets"), "the README of the delivered source shows images from assets/");
+
+// Copies under documentation/ lie flat, so links must follow the new location.
+const delivered = new Set([
+  "documentation/STATUS.md",
+  "documentation/tenant-architecture.md",
+  "documentation/preview.md",
+  "source/docs/STATUS.md",
+  "source/docs/backup.md",
+  "source/docs/connectors/tenant.md",
+  "source/docs/connectors/preview.md"
+]);
+const documentationTargets = new Map([
+  ["docs/STATUS.md", "documentation/STATUS.md"],
+  ["docs/connectors/tenant.md", "documentation/tenant-architecture.md"],
+  ["docs/connectors/preview.md", "documentation/preview.md"]
+]);
+const original = "[s](../STATUS.md#open) [t](tenant.md) [b](../backup.md) [w](https://example.org/a.md) [h](#here)";
+const copied = documentationCopy(original, "docs/connectors/preview.md", documentationTargets);
+assert.equal(
+  copied,
+  "[s](STATUS.md#open) [t](tenant-architecture.md) [b](../source/docs/backup.md) [w](https://example.org/a.md) [h](#here)"
+);
+assert.deepEqual(brokenDeliveryLinks("documentation/preview.md", copied, delivered), []);
+assert.deepEqual(brokenDeliveryLinks("documentation/preview.md", original, delivered), ["../STATUS.md", "tenant.md", "../backup.md"]);
+assert.deepEqual(brokenDeliveryLinks("source/README.md", '<img src="assets/logo.svg"> [d](docs/backup.md)', delivered), ["assets/logo.svg"]);
+
+const quickStart = deliveryReadme({ packageRootName: "package", sourceDateEpoch: 1721260800 });
+assert.match(quickStart, /Initialize-DefenderRbacAccess\.ps1/u);
+assert.match(quickStart, /-WhatIfPermissions/u);
+assert.match(quickStart, /-UseMgGraphSession/u);
+assert.match(quickStart, /Unblock-File/u);
+assert.doesNotMatch(quickStart, /Graph PowerShell module or client secret is not/u);
+assert.deepEqual(brokenDeliveryLinks("application/PRIVACY.md", readFileSync(new URL("../PRIVACY.md", import.meta.url), "utf8"), new Set(["application/PRIVACY.md", "application/SECURITY.md"])), []);
 
 assert.deepEqual(
   selectTrackedTechnicalDeliveryPaths([

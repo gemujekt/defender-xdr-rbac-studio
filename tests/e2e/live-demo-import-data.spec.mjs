@@ -139,8 +139,8 @@ test("maps Entra roles, PIM instances, memberships and device evidence of the ex
   // assertion has to target the rendering a desktop user actually sees.
   await page.locator('[data-view="scopes"]').click();
   const visibleText = (label, exact = true) => page.locator("#mainContent").getByText(label, { exact }).filter({ visible: true }).first();
-  await expect(visibleText("Arbeitsplätze Deutschland")).toBeVisible();
-  await expect(visibleText("Tier 0 Systeme")).toBeVisible();
+  await expect(visibleText("Workstations Germany")).toBeVisible();
+  await expect(visibleText("Tier 0 systems")).toBeVisible();
 
   // Imported Entra roles merge into the local catalog through their template
   // id and stay marked as observed evidence instead of silently replacing it.

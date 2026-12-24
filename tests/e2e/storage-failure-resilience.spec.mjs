@@ -1,8 +1,20 @@
 import { readFile } from "node:fs/promises";
 
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "@playwright/test";
 
 const appUrl = "/dist/site/";
+const demoSnapshot = fileURLToPath(new URL("../../demo-data/02-nordlicht-werke-valid-tenant-snapshot.json", import.meta.url));
+
+async function refreshDataState(page) {
+  await page.locator('[data-view="io"]').click();
+  await page.locator("#refreshInput").setInputFiles(demoSnapshot);
+  const review = page.getByRole("dialog");
+  await expect(review.getByRole("heading", { name: "Review data state update" })).toBeVisible();
+  await review.getByRole("button", { name: "Update data state" }).click();
+  return review;
+}
 
 async function enterEditMode(page) {
   await page.locator("#editModeBtn").click();
@@ -131,4 +143,60 @@ test("ignores a stray rejection during the asynchronous start instead of replaci
   await expect(page.locator(".template-guard-card")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.DefenderRbacStartupGuard?.booted === true)).toBe(true);
   await expect(page.locator("#saveState")).toContainText(/Saved/u);
+});
+
+test("reports an updated data state only after it is saved", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Every save holds this lock. The delay stands for a large data state.
+    window.__pendingSaves = 0;
+    window.__slowSaves = false;
+    const originalRequest = navigator.locks.request.bind(navigator.locks);
+    navigator.locks.request = async (...args) => {
+      window.__pendingSaves += 1;
+      try {
+        const result = await originalRequest(...args);
+        if (window.__slowSaves) await new Promise(resolve => setTimeout(resolve, 600));
+        return result;
+      } finally {
+        window.__pendingSaves -= 1;
+      }
+    };
+    new MutationObserver(() => {
+      if (window.__pendingAtSuccess === undefined && [...document.querySelectorAll(".toast-title")].some(title => title.textContent === "Data state updated")) {
+        window.__pendingAtSuccess = window.__pendingSaves;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(appUrl);
+  await expect(page.locator("#saveState")).toContainText(/Saved/u);
+  await page.evaluate(() => { window.__slowSaves = true; });
+  const review = await refreshDataState(page);
+  await expect(page.locator("#modalConfirmBtn")).toHaveText("Saving data state…");
+  await expect(review).toBeHidden();
+  await expect(page.locator(".toast-title", { hasText: "Data state updated" })).toBeVisible();
+  expect(await page.evaluate(() => window.__pendingAtSuccess)).toBe(0);
+
+  await page.reload();
+  await expect(page.locator("#tenantName")).toHaveText("Nordlicht Werke, live demo");
+});
+
+test("says that an updated data state could not be saved", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__failProjectWrites = false;
+    const originalPut = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (window.__failProjectWrites && document.querySelector("#tenantName")?.textContent.startsWith("Nordlicht")) {
+        throw new DOMException("Quota exceeded (simulated)", "QuotaExceededError");
+      }
+      return originalPut.apply(this, args);
+    };
+  });
+  await page.goto(appUrl);
+  await expect(page.locator("#saveState")).toContainText(/Saved/u);
+  await page.evaluate(() => { window.__failProjectWrites = true; });
+  const review = await refreshDataState(page);
+  await expect(review).toBeHidden();
+  await expect(page.locator("#tenantName")).toHaveText("Nordlicht Werke, live demo");
+  await expect(page.locator(".toast-title", { hasText: "Data state updated, but not saved" })).toBeVisible();
+  await expect(page.locator(".toast-title", { hasText: "Saving in the browser failed" })).toBeVisible();
 });

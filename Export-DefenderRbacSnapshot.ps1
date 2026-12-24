@@ -328,7 +328,8 @@ snapshot after non-fatal source failures instead of aborting.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [guid] $TenantId,
+    [ValidateScript({ [guid]::TryParse($_, [ref] [guid]::Empty) }, ErrorMessage = "'{0}' is not a tenant ID. Use the tenant ID (a GUID such as 11111111-1111-4111-8111-111111111111), not a domain name. It is shown in the Microsoft Entra admin center under Entra ID > Overview.")]
+    [string] $TenantId,
 
     [string] $OutFile,
 
@@ -915,7 +916,8 @@ function Read-GraphCollectionIntoSource {
 }
 
 try {
-    if ($TenantId -eq [guid]::Empty) {
+    $TenantId = ([guid] $TenantId).ToString()
+    if ([guid] $TenantId -eq [guid]::Empty) {
         throw [System.ArgumentException]::new('-TenantId must be the ID of a Microsoft Entra tenant, not the empty GUID.')
     }
     $pseudonymizationSaltLength = @($PseudonymizationSalt).Count

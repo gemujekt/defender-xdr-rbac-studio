@@ -7,6 +7,34 @@ follows [Keep a Changelog]; released versions follow [Semantic Versioning].
 
 No changes yet.
 
+## 0.4.3 – 2026-12-24
+
+Maintenance release. It fixes problems found in a test of the published files of
+0.4.2. The export format is unchanged; files exported with 0.4.2 remain valid.
+
+### Fixed
+
+- **Checksums:** the release no longer contains the file `SHA256SUMS`. It listed
+  build paths that do not exist among the downloaded files, so every check
+  against it failed. `RELEASE-SHA256SUMS` covers all files of the release bundle;
+  the application and the guides now name this file.
+- **Delivery ZIP:** the quick start in `README-DELIVERY.md` now describes the setup
+  script and `-UseMgGraphSession`. The links in `documentation/` and in
+  `PRIVACY.md` work, and the images of the README are included. The build stops if
+  a delivered Markdown document contains a broken link.
+- **Refresh data state:** the application reports "Data state updated" only after
+  the data state is saved. Before, a large data state was lost if the page was
+  reloaded right after the message. If saving fails, the message says so.
+- **PowerShell scripts:** `-TenantId` explains what it expects if a domain name is
+  given instead of the tenant ID.
+- **Demo data:** the device groups of "Nordlicht Werke" have English names.
+
+### Project
+
+- **CI:** the PowerShell tests on macOS have their own workflow, `macos.yml`.
+  GitHub does not always assign a macOS runner, and a missing runner marked the
+  whole CI as failed.
+
 ## 0.4.2 – 2026-12-23
 
 **Files exported with 0.4.0 or 0.4.1 usually cannot be imported. Export again

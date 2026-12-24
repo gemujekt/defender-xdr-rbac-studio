@@ -73,6 +73,12 @@ try {
   assert.equal(verified.createdAt, "2024-07-18T00:00:00.000Z");
   assert.match(verified.sbomSerialNumber, /^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u);
 
+  // Every checksum list in the bundle must be usable where the files are downloaded.
+  const bundledNames = readdirSync(first);
+  assert.deepEqual(bundledNames.filter(name => name.endsWith("SHA256SUMS")), ["RELEASE-SHA256SUMS"]);
+  const checksumLines = readFileSync(join(first, "RELEASE-SHA256SUMS"), "utf8").trimEnd().split("\n");
+  assert.deepEqual(checksumLines.map(line => line.slice(66)).sort(), bundledNames.filter(name => name !== "RELEASE-SHA256SUMS").sort());
+
   const manifest = JSON.parse(readFileSync(join(first, "release-bundle-manifest.json"), "utf8"));
   assert.equal(manifest.sourceDateEpoch, epoch);
   assert.equal(manifest.createdAt, "2024-07-18T00:00:00.000Z");

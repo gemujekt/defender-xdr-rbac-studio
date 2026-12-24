@@ -1,0 +1,80 @@
+# Separate from ci.yml: GitHub does not always assign a macOS runner, and a
+# missing runner must not mark the whole CI as failed.
+name: macOS
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  powershell-macos:
+    name: PowerShell collector on macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.11.0
+
+      - name: Install runtime dependencies for import-contract tests
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Install checksum-pinned PowerShell 7.4 LTS
+        shell: bash
+        env:
+          POWERSHELL_ARCHIVE: powershell-7.4.16-osx-arm64.tar.gz
+          POWERSHELL_ARCHIVE_SHA256: d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/$POWERSHELL_ARCHIVE"
+          runtime_directory="$RUNNER_TEMP/powershell-7.4.16"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            "https://github.com/PowerShell/PowerShell/releases/download/v7.4.16/$POWERSHELL_ARCHIVE"
+          actual_hash="$(shasum -a 256 "$archive" | cut -d ' ' -f 1)"
+          if [ "$actual_hash" != "$POWERSHELL_ARCHIVE_SHA256" ]; then
+            echo "PowerShell 7.4.16 archive digest mismatch: $actual_hash" >&2
+            exit 1
+          fi
+          mkdir -p "$runtime_directory"
+          tar -xzf "$archive" -C "$runtime_directory"
+          chmod +x "$runtime_directory/pwsh"
+          version="$("$runtime_directory/pwsh" -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' | tr -d '\r\n')"
+          if [ "$version" != "7.4.16" ]; then
+            echo "Expected PowerShell 7.4.16, found $version." >&2
+            exit 1
+          fi
+          echo "POWERSHELL_7416=$runtime_directory/pwsh" >> "$GITHUB_ENV"
+
+      - name: Install pinned Pester
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command "Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck; Import-Module Pester -RequiredVersion 5.7.1 -Force; if ((Get-Module Pester).Version -ne [version]'5.7.1') { throw 'Pester 5.7.1 was not loaded.' }"
+
+      - name: Verify Defender RBAC snapshot collector on macOS arm64 and PowerShell 7.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$POWERSHELL_7416" -NoLogo -NoProfile -Command 'Import-Module Pester -RequiredVersion 5.7.1 -Force; Invoke-Pester -Path ./tests/powershell -CI'

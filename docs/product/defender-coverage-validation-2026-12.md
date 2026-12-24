@@ -2,7 +2,7 @@
 
 Status: current validation record  
 Retrieval date of every Microsoft Learn page cited here: 5 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.2  
+Valid for: Defender XDR Access Assurance Workbench 0.4.3  
 Authoritative status document: `docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`
 
 ## Purpose and method

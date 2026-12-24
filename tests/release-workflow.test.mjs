@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
 const ciWorkflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+const macosWorkflow = readFileSync(new URL("../.github/workflows/macos.yml", import.meta.url), "utf8");
 const packageDocument = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const buildSource = readFileSync(new URL("../scripts/build.mjs", import.meta.url), "utf8");
 const bundleSource = readFileSync(new URL("../scripts/build-release-bundle.mjs", import.meta.url), "utf8");
@@ -42,9 +43,12 @@ for (const [name, source] of [["CI", ciWorkflow], ["release", workflow]]) {
     `${name} must gate the collector on checksum-pinned PowerShell 7.4 for Linux x64 and Linux arm64`
   );
 }
-// GitHub does not always assign a macOS runner. CI tests macOS on every commit on
-// main, but the release does not wait for it.
-assert.match(ciWorkflow, /powershell-unix:[\s\S]*?macos-15[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/u);
+// GitHub does not always assign a macOS runner. macOS therefore has its own
+// workflow, so that a missing runner turns neither the CI badge nor a release red.
+assert.doesNotMatch(ciWorkflow, /macos/iu);
+assert.match(macosWorkflow, /^name: macOS$/mu);
+assert.match(macosWorkflow, /push:\s*\n\s+branches:\s*\n\s+- main\s*\n\s+pull_request:/u);
+assert.match(macosWorkflow, /runs-on:\s*macos-15[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/u);
 assert.doesNotMatch(workflow, /os:\s*macos|runs-on:\s*macos/u);
 assert.match(workflow, /publish:[\s\S]*?needs:\s*\[verify, powershell-windows, powershell-unix\]/u);
 assert.match(workflow, /npm run verify:release-reproducible[\s\S]*?sha256sum -c RELEASE-SHA256SUMS[\s\S]*?npm run verify:technical-delivery-reproducible -- --source-date-epoch "\$SOURCE_DATE_EPOCH"/u);
@@ -68,6 +72,8 @@ assert.ok(publish.length > 0, "publish job is missing");
 assert.doesNotMatch(publish, /actions\/checkout|actions\/setup-node|\bnpm\b|\bnpx\b|npm sbom|Build release assets/u);
 assert.match(publish, /permissions:\s*\n\s+actions: read\s*\n\s+contents: write/u);
 assert.match(publish, /assets=\([^\n]*\$bundle\/defender-xdr-rbac-studio\.html[^\n]*\$bundle\/release-bundle-manifest\.json[^\n]*\$bundle\/RELEASE-SHA256SUMS/u);
+// dist/SHA256SUMS lists build paths that do not exist next to the downloaded assets.
+assert.doesNotMatch(publish, /\/SHA256SUMS/u);
 assert.match(publish, /assets=\([^\n]*dist\/\$EXPECTED_TECHNICAL_ZIP_NAME" "dist\/\$EXPECTED_TECHNICAL_ZIP_NAME\.sha256"/u);
 assert.match(publish, /gh release create "\$GITHUB_REF_NAME" "\$\{assets\[@\]\}"/u);
 // The publish job has no checkout, so gh needs the repository named explicitly.

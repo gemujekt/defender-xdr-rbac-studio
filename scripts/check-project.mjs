@@ -271,6 +271,7 @@ const requiredFiles = [
   "scripts/graph-contract-check.mjs",
   "scripts/check-graph-contract.mjs",
   ".github/workflows/graph-contract.yml",
+  ".github/workflows/macos.yml",
   "tests/defender-action-definition-pack.test.mjs",
   "tests/defender-action-candidate-report.test.mjs",
   "tests/tenant-support-matrix.test.mjs",
@@ -571,8 +572,12 @@ assert.equal([...ciWorkflow.matchAll(/npm audit --omit=dev --audit-level=high/g)
 assert.match(ciWorkflow, /npm ci --ignore-scripts[\s\S]*?npm audit --omit=dev --audit-level=high[\s\S]*?Build generated artifacts/);
 assert.match(ciWorkflow, /Build generated artifacts[\s\S]*?npm run build[\s\S]*?Require tracked generated artifacts to be current[\s\S]*?npm run generated:check-clean[\s\S]*?Verify project[\s\S]*?npm run verify/);
 assert.match(ciWorkflow, /powershell-windows:[\s\S]*?runs-on:\s*windows-2025[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?4799A560B7C312FBC1AE5209724A5CDDD3F1E626257685AF43B6BB57112758E3[\s\S]*?PowerShell-7\.4\.16-win-x64\.zip[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
-// Linux x64/arm64 and macOS catch platform-specific file-system and HTTP paths.
-assert.match(ciWorkflow, /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?macos-15[\s\S]*?powershell-7\.4\.16-osx-arm64\.tar\.gz[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
+// Linux x64/arm64 catch platform-specific file-system and HTTP paths. macOS has
+// its own workflow, because GitHub does not always assign a macOS runner.
+assert.match(ciWorkflow, /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
+assert.doesNotMatch(ciWorkflow, /macos/i);
+const macosWorkflow = readFileSync(".github/workflows/macos.yml", "utf8");
+assert.match(macosWorkflow, /runs-on:\s*macos-15[\s\S]*?d1372333e44fae9fa1613f694e363fb2c714e1fc2fee08ee7a376da9b97365b8[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
 const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
 const releaseBundleBuilder = readFileSync("scripts/build-release-bundle.mjs", "utf8");
 assert.match(releaseBundleBuilder, /\["sbom", "--sbom-format", "cyclonedx", "--omit=dev"\]/);
@@ -588,7 +593,7 @@ assert.match(releaseWorkflow, /Enforce community release decisions[\s\S]*?npm ru
 assert.match(releaseWorkflow, /git show -s --format=%ct "\$GITHUB_SHA"/);
 assert.match(releaseWorkflow, /npm run verify:release-reproducible -- --source-date-epoch "\$SOURCE_DATE_EPOCH" --require-license --match-build-root \./);
 assert.match(releaseWorkflow, /powershell-windows:[\s\S]*?runs-on:\s*windows-2025[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?4799A560B7C312FBC1AE5209724A5CDDD3F1E626257685AF43B6BB57112758E3[\s\S]*?PowerShell-7\.4\.16-win-x64\.zip[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
-// GitHub does not always assign a macOS runner, so macOS is tested in CI only.
+// GitHub does not always assign a macOS runner, so macOS is tested in macos.yml only.
 assert.doesNotMatch(releaseWorkflow, /runs-on:\s*macos|os:\s*macos/);
 assert.match(releaseWorkflow, /powershell-unix:[\s\S]*?ubuntu-24\.04-arm[\s\S]*?powershell-7\.4\.16-linux-arm64\.tar\.gz[\s\S]*?9ef15313aff603031a7d6d62324da5f742f98e1c09172c93b0965f6b4e343f06[\s\S]*?npm ci --omit=dev --ignore-scripts[\s\S]*?PowerShell 7\.4\.16 archive digest mismatch[\s\S]*?Install-Module Pester -RequiredVersion 5\.7\.1[\s\S]*?Invoke-Pester -Path \.\/tests\/powershell -CI/);
 assert.match(releaseWorkflow, /publish:[\s\S]*?needs:\s*\[verify, powershell-windows, powershell-unix\]/);

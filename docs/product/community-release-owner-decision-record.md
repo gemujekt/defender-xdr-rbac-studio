@@ -55,8 +55,9 @@ The files above only take effect once the matching repository settings exist in
   (Settings → Moderation options → Reported content), so that contributors can
   report content to the maintainer; `CODE_OF_CONDUCT.md` relies on this
   channel.
-- **Branch ruleset for `main`:** require the jobs of the `CI` workflow, except
-  the macOS job, as status checks and linear history; block force pushes and
+- **Branch ruleset for `main`:** require the jobs of the `CI` workflow as
+  status checks and linear history, but not the `macOS` workflow, because GitHub
+  does not always assign a macOS runner; block force pushes and
   deletion. Add a required pull request with review from code owners once a second maintainer
   exists: as the sole code owner, the maintainer cannot approve their own pull
   requests.

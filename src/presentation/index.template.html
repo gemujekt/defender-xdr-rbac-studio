@@ -2354,7 +2354,7 @@
       var card=node("main","template-guard-card");card.id="mainContent";card.setAttribute("role","alert");card.setAttribute("aria-labelledby","startupGuardTitle");
       card.appendChild(node("div","template-guard-kicker","Startup error"));
       var title=node("h1","template-guard-title","The application could not be started");title.id="startupGuardTitle";card.appendChild(title);
-      card.appendChild(node("p","template-guard-copy","An error occurred while loading, before the interface was ready. The error affects only the start of the interface; saved data is not deleted. Reload the page. If the error persists, use a current browser (Chrome, Edge, Firefox, or Safari) and verify the file against the supplied checksums (SHA256SUMS)."));
+      card.appendChild(node("p","template-guard-copy","An error occurred while loading, before the interface was ready. The error affects only the start of the interface; saved data is not deleted. Reload the page. If the error persists, use a current browser (Chrome, Edge, Firefox, or Safari) and verify the file against the supplied checksums (RELEASE-SHA256SUMS)."));
       var detail=describe(reason);
       if(detail)card.appendChild(node("code","template-guard-path","Diagnosis: "+detail));
       var actions=node("div","template-guard-actions");
@@ -2411,7 +2411,7 @@
   const IMPORT_FILE_MAX_BYTES = globalThis.DefenderRbacRuntime.importFileMaxBytes;
   const PROJECT_PRINCIPAL_LIMIT = 20000;
   const TENANT_SNAPSHOT_SCHEMA_VERSION = "1.0.0";
-  const APP_RELEASE = "0.4.2";
+  const APP_RELEASE = "0.4.3";
   const PROJECT_ENVELOPE_KIND = "defender-rbac-project";
   const PROJECT_ENVELOPE_VERSION = 2;
   const IMPORT_REVIEW_API_VERSION = "1.0.0";
@@ -8434,8 +8434,15 @@
         try{await backupCurrentRuntimeSource();}
         catch(error){if(outcome)outcome.backupError=error;versionMutationFailure(error,"Update aborted");return false;}
       }
-      state=updated;editSession=null;persist();renderApp();
-      toast(liveSource?"Directly retrieved data state updated":"Data state updated",`${countLabel(plan.counts.added+plan.counts.updated+plan.counts.removed,"change","changes")} · ${countLabel(issues.length,"notice","notices")}`,issues.length?"warning":"success");
+      state=updated;editSession=null;const saving=persist();renderApp();
+      // A large data state takes a moment to save. Success is reported only afterwards,
+      // because the data state would be lost if the page were closed before.
+      const button=$("#modalConfirmBtn");if(button)button.textContent="Saving data state…";
+      const saved=await saving;
+      if(remotePurgeDetected||localPurgePending)return true;
+      const title=liveSource?"Directly retrieved data state updated":"Data state updated",counts=`${countLabel(plan.counts.added+plan.counts.updated+plan.counts.removed,"change","changes")} · ${countLabel(issues.length,"notice","notices")}`;
+      if(saved)toast(title,counts,issues.length?"warning":"success");
+      else toast(`${title}, but not saved`,`${counts} · The data state is available until you close or reload this page.`,"warning");
       return true;
     }
     const replaceLocal=importMode==="replace";

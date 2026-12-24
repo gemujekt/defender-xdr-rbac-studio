@@ -1,6 +1,6 @@
 # Live tenant connection in read-only mode
 
-Updated: 23 December 2026
+Updated: 24 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

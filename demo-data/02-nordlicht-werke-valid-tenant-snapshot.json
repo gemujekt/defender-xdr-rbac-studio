@@ -18,7 +18,7 @@
   ],
   "tenant": {
     "id": "10000000-0000-4000-8000-000000000001",
-    "displayName": "Nordlicht Werke, Live-Demo",
+    "displayName": "Nordlicht Werke, live demo",
     "verifiedDomains": [
       "nordlicht.example"
     ]
@@ -237,7 +237,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
-          "displayName": "Tier 0 Systeme",
+          "displayName": "Tier 0 systems",
           "description": "Domain controllers and privileged administration systems.",
           "type": "DeviceGroup"
         }
@@ -249,7 +249,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
-          "displayName": "Produktionsserver",
+          "displayName": "Production servers",
           "description": "Production Windows and Linux servers.",
           "type": "DeviceGroup"
         }
@@ -261,7 +261,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
-          "displayName": "Arbeitsplätze Deutschland",
+          "displayName": "Workstations Germany",
           "description": "Managed client devices at the German sites.",
           "type": "DeviceGroup"
         }
@@ -273,7 +273,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
-          "displayName": "Security Labor",
+          "displayName": "Security lab",
           "description": "Isolated analysis and evaluation systems.",
           "type": "DeviceGroup"
         }
@@ -401,5 +401,5 @@
     "devices": [],
     "deviceGroupObservations": []
   },
-  "contentHash": "sha256:e8de438fb710da7e62426b807367ab828786be123696bf17f1de4c3c56229c0c"
+  "contentHash": "sha256:e74228a60f3df352d6a22e3a4848778425c8a8944e21ec10d4f3098b45a9a849"
 }

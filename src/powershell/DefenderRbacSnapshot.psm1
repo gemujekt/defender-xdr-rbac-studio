@@ -5,7 +5,7 @@ $script:ContentHashContext = 'defender-rbac-tenant-snapshot-content-v1'
 $script:SnapshotSchemaVersion = '1.0.0'
 # Written to producer.release of every snapshot, so that a file shows which
 # version of the scripts created it.
-$script:ExporterRelease = '0.4.2'
+$script:ExporterRelease = '0.4.3'
 $script:SnapshotCollections = @(
     'defenderRoleDefinitions',
     'defenderRoleAssignments',

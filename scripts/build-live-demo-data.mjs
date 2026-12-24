@@ -90,7 +90,7 @@ const roles = [
     name: "SOC Level 1 Analyst",
     description: "Triage and management of alerts without active remediation on devices or in email.",
     permissions: { "sec.data.basic": "read", "sec.alerts": "manage", "raw.email.metadata": "read", "posture.vulnerability": "read" },
-    assignments: [assignment({ id: "assignment-soc-level1-de", name: "Level 1, Germany", principalIds: ["grp-soc-level1"], dataSources: ["endpoint", "vulnerability", "office", "identity"], deviceScopes: ["Arbeitsplätze Deutschland"] })],
+    assignments: [assignment({ id: "assignment-soc-level1-de", name: "Level 1, Germany", principalIds: ["grp-soc-level1"], dataSources: ["endpoint", "vulnerability", "office", "identity"], deviceScopes: ["Workstations Germany"] })],
     unknownResourceActions: [],
     createdAt: capturedAt,
     updatedAt: capturedAt
@@ -103,7 +103,7 @@ const roles = [
     name: "Incident Responder",
     description: "Investigation and active response for endpoints, identities and XDR incidents.",
     permissions: { "sec.data.basic": "read", "sec.alerts": "manage", "sec.response": "manage", "sec.live.basic": "manage", "sec.file.collection": "manage", "posture.vulnerability": "read" },
-    assignments: [assignment({ id: "assignment-response-production", name: "Response, production", principalIds: ["grp-soc-level2", "grp-tier0-response"], dataSources: ["endpoint", "vulnerability", "identity", "cloud"], deviceScopes: ["Produktionsserver", "Tier 0 Systeme"], identityScopes: ["ad.nordlicht.example/Operations"], cloudScopes: ["/subscriptions/nordlicht-production"] })],
+    assignments: [assignment({ id: "assignment-response-production", name: "Response, production", principalIds: ["grp-soc-level2", "grp-tier0-response"], dataSources: ["endpoint", "vulnerability", "identity", "cloud"], deviceScopes: ["Production servers", "Tier 0 systems"], identityScopes: ["ad.nordlicht.example/Operations"], cloudScopes: ["/subscriptions/nordlicht-production"] })],
     unknownResourceActions: [],
     createdAt: capturedAt,
     updatedAt: capturedAt
@@ -129,7 +129,7 @@ const roles = [
     name: "Advanced Live Response Pilot",
     description: "Targeted pilot profile that deliberately contains a permission combination that needs review.",
     permissions: { "sec.data.basic": "read", "sec.live.advanced": "manage" },
-    assignments: [assignment({ id: "assignment-live-response-lab", name: "Live response, security lab", principalIds: ["usr-jonas-weber"], dataSources: ["endpoint"], deviceScopes: ["Security Labor"] })],
+    assignments: [assignment({ id: "assignment-live-response-lab", name: "Live response, security lab", principalIds: ["usr-jonas-weber"], dataSources: ["endpoint"], deviceScopes: ["Security lab"] })],
     unknownResourceActions: [],
     createdAt: capturedAt,
     updatedAt: capturedAt
@@ -142,7 +142,7 @@ const roles = [
     name: "Vulnerability Manager",
     description: "Vulnerability management with exceptions, remediation and security baselines.",
     permissions: { "sec.data.basic": "read", "posture.vulnerability": "read", "posture.exception": "manage", "posture.remediation": "manage", "posture.application": "manage", "posture.baseline": "manage", "posture.exposure": "read" },
-    assignments: [assignment({ id: "assignment-vulnerability", name: "Vulnerability management", principalIds: ["grp-vulnerability"], dataSources: ["endpoint", "vulnerability", "exposure"], deviceScopes: ["Produktionsserver", "Arbeitsplätze Deutschland"] })],
+    assignments: [assignment({ id: "assignment-vulnerability", name: "Vulnerability management", principalIds: ["grp-vulnerability"], dataSources: ["endpoint", "vulnerability", "exposure"], deviceScopes: ["Production servers", "Workstations Germany"] })],
     unknownResourceActions: [],
     createdAt: capturedAt,
     updatedAt: capturedAt
@@ -176,11 +176,11 @@ const roles = [
 ];
 
 const deviceGroups = [
-  { id: "device-group-tier0", externalId: "51000000-0000-4000-8000-000000000001", name: "Tier 0 Systeme", description: "Domain controllers and privileged administration systems.", rank: 1, remediation: "Semi - approval required for all folders", rules: [{ property: "tag", operator: "equals", values: ["Tier0"] }, { property: "domain", operator: "endsWith", values: ["priv.nordlicht.example"] }], accessGroupIds: ["grp-tier0-response"], deviceCount: 34, locked: false, isDefault: false },
-  { id: "device-group-production", externalId: "51000000-0000-4000-8000-000000000002", name: "Produktionsserver", description: "Production Windows and Linux servers.", rank: 2, remediation: "Semi - approval required for system folders", rules: [{ property: "tag", operator: "equals", values: ["Produktion"] }, { property: "osPlatform", operator: "in", values: ["WindowsServer", "Linux"] }], accessGroupIds: ["grp-soc-level2", "grp-tier0-response"], deviceCount: 412, locked: false, isDefault: false },
-  { id: "device-group-workstations-de", externalId: "51000000-0000-4000-8000-000000000003", name: "Arbeitsplätze Deutschland", description: "Managed client devices at the German sites.", rank: 3, remediation: "Full remediation", rules: [{ property: "tag", operator: "startsWith", values: ["DE-"] }, { property: "osPlatform", operator: "in", values: ["Windows10", "Windows11", "macOS"] }], accessGroupIds: ["grp-soc-level1", "grp-soc-level2", "grp-threat-hunting"], deviceCount: 5378, locked: false, isDefault: false },
-  { id: "device-group-security-lab", externalId: "51000000-0000-4000-8000-000000000004", name: "Security Labor", description: "Isolated analysis and evaluation systems.", rank: 4, remediation: "No automated response", rules: [{ property: "tag", operator: "equals", values: ["Security-Lab"] }], accessGroupIds: ["grp-threat-hunting", "grp-soc-level2"], deviceCount: 73, locked: false, isDefault: false },
-  { id: "device-group-ungrouped", externalId: "51000000-0000-4000-8000-000000000005", name: "Nicht gruppierte Geräte", description: "Catch-all group for devices that match no higher-ranked rule.", rank: null, remediation: "Semi - approval required for all folders", rules: [], accessGroupIds: [], deviceCount: 196, locked: true, isDefault: true }
+  { id: "device-group-tier0", externalId: "51000000-0000-4000-8000-000000000001", name: "Tier 0 systems", description: "Domain controllers and privileged administration systems.", rank: 1, remediation: "Semi - approval required for all folders", rules: [{ property: "tag", operator: "equals", values: ["Tier0"] }, { property: "domain", operator: "endsWith", values: ["priv.nordlicht.example"] }], accessGroupIds: ["grp-tier0-response"], deviceCount: 34, locked: false, isDefault: false },
+  { id: "device-group-production", externalId: "51000000-0000-4000-8000-000000000002", name: "Production servers", description: "Production Windows and Linux servers.", rank: 2, remediation: "Semi - approval required for system folders", rules: [{ property: "tag", operator: "equals", values: ["Production"] }, { property: "osPlatform", operator: "in", values: ["WindowsServer", "Linux"] }], accessGroupIds: ["grp-soc-level2", "grp-tier0-response"], deviceCount: 412, locked: false, isDefault: false },
+  { id: "device-group-workstations-de", externalId: "51000000-0000-4000-8000-000000000003", name: "Workstations Germany", description: "Managed client devices at the German sites.", rank: 3, remediation: "Full remediation", rules: [{ property: "tag", operator: "startsWith", values: ["DE-"] }, { property: "osPlatform", operator: "in", values: ["Windows10", "Windows11", "macOS"] }], accessGroupIds: ["grp-soc-level1", "grp-soc-level2", "grp-threat-hunting"], deviceCount: 5378, locked: false, isDefault: false },
+  { id: "device-group-security-lab", externalId: "51000000-0000-4000-8000-000000000004", name: "Security lab", description: "Isolated analysis and evaluation systems.", rank: 4, remediation: "No automated response", rules: [{ property: "tag", operator: "equals", values: ["Security-Lab"] }], accessGroupIds: ["grp-threat-hunting", "grp-soc-level2"], deviceCount: 73, locked: false, isDefault: false },
+  { id: "device-group-ungrouped", externalId: "51000000-0000-4000-8000-000000000005", name: "Ungrouped devices", description: "Catch-all group for devices that match no higher-ranked rule.", rank: null, remediation: "Semi - approval required for all folders", rules: [], accessGroupIds: [], deviceCount: 196, locked: true, isDefault: true }
 ];
 
 const projectEnvelope = {
@@ -190,7 +190,7 @@ const projectEnvelope = {
   producer: { name: "Defender XDR Access Assurance Workbench Demo Data Builder", release: "0.3.0", schemaVersion: "1.1.0" },
   project: {
     schemaVersion: "1.1.0",
-    meta: { tenantId, tenantName: "Nordlicht Werke, Live-Demo", contextKind: "file", mode: "review", catalogDate: "2026-12-05", createdAt: capturedAt, updatedAt: publishedAt },
+    meta: { tenantId, tenantName: "Nordlicht Werke, live demo", contextKind: "file", mode: "review", catalogDate: "2026-12-05", createdAt: capturedAt, updatedAt: publishedAt },
     appearance: { appName: "RBAC Studio", subtitle: "Nordlicht Werke, synthetic live demo", colorPreset: "enterprise", defaultTheme: "light", lightAction: "#245846", lightInteraction: "#0f6cbd", darkAction: "#7bc8a3", darkInteraction: "#60a5fa", logoDataUrl: "", logoFileName: "" },
     settings: { activeView: "overview", theme: "light", selectedGraphRoleId: "role-incident-responder", selectedGraphRoleIds: ["role-incident-responder"], selectedGraphNodeId: null, effectiveAccessPrincipalId: "usr-mara-hoffmann", effectiveAccessQuery: "", effectiveAccessEffect: "all" },
     workloads: {
@@ -252,7 +252,7 @@ const snapshotWithoutHash = {
   status: "complete",
   producer: { name: "Nordlicht Demo Read-only Collector", release: "1.0.0", normalizerVersion: "defender-beta@1" },
   requiredCollections: ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes", "principals"],
-  tenant: { id: tenantId, displayName: "Nordlicht Werke, Live-Demo", verifiedDomains: ["nordlicht.example"] },
+  tenant: { id: tenantId, displayName: "Nordlicht Werke, live demo", verifiedDomains: ["nordlicht.example"] },
   sources: [
     { id: "defender-rbac", kind: "graph-defender", collections: ["defenderRoleDefinitions", "defenderRoleAssignments", "defenderCustomAppScopes"], apiVersion: "beta", endpoint: "/roleManagement/defender", readOnly: true, status: "complete", startedAt: "2026-07-20T09:29:40.000Z", completedAt: "2026-07-20T09:30:55.000Z", pages: 3, retries: 0, requestIds: ["demo-request-defender-001"], errors: [] },
     { id: "entra-principals", kind: "graph-entra", collections: ["principals"], apiVersion: "v1.0", endpoint: "/directoryObjects/getByIds", readOnly: true, status: "complete", startedAt: "2026-07-20T09:30:05.000Z", completedAt: "2026-07-20T09:30:40.000Z", pages: 1, retries: 0, requestIds: ["demo-request-entra-001"], errors: [] }
@@ -295,14 +295,14 @@ const membershipPayloads = [
   { id: principalExternalId("grp-tier0-response"), groupId: principalExternalId("grp-tier0-response"), memberIds: [principalExternalId("usr-jonas-weber")], relationship: "direct" }
 ];
 const machinePayloads = [
-  { id: "aabbccdd00112233445566778899aabbccdd0001", computerDnsName: "ws-de-0001.nordlicht.example", osPlatform: "Windows11", healthStatus: "Active", rbacGroupId: 140, rbacGroupName: "Arbeitsplätze Deutschland" },
-  { id: "aabbccdd00112233445566778899aabbccdd0002", computerDnsName: "ws-de-0002.nordlicht.example", osPlatform: "Windows11", healthStatus: "Active", rbacGroupId: 140, rbacGroupName: "Arbeitsplätze Deutschland" },
-  { id: "aabbccdd00112233445566778899aabbccdd0003", computerDnsName: "dc-priv-0001.priv.nordlicht.example", osPlatform: "WindowsServer2022", healthStatus: "Active", rbacGroupId: 10, rbacGroupName: "Tier 0 Systeme" },
+  { id: "aabbccdd00112233445566778899aabbccdd0001", computerDnsName: "ws-de-0001.nordlicht.example", osPlatform: "Windows11", healthStatus: "Active", rbacGroupId: 140, rbacGroupName: "Workstations Germany" },
+  { id: "aabbccdd00112233445566778899aabbccdd0002", computerDnsName: "ws-de-0002.nordlicht.example", osPlatform: "Windows11", healthStatus: "Active", rbacGroupId: 140, rbacGroupName: "Workstations Germany" },
+  { id: "aabbccdd00112233445566778899aabbccdd0003", computerDnsName: "dc-priv-0001.priv.nordlicht.example", osPlatform: "WindowsServer2022", healthStatus: "Active", rbacGroupId: 10, rbacGroupName: "Tier 0 systems" },
   { id: "aabbccdd00112233445566778899aabbccdd0004", computerDnsName: "lab-0001.nordlicht.example", osPlatform: "Windows11", healthStatus: "Active", rbacGroupId: 0, rbacGroupName: "" }
 ];
 const deviceGroupObservationPayloads = [
-  { id: "10", rbacGroupId: 10, rbacGroupName: "Tier 0 Systeme", deviceIds: [machinePayloads[2].id], deviceCount: 1 },
-  { id: "140", rbacGroupId: 140, rbacGroupName: "Arbeitsplätze Deutschland", deviceIds: [machinePayloads[0].id, machinePayloads[1].id], deviceCount: 2 }
+  { id: "10", rbacGroupId: 10, rbacGroupName: "Tier 0 systems", deviceIds: [machinePayloads[2].id], deviceCount: 1 },
+  { id: "140", rbacGroupId: 140, rbacGroupName: "Workstations Germany", deviceIds: [machinePayloads[0].id, machinePayloads[1].id], deviceCount: 2 }
 ];
 const extendedSource = (id, kind, collections, endpoint, apiVersion = "v1.0") => ({
   id, kind, collections, apiVersion, endpoint, readOnly: true, status: "complete",
@@ -359,8 +359,8 @@ const graphBundle = {
 };
 
 const csv = `Role ID,Role external ID,Role name,Role description,Role kind,Permissions included in the role,Unmapped resource actions,Assignment ID,Assignment name,Assignment type,Principal IDs,Principal names,Data source IDs,Assigned data sources,Include future data sources,Valid from,Valid to,Device scopes,Identity scopes,Cloud scopes,Sentinel scopes,Scope evidence,Review required\n`+
-  `role-soc-level1,21000000-0000-4000-8000-000000000001,SOC Level 1 Analyst,"Triage and management of alerts without active remediation",custom,"Security data basics (read)\nAlerts (manage)\nEmail & collaboration metadata (read)\nVulnerability management (read)",,assignment-soc-level1-de,"Level 1, Germany",direct,grp-soc-level1,NW-SG-XDR-SOC-Level1,"endpoint; vulnerability; office; identity","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Office 365; Microsoft Defender for Identity",No,,,Arbeitsplätze Deutschland,,,,"Synthetic demo scope",No\n`+
-  `role-incident-responder,21000000-0000-4000-8000-000000000002,Incident Responder,"Active response for approved production areas",custom,"Security data basics (read)\nAlerts (manage)\nResponse (manage)\nBasic live response (manage)\nFile collection (manage)\nVulnerability management (read)",,assignment-response-production,"Response, production",direct,"grp-soc-level2; grp-tier0-response","NW-SG-XDR-SOC-Level2; NW-SG-XDR-Tier0-Response","endpoint; vulnerability; identity; cloud","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Identity; Microsoft Defender for Cloud",No,,,"Produktionsserver; Tier 0 Systeme",ad.nordlicht.example/Operations,/subscriptions/nordlicht-production,,"Synthetic demo scope",No\n`+
+  `role-soc-level1,21000000-0000-4000-8000-000000000001,SOC Level 1 Analyst,"Triage and management of alerts without active remediation",custom,"Security data basics (read)\nAlerts (manage)\nEmail & collaboration metadata (read)\nVulnerability management (read)",,assignment-soc-level1-de,"Level 1, Germany",direct,grp-soc-level1,NW-SG-XDR-SOC-Level1,"endpoint; vulnerability; office; identity","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Office 365; Microsoft Defender for Identity",No,,,Workstations Germany,,,,"Synthetic demo scope",No\n`+
+  `role-incident-responder,21000000-0000-4000-8000-000000000002,Incident Responder,"Active response for approved production areas",custom,"Security data basics (read)\nAlerts (manage)\nResponse (manage)\nBasic live response (manage)\nFile collection (manage)\nVulnerability management (read)",,assignment-response-production,"Response, production",direct,"grp-soc-level2; grp-tier0-response","NW-SG-XDR-SOC-Level2; NW-SG-XDR-Tier0-Response","endpoint; vulnerability; identity; cloud","Microsoft Defender for Endpoint; Microsoft Defender Vulnerability Management; Microsoft Defender for Identity; Microsoft Defender for Cloud",No,,,"Production servers; Tier 0 systems",ad.nordlicht.example/Operations,/subscriptions/nordlicht-production,,"Synthetic demo scope",No\n`+
   `role-threat-hunter,21000000-0000-4000-8000-000000000003,Threat Hunter,"Broad read access for advanced hunting",custom,"Security data basics (read)\nEmail & collaboration metadata (read)\nEmail & collaboration content: Emails associated with alerts (read)\nVulnerability management (read)\nExposure Management (read)",,assignment-hunting-global,Global threat hunting,direct,"grp-threat-hunting; usr-mara-hoffmann","NW-SG-XDR-Threat-Hunting; mara.hoffmann@nordlicht.example","endpoint; vulnerability; office; identity; cloudApps; cloud; sentinel",All,No,,,,,,"sentinel-de; sentinel-eu","Direct user target, deliberately included for review demonstration",Yes\n`;
 
 mkdirSync(outputDirectory, { recursive: true });
@@ -399,7 +399,7 @@ const extendedDeviceGroups = mapSnapshotDeviceGroups({
   deviceGroupObservations: extendedSnapshot.data.deviceGroupObservations,
   devices: extendedSnapshot.data.devices
 });
-assert.deepEqual(extendedDeviceGroups.deviceGroups.map(group => group.name), ["Tier 0 Systeme", "Arbeitsplätze Deutschland"]);
+assert.deepEqual(extendedDeviceGroups.deviceGroups.map(group => group.name), ["Tier 0 systems", "Workstations Germany"]);
 assert.deepEqual(extendedDeviceGroups.deviceGroups.map(group => group.deviceCount), [1, 2]);
 const extendedMemberships = mapSnapshotMembershipEvidence(extendedSnapshot.data.groupMemberships);
 assert.equal(extendedMemberships.transitiveMemberships.length, 2);
@@ -419,7 +419,7 @@ const manifest = {
   schemaVersion: "1.0.0",
   generatedAt: publishedAt,
   classification: "synthetic-demo-data-only",
-  tenant: { id: tenantId, displayName: "Nordlicht Werke, Live-Demo", realTenantData: false },
+  tenant: { id: tenantId, displayName: "Nordlicht Werke, live demo", realTenantData: false },
   files: Object.entries(files).map(([path, text]) => ({
     path,
     bytes: Buffer.byteLength(text),

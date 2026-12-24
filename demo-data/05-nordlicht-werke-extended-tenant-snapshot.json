@@ -18,7 +18,7 @@
   ],
   "tenant": {
     "id": "10000000-0000-4000-8000-000000000001",
-    "displayName": "Nordlicht Werke, Live-Demo",
+    "displayName": "Nordlicht Werke, live demo",
     "verifiedDomains": [
       "nordlicht.example"
     ]
@@ -352,7 +352,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
-          "displayName": "Tier 0 Systeme",
+          "displayName": "Tier 0 systems",
           "description": "Domain controllers and privileged administration systems.",
           "type": "DeviceGroup"
         }
@@ -364,7 +364,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
-          "displayName": "Produktionsserver",
+          "displayName": "Production servers",
           "description": "Production Windows and Linux servers.",
           "type": "DeviceGroup"
         }
@@ -376,7 +376,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
-          "displayName": "Arbeitsplätze Deutschland",
+          "displayName": "Workstations Germany",
           "description": "Managed client devices at the German sites.",
           "type": "DeviceGroup"
         }
@@ -388,7 +388,7 @@
         "rawRef": null,
         "payload": {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
-          "displayName": "Security Labor",
+          "displayName": "Security lab",
           "description": "Isolated analysis and evaluation systems.",
           "type": "DeviceGroup"
         }
@@ -646,7 +646,7 @@
           "osPlatform": "Windows11",
           "healthStatus": "Active",
           "rbacGroupId": 140,
-          "rbacGroupName": "Arbeitsplätze Deutschland"
+          "rbacGroupName": "Workstations Germany"
         }
       },
       {
@@ -660,7 +660,7 @@
           "osPlatform": "Windows11",
           "healthStatus": "Active",
           "rbacGroupId": 140,
-          "rbacGroupName": "Arbeitsplätze Deutschland"
+          "rbacGroupName": "Workstations Germany"
         }
       },
       {
@@ -674,7 +674,7 @@
           "osPlatform": "WindowsServer2022",
           "healthStatus": "Active",
           "rbacGroupId": 10,
-          "rbacGroupName": "Tier 0 Systeme"
+          "rbacGroupName": "Tier 0 systems"
         }
       },
       {
@@ -701,7 +701,7 @@
         "payload": {
           "id": "10",
           "rbacGroupId": 10,
-          "rbacGroupName": "Tier 0 Systeme",
+          "rbacGroupName": "Tier 0 systems",
           "deviceIds": [
             "aabbccdd00112233445566778899aabbccdd0003"
           ],
@@ -716,7 +716,7 @@
         "payload": {
           "id": "140",
           "rbacGroupId": 140,
-          "rbacGroupName": "Arbeitsplätze Deutschland",
+          "rbacGroupName": "Workstations Germany",
           "deviceIds": [
             "aabbccdd00112233445566778899aabbccdd0001",
             "aabbccdd00112233445566778899aabbccdd0002"
@@ -726,5 +726,5 @@
       }
     ]
   },
-  "contentHash": "sha256:ba546a808e8d0000a457e03af3ad4be5ba60629c95a04e0bb64a94ce2aaf06be"
+  "contentHash": "sha256:3613cbeec99cb44b43e78f6c4cacc38497c9309be286fd45dbf94d5b60e15684"
 }

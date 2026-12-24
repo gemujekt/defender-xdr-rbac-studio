@@ -1,6 +1,6 @@
 # Current state and technical assessment
 
-Updated: 23 December 2026 · version `0.4.2`
+Updated: 24 December 2026 · version `0.4.3`
 
 Authoritative evidence baseline, assumptions, and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

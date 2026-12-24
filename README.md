@@ -7,7 +7,7 @@ See the answer as a path you can follow, on your own machine. The workbench read
 <p align="center">
   <a href="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml"><img src="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.4.2-informational" alt="Release 0.4.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.4.3-informational" alt="Release 0.4.3"></a>
   <a href=".node-version"><img src="https://img.shields.io/badge/node-24.14.1-339933" alt="Node.js 24.14.1"></a>
 </p>
 
@@ -74,7 +74,7 @@ the application: a setup script that creates a read-only app registration.
 ## Contents
 
 - [Try it in a minute](#try-it-in-a-minute)
-- [What's new in 0.4.2](#whats-new-in-042)
+- [What's new in 0.4.3](#whats-new-in-043)
 - [Connect your tenant](#connect-your-tenant)
 - [What you can do with it](#what-you-can-do-with-it)
 - [Safe by design](#safe-by-design)
@@ -115,10 +115,19 @@ from disk (`file://`). Viewing works everywhere; if saving is unavailable, use
 [Run from source](#run-from-source). The **User manual** is built in, and the
 information buttons in every view open the matching chapter.
 
-## What's new in 0.4.2
+## What's new in 0.4.3
 
-This version makes the way from your tenant into the application more reliable.
-It was prompted by feedback on the first run against a real tenant.
+A maintenance release. Files exported with 0.4.2 remain valid.
+
+- **Refresh data state** reports success only after the data state is saved, and
+  says so if saving fails.
+- **Delivery ZIP:** the quick start describes the current way to connect a tenant,
+  and all links and images work.
+- **Checksums:** `RELEASE-SHA256SUMS` is now the only checksum file of the release;
+  the second one could not be used with the downloaded files.
+
+Version 0.4.2 made the way from your tenant into the application more reliable,
+prompted by feedback on the first run against a real tenant:
 
 - **Sign in with an existing `Connect-MgGraph` session.** The new switch
   `-UseMgGraphSession` is for organizations that block device code sign-in; see

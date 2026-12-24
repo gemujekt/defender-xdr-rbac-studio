@@ -11,7 +11,7 @@
     "schemaVersion": "1.1.0",
     "meta": {
       "tenantId": "10000000-0000-4000-8000-000000000001",
-      "tenantName": "Nordlicht Werke, Live-Demo",
+      "tenantName": "Nordlicht Werke, live demo",
       "contextKind": "file",
       "mode": "review",
       "catalogDate": "2026-12-05",
@@ -186,7 +186,7 @@
             "includeFutureSources": false,
             "dataCollections": [],
             "deviceScopes": [
-              "Arbeitsplätze Deutschland"
+              "Workstations Germany"
             ],
             "identityScopes": [],
             "cloudScopes": [],
@@ -235,8 +235,8 @@
             "includeFutureSources": false,
             "dataCollections": [],
             "deviceScopes": [
-              "Produktionsserver",
-              "Tier 0 Systeme"
+              "Production servers",
+              "Tier 0 systems"
             ],
             "identityScopes": [
               "ad.nordlicht.example/Operations"
@@ -333,7 +333,7 @@
             "includeFutureSources": false,
             "dataCollections": [],
             "deviceScopes": [
-              "Security Labor"
+              "Security lab"
             ],
             "identityScopes": [],
             "cloudScopes": [],
@@ -381,8 +381,8 @@
             "includeFutureSources": false,
             "dataCollections": [],
             "deviceScopes": [
-              "Produktionsserver",
-              "Arbeitsplätze Deutschland"
+              "Production servers",
+              "Workstations Germany"
             ],
             "identityScopes": [],
             "cloudScopes": [],
@@ -500,7 +500,7 @@
       {
         "id": "device-group-tier0",
         "externalId": "51000000-0000-4000-8000-000000000001",
-        "name": "Tier 0 Systeme",
+        "name": "Tier 0 systems",
         "description": "Domain controllers and privileged administration systems.",
         "rank": 1,
         "remediation": "Semi - approval required for all folders",
@@ -530,7 +530,7 @@
       {
         "id": "device-group-production",
         "externalId": "51000000-0000-4000-8000-000000000002",
-        "name": "Produktionsserver",
+        "name": "Production servers",
         "description": "Production Windows and Linux servers.",
         "rank": 2,
         "remediation": "Semi - approval required for system folders",
@@ -539,7 +539,7 @@
             "property": "tag",
             "operator": "equals",
             "values": [
-              "Produktion"
+              "Production"
             ]
           },
           {
@@ -562,7 +562,7 @@
       {
         "id": "device-group-workstations-de",
         "externalId": "51000000-0000-4000-8000-000000000003",
-        "name": "Arbeitsplätze Deutschland",
+        "name": "Workstations Germany",
         "description": "Managed client devices at the German sites.",
         "rank": 3,
         "remediation": "Full remediation",
@@ -596,7 +596,7 @@
       {
         "id": "device-group-security-lab",
         "externalId": "51000000-0000-4000-8000-000000000004",
-        "name": "Security Labor",
+        "name": "Security lab",
         "description": "Isolated analysis and evaluation systems.",
         "rank": 4,
         "remediation": "No automated response",
@@ -620,7 +620,7 @@
       {
         "id": "device-group-ungrouped",
         "externalId": "51000000-0000-4000-8000-000000000005",
-        "name": "Nicht gruppierte Geräte",
+        "name": "Ungrouped devices",
         "description": "Catch-all group for devices that match no higher-ranked rule.",
         "rank": null,
         "remediation": "Semi - approval required for all folders",

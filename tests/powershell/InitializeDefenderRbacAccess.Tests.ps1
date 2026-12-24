@@ -589,4 +589,15 @@ Describe 'Tenant access setup: script contract' {
         $granted = [regex]::Matches($source, "'((?:RoleManagement|Directory|Member|Machine)\.[A-Za-z.]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $granted -join ' ' | Should -Be 'Directory.Read.All Machine.Read Machine.Read.All Member.Read.Hidden RoleManagement.Read.Defender RoleManagement.Read.Directory'
     }
+
+    It 'explains which tenant ID <_> expects when a domain name is given' -ForEach @('Initialize-DefenderRbacAccess.ps1', 'Export-DefenderRbacSnapshot.ps1') {
+        $script = Join-Path $script:RepositoryRoot $_
+        { & $script -TenantId contoso.com } | Should -Throw "*'contoso.com' is not a tenant ID*not a domain name*Microsoft Entra admin center*"
+    }
+
+    It 'accepts the tenant ID in every GUID notation' {
+        $double = New-TenantDouble
+        $run = Invoke-SetupScript -Double $double -Parameters @{ Confirm = $false; TenantId = "{$($script:TenantId.ToUpperInvariant())}" }
+        $run.ExitCode | Should -Be 0 -Because $run.Text
+    }
 }

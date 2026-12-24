@@ -2,7 +2,7 @@
 
 As of: 14 December 2026
 
-Applies to: Defender XDR Access Assurance Workbench 0.4.2
+Applies to: Defender XDR Access Assurance Workbench 0.4.3
 
 ## Goal and reliable boundary
 

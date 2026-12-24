@@ -38,7 +38,6 @@ export const RELEASE_DOCUMENT_SOURCES = Object.freeze([
 const CORE_PAYLOAD_NAMES = Object.freeze([
   "defender-xdr-rbac-studio.html",
   "build-manifest.json",
-  "SHA256SUMS",
   "THIRD_PARTY_NOTICES.txt",
   "sbom.cdx.json",
   ...RELEASE_DOCUMENT_SOURCES.map(([name]) => name)
@@ -266,7 +265,6 @@ const copyBuildPayload = ({ buildRoot, buildManifest, requireLicense }) => {
   const mappings = [
     ["defender-xdr-rbac-studio.html", "dist/defender-xdr-rbac-studio.html"],
     ["build-manifest.json", "dist/build-manifest.json"],
-    ["SHA256SUMS", "dist/SHA256SUMS"],
     ["THIRD_PARTY_NOTICES.txt", "dist/THIRD_PARTY_NOTICES.txt"],
     ["LICENSE", "dist/LICENSE"],
     ["NOTICE", "dist/NOTICE"]
@@ -282,7 +280,7 @@ const copyBuildPayload = ({ buildRoot, buildManifest, requireLicense }) => {
       fail("release.payload.missing", `Required generated release payload is missing: ${relativePath}.`);
     }
     const content = readFileSync(path);
-    if (!["build-manifest.json", "SHA256SUMS"].includes(name)) {
+    if (name !== "build-manifest.json") {
       expectedBuildArtifact(buildManifest, relativePath, content);
     }
     files.push({ name, content });
@@ -471,7 +469,6 @@ export function verifyReleaseBundle({
     const mappings = [
       ["defender-xdr-rbac-studio.html", "dist/defender-xdr-rbac-studio.html"],
       ["build-manifest.json", "dist/build-manifest.json"],
-      ["SHA256SUMS", "dist/SHA256SUMS"],
       ["THIRD_PARTY_NOTICES.txt", "dist/THIRD_PARTY_NOTICES.txt"],
       ["LICENSE", "dist/LICENSE"],
       ["NOTICE", "dist/NOTICE"],

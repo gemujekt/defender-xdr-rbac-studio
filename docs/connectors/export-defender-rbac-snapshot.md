@@ -1,6 +1,6 @@
 # Export a Defender RBAC snapshot
 
-Updated: 23 December 2026
+Updated: 24 December 2026
 
 Binding evidence base, assumptions, Microsoft references and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -461,7 +461,7 @@ in the respective `payload`. The content hash uses exactly the app contract:
 
 **Size in the application:** the exporter can write larger files than the application reads. The data import accepts at most 32 MB per file, 1,000,000 data values and 20,000 assignment targets and group members. Group members need the most space; `-AnalysisProfile Core` leaves them out, and `-IncludeEntraRoles` and `-IncludePim` add the other data of the default profile. After the export, the exporter warns if the file exceeds these limits or comes close to them.
 
-**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.4.2`. Up to version 0.4.1, it always contained `1.0.0`.
+**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.4.3`. Up to version 0.4.1, it always contained `1.0.0`.
 
 The six import dimensions **Schema**, **Semantics**, **Integrity**, **Completeness**, **Deletion authority** and **Freshness** can thus be assessed independently. An unsigned file import can pass schema, semantics, integrity, completeness and freshness; deletion authority stays deliberately blocked without externally verified trust.
 
@@ -559,8 +559,8 @@ passed the allowlist. The exporter explicitly reports this test mode on the
 console; it is not intended for real tenants.
 
 CI runs the suite on Windows Server 2025, Linux x64, Linux arm64 and
-macOS with checksum-pinned PowerShell 7.4.16. The macOS job is not a condition
-for a merge or a release, because GitHub does not always assign a macOS runner;
+macOS with checksum-pinned PowerShell 7.4.16. macOS has its own workflow,
+`macos.yml`, and is not a condition for a merge or a release, because GitHub does not always assign a macOS runner;
 in that case, run the suite on a Mac before the release. The run over real HTTPS
 exists on Linux only. Locally, without an installed PowerShell, a container with
 PowerShell 7.4 or later, Pester 5.7.1 and Node.js is suitable.

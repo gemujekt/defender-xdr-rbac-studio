@@ -131,25 +131,25 @@
       "value": [
         {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000001",
-          "displayName": "Tier 0 Systeme",
+          "displayName": "Tier 0 systems",
           "description": "Domain controllers and privileged administration systems.",
           "type": "DeviceGroup"
         },
         {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000002",
-          "displayName": "Produktionsserver",
+          "displayName": "Production servers",
           "description": "Production Windows and Linux servers.",
           "type": "DeviceGroup"
         },
         {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000003",
-          "displayName": "Arbeitsplätze Deutschland",
+          "displayName": "Workstations Germany",
           "description": "Managed client devices at the German sites.",
           "type": "DeviceGroup"
         },
         {
           "id": "/DeviceGroup/52000000-0000-4000-8000-000000000004",
-          "displayName": "Security Labor",
+          "displayName": "Security lab",
           "description": "Isolated analysis and evaluation systems.",
           "type": "DeviceGroup"
         }

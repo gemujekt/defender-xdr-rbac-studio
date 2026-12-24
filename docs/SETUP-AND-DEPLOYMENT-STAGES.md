@@ -1,7 +1,7 @@
 # Setup and deployment stages: what you need to do to get the full value from the application
 
-Updated: 23 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.2  
+Updated: 24 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.4.3  
 Audience: security and permission owners, internal audit, data protection, consultants and managed service providers  
 Prior knowledge: no programming skills; stages 2 and 3 require tenant administration rights  
 License: Apache-2.0
@@ -110,11 +110,11 @@ Some browsers restrict local storage and signature verification (Web Crypto) for
 
 ### 5.4 How you recognize that it is running
 
-The header shows the practice tenant “Nordlicht Werke, Live-Demo”, and the areas **Roles × permissions** and **Effective access** contain data. The file `source/demo-data/README.md` describes the further practice data states, among them a deliberately faulty case that lets you get to know the error handling.
+The header shows the practice tenant “Nordlicht Werke, live demo”, and the areas **Roles × permissions** and **Effective access** contain data. The file `source/demo-data/README.md` describes the further practice data states, among them a deliberately faulty case that lets you get to know the error handling.
 
 ### 5.5 Limits of this stage
 
-The practice data is fictitious. It is meant for learning and is never a statement about your tenant. The header marks the Contoso demo data shown on first start with the context label `DEMO`; you recognize the Nordlicht practice data states by the tenant name “Nordlicht Werke, Live-Demo” and the domain `nordlicht.example`.
+The practice data is fictitious. It is meant for learning and is never a statement about your tenant. The header marks the Contoso demo data shown on first start with the context label `DEMO`; you recognize the Nordlicht practice data states by the tenant name “Nordlicht Werke, live demo” and the domain `nordlicht.example`.
 
 ## 6. Deployment stage 2: the first real data state
 
@@ -557,7 +557,7 @@ request, attach the output of `npm run doctor -- --json`.
 | Observation | Likely cause | What helps |
 | --- | --- | --- |
 | `npm run doctor` reports an `ERROR` | Node.js too old, npm missing, `npm ci` not run, `var/` not writable, or a build artifact exceeds the size budget | apply the remedy named in that line and repeat the diagnosis |
-| Instead of the application, the card **The application could not be started** appears | the browser cannot execute the runtime, or the file was transferred incompletely | reload the page; use a current browser (Chrome, Edge, Firefox or Safari); verify the file against `SHA256SUMS`; copy the **Diagnosis:** line into a GitHub issue |
+| Instead of the application, the card **The application could not be started** appears | the browser cannot execute the runtime, or the file was transferred incompletely | reload the page; use a current browser (Chrome, Edge, Firefox or Safari); verify the file against `RELEASE-SHA256SUMS`; copy the **Diagnosis:** line into a GitHub issue |
 | The notice **Unexpected error** appears at the bottom right with a diagnosis line | an operating step aborted with an unhandled exception | repeat the step; if the message persists, reload the page and copy the diagnosis line into a GitHub issue; saved states are not affected |
 | The header shows **Session only · browser storage blocked** | the browser denies storage for this page, for example for a file opened directly or with blocked site data | open the application through `npm run dev` and `http://127.0.0.1:8765/` or allow site data for the address; until then, export states as JSON files |
 | `npm run dev` or `npm run dev:live` does not start; the message reports port `8765` as in use | another process uses the preview port | stop that process or choose another port: for `npm run dev`, `npm run build && node scripts/serve-static.mjs --port 8766 --root .`; for stage 3, `npm run build && node scripts/serve-live-readonly.mjs --port 8766 --root . --store-dir var/live-store`; then open `http://127.0.0.1:8766/` |
