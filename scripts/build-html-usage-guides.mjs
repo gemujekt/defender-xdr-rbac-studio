@@ -26,7 +26,7 @@ const DOCUMENTS = Object.freeze([
     output: "docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.html",
     expectedChapters: STATUS_CHAPTERS,
     description: "Authoritative status of the Defender XDR Access Assurance Workbench with assumptions, primary references, evidence and open acceptance work.",
-    eyebrow: "Evidence baseline · Status and open items",
+    eyebrow: "Evidence baseline: Status and open items",
     heroCopy: "What is implemented and tested, which assumptions and Microsoft references underpin it, and what still requires acceptance before productive use."
   },
   {
@@ -35,7 +35,7 @@ const DOCUMENTS = Object.freeze([
     output: "docs/SETUP-AND-DEPLOYMENT-STAGES.html",
     expectedChapters: SETUP_CHAPTERS,
     description: "Setting up the Defender XDR Access Assurance Workbench: deployment stages, prerequisites and daily workflows.",
-    eyebrow: "Getting started · Setup and deployment stages",
+    eyebrow: "Getting started: Setup and deployment stages",
     heroCopy: "From your first minutes with practice data through the first real data state to a permanent tenant connection: what to do, who contributes what, and how you can tell that everything works."
   }
 ]);

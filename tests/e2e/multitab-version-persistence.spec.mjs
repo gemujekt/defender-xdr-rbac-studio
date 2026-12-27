@@ -130,6 +130,7 @@ async function saveVersion(page, name) {
 }
 
 async function saveTenantName(page, tenantName) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.getByRole("dialog").locator("#modalConfirmBtn").click();
   await page.locator("#tenantSettingsBtn").click();
@@ -179,6 +180,7 @@ async function expectDedicatedPurgeGate(page, title) {
 }
 
 async function exportProjectThroughUi(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   await expect(page.getByRole("heading", { level: 1, name: "Data import and output" })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");

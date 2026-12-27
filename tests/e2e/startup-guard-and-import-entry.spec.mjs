@@ -77,7 +77,7 @@ test("leads from the locked file import straight into the protected draft", asyn
   // The cloud support profile is an assessment assumption, not a step of the
   // import itself; it stays collapsed below the drop zone.
   await expect(page.locator("#tenantImportCloudProfileDetails")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#tenantImportCloudProfileDetails > summary")).toHaveText("Assessment assumption: Microsoft Global Cloud · Supported");
+  await expect(page.locator("#tenantImportCloudProfileDetails > summary")).toHaveText("Assessment assumption: Microsoft Global Cloud (supported)");
   // Without a confirmed read-only service the tenant overview is a secondary action.
   await expect(page.locator('[data-action="connect-read-only-bff"]')).not.toHaveClass(/\bprimary\b/);
 

@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function downloadProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -24,6 +25,7 @@ async function downloadProject(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -97,6 +99,7 @@ function createConflictImport(baseline, scaleRoles) {
 
 test("reimports an unchanged own export with zero detected model changes", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   const persistedProject = await readPersistedProject(page);
   const exportedProject = await downloadProject(page);
   expect(exportedProject.project.roles).toEqual(persistedProject.roles);
@@ -121,6 +124,7 @@ test("reimports an unchanged own export with zero detected model changes", async
 
 test("scales a real project import review across search, filters, pages, progress, and safe bulk decisions", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   const exportedProject = await downloadProject(page);
   expect(exportedProject.kind).toBe("defender-rbac-project");
   expect(exportedProject.envelopeVersion).toBe(2);
@@ -156,8 +160,8 @@ test("scales a real project import review across search, filters, pages, progres
   const onlyOpen = dialog.locator("#importReviewOnlyOpen");
   const keepVisible = dialog.locator("#importReviewKeepVisible");
 
-  await expect(progress).toHaveText(`0 of ${scaleRoleCount} conflicts decided · ${scaleRoleCount} open`);
-  await expect(resultStatus).toHaveText(`62 matches · Page 1 of 2 · up to 50 entries`);
+  await expect(progress).toHaveText(`0 of ${scaleRoleCount} conflicts decided, ${scaleRoleCount} open`);
+  await expect(resultStatus).toHaveText(`62 matches, page 1 of 2, up to 50 entries`);
   await expect(rows).toHaveCount(50);
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
@@ -168,38 +172,38 @@ test("scales a real project import review across search, filters, pages, progres
   await expect(page.locator("#modalConfirmBtn")).toHaveAttribute("aria-describedby", "importReviewFootStatus");
 
   await search.fill("Scale Review Role 061");
-  await expect(resultStatus).toHaveText("1 match · Page 1 of 1 · up to 50 entries");
+  await expect(resultStatus).toHaveText("1 match, page 1 of 1, up to 50 entries");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Scale Review Role 061");
 
   await search.clear();
   await collection.selectOption("principals");
-  await expect(resultStatus).toHaveText("1 match · Page 1 of 1 · up to 50 entries");
-  await expect(rows.first()).toContainText("Assignment target · Change detected");
+  await expect(resultStatus).toHaveText("1 match, page 1 of 1, up to 50 entries");
+  await expect(rows.first()).toContainText("Assignment target, Change detected");
 
   await collection.selectOption("all");
   await status.selectOption("updated");
-  await expect(resultStatus).toHaveText("1 match · Page 1 of 1 · up to 50 entries");
+  await expect(resultStatus).toHaveText("1 match, page 1 of 1, up to 50 entries");
   await expect(rows.first()).toContainText("Change detected");
   await status.selectOption("conflict");
-  await expect(resultStatus).toHaveText(`${scaleRoleCount} matches · Page 1 of 2 · up to 50 entries`);
+  await expect(resultStatus).toHaveText(`${scaleRoleCount} matches, page 1 of 2, up to 50 entries`);
   await expect(rows).toHaveCount(50);
   await status.selectOption("all");
 
   await next.click();
-  await expect(resultStatus).toHaveText("62 matches · Page 2 of 2 · up to 50 entries");
+  await expect(resultStatus).toHaveText("62 matches, page 2 of 2, up to 50 entries");
   await expect(rows).toHaveCount(12);
   await expect(previous).toBeEnabled();
   await expect(next).toBeDisabled();
   await previous.click();
-  await expect(resultStatus).toHaveText("62 matches · Page 1 of 2 · up to 50 entries");
+  await expect(resultStatus).toHaveText("62 matches, page 1 of 2, up to 50 entries");
   await next.click();
 
   const manuallyResolvedRow = rows.first();
   const manuallyResolvedName = await manuallyResolvedRow.locator("strong").textContent();
   expect(manuallyResolvedName).toBeTruthy();
   await manuallyResolvedRow.locator("select[data-import-resolution]").selectOption("existing");
-  await expect(progress).toHaveText(`1 of ${scaleRoleCount} conflicts decided · ${scaleRoleCount - 1} open`);
+  await expect(progress).toHaveText(`1 of ${scaleRoleCount} conflicts decided, ${scaleRoleCount - 1} open`);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toContainText("Entries not yet applied");
@@ -207,23 +211,23 @@ test("scales a real project import review across search, filters, pages, progres
   await expect(manuallyResolvedRow.locator("select[data-import-resolution]")).toHaveValue("existing");
 
   await onlyOpen.check();
-  await expect(resultStatus).toHaveText(`${scaleRoleCount - 1} matches · Page 1 of 2 · up to 50 entries`);
+  await expect(resultStatus).toHaveText(`${scaleRoleCount - 1} matches, page 1 of 2, up to 50 entries`);
   await expect(rows).toHaveCount(50);
   await search.fill(manuallyResolvedName);
-  await expect(resultStatus).toHaveText("0 matches · Page 1 of 1 · up to 50 entries");
+  await expect(resultStatus).toHaveText("0 matches, page 1 of 1, up to 50 entries");
   await expect(rows).toHaveCount(0);
 
   await search.clear();
   const bulkResolvedName = await rows.first().locator("strong").textContent();
   expect(bulkResolvedName).toBeTruthy();
   await keepVisible.click();
-  await expect(progress).toHaveText(`51 of ${scaleRoleCount} conflicts decided · 10 open`);
+  await expect(progress).toHaveText(`51 of ${scaleRoleCount} conflicts decided, 10 open`);
   await expect(footStatus).toHaveText("10 conflicts still open – please decide");
   await footStatus.click();
   const focusedDecision = dialog.locator("select[data-import-resolution]:focus");
   await expect(focusedDecision).toHaveCount(1);
   await expect(focusedDecision).toHaveValue("");
-  await expect(resultStatus).toHaveText("10 matches · Page 1 of 1 · up to 50 entries");
+  await expect(resultStatus).toHaveText("10 matches, page 1 of 1, up to 50 entries");
   await expect(rows).toHaveCount(10);
 
   await onlyOpen.uncheck();
@@ -235,8 +239,8 @@ test("scales a real project import review across search, filters, pages, progres
   await onlyOpen.check();
   await expect(rows).toHaveCount(10);
   await keepVisible.click();
-  await expect(progress).toHaveText(`${scaleRoleCount} of ${scaleRoleCount} conflicts decided · 0 open`);
-  await expect(resultStatus).toHaveText("0 matches · Page 1 of 1 · up to 50 entries");
+  await expect(progress).toHaveText(`${scaleRoleCount} of ${scaleRoleCount} conflicts decided, 0 open`);
+  await expect(resultStatus).toHaveText("0 matches, page 1 of 1, up to 50 entries");
   await expect(page.locator("#modalConfirmBtn")).toBeEnabled();
   await expect(footStatus).toBeHidden();
   await expect(page.locator("#modalConfirmBtn")).not.toHaveAttribute("aria-describedby", /.+/u);

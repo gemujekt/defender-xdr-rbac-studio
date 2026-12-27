@@ -154,13 +154,13 @@ test("keeps graph search, both relation directions, and permission evidence oper
 
   const search = page.getByRole("combobox", { name: "Search all objects in the relationship graph" });
   await expect(search).toBeVisible();
-  await search.fill("Global response · Tier 2");
+  await search.fill("Global response (Tier 2)");
   await expect(search).toBeFocused();
   await expect(search).toHaveAttribute("aria-expanded", "true");
 
   const results = page.getByRole("listbox", { name: "Results in the relationship graph" });
   await expect(results).toBeVisible();
-  const assignmentResult = results.getByRole("option").filter({ hasText: "Global response · Tier 2" }).first();
+  const assignmentResult = results.getByRole("option").filter({ hasText: "Global response (Tier 2)" }).first();
   await expect(assignmentResult).toBeVisible();
   await expectTouchTarget(assignmentResult);
   await assignmentResult.focus();
@@ -168,7 +168,7 @@ test("keeps graph search, both relation directions, and permission evidence oper
   await assignmentResult.press("Enter");
 
   const detail = page.locator(".graph-side .graph-detail").first();
-  await expect(detail.locator(".detail-title")).toHaveText("Global response · Tier 2");
+  await expect(detail.locator(".detail-title")).toHaveText("Global response (Tier 2)");
   await expect(detail.getByText("Backward", { exact: true })).toBeVisible();
   await expect(detail.getByText("Forward", { exact: true })).toBeVisible();
 
@@ -196,7 +196,7 @@ test("keeps graph search, both relation directions, and permission evidence oper
   await expect(dialog).toBeHidden();
 
   await forward.tap();
-  await expect(detail.locator(".detail-title")).not.toHaveText("Global response · Tier 2");
+  await expect(detail.locator(".detail-title")).not.toHaveText("Global response (Tier 2)");
   await expectNoDocumentHorizontalOverflow(page);
 });
 

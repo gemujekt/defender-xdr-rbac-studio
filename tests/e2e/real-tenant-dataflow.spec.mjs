@@ -44,6 +44,7 @@ const entraSnapshot = ({ active = [permanent, activated], eligibleInstances, bas
   extendExporterSnapshot(exporterShapedSnapshot(base), { collections: entraCollections(active, eligibleInstances), ...options });
 
 async function reviewRefresh(page, snapshot, name = "refresh.json") {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   await page.locator("#refreshInput").setInputFiles(fileOf(snapshot, name));
   const dialog = page.getByRole("dialog");
@@ -62,6 +63,7 @@ async function refresh(page, snapshot, name) {
 }
 
 async function startScenario(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create scenario" }).click();
@@ -69,6 +71,7 @@ async function startScenario(page) {
 }
 
 async function openAccess(page, principalId) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="access"]').click();
   await page.locator("#effectiveAccessSearch").fill(principalId);
   await expect(page.locator("#effectivePrincipalCount")).toContainText("1 result");
@@ -78,6 +81,7 @@ async function openAccess(page, principalId) {
 }
 
 async function exportProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloaded = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -112,17 +116,17 @@ test("shows one access path for an assignment that Graph lists as role assignmen
   const paths = await openAccess(page, exporterUserId(1));
   const direct = paths.filter({ hasText: "Security Administrator" });
   await expect(direct).toHaveCount(1);
-  await expect(direct).toContainText("Security Administrator · Direct assignment");
-  await expect(direct).toContainText("y-permanent-1 · Direct assignment");
+  await expect(direct).toContainText("Security Administrator › Direct assignment");
+  await expect(direct).toContainText("y-permanent-1, Direct assignment");
   await expect(direct).toContainText("Active");
 
   await openAccess(page, exporterUserId(2));
   const pim = paths.filter({ hasText: "Security Administrator" });
   await expect(pim).toHaveCount(1);
-  await expect(pim).toContainText("y-activated-1 · PIM assignment · active");
+  await expect(pim).toContainText("y-activated-1, PIM assignment, active");
 
   await openAccess(page, exporterUserId(3));
-  await expect(paths.filter({ hasText: "Security Reader" })).toContainText("PIM assignment · eligible");
+  await expect(paths.filter({ hasText: "Security Reader" })).toContainText("PIM assignment, eligible");
   // Assignments of Defender roles come from Unified RBAC, not from this application.
   await expect(paths.filter({ hasText: "SOC Incident Responder" }).first()).toContainText("Unified RBAC assignment");
 
@@ -160,13 +164,13 @@ test("joins the published Graph fixtures of role assignments and PIM instances",
   await refresh(page, extendExporterSnapshot(snapshot));
   const group = await openAccess(page, "44444444-4444-4444-8444-444444444444");
   await expect(group).toHaveCount(1);
-  await expect(group).toContainText("Security Reader · Direct assignment");
-  await expect(group).toContainText("Direct assignment · Active");
+  await expect(group).toContainText("Security Reader › Direct assignment");
+  await expect(group).toContainText("Direct assignment, active");
   // The activation of the fixture ended on 1 July 2026.
   const user = await openAccess(page, "55555555-5555-4555-8555-555555555555");
   await expect(user).toHaveCount(1);
-  await expect(user).toContainText("Security Administrator · Activated");
-  await expect(user).toContainText("Direct assignment · Inactive");
+  await expect(user).toContainText("Security Administrator › Activated");
+  await expect(user).toContainText("Direct assignment, inactive");
 });
 
 test("keeps PIM instances with a repeated ID apart without changing the source ID", async ({ page }) => {
@@ -219,9 +223,9 @@ test("names the evidence that a smaller export would remove and asks for confirm
   const dialog = await reviewRefresh(page, smaller, "smaller.json");
   const warning = dialog.locator("[data-reduced-evidence]");
   await expect(warning).toContainText("This file contains less than the current data state.");
-  await expect(warning).toContainText("Active PIM assignments: not contained in the file · 2 affected records in the current data state");
-  await expect(warning).toContainText("PIM eligibilities: not contained in the file · 1 affected record in the current data state");
-  await expect(warning).toContainText("Group memberships: not contained in the file · 8 affected records in the current data state");
+  await expect(warning).toContainText("Active PIM assignments: not contained in the file, 2 affected records in the current data state");
+  await expect(warning).toContainText("PIM eligibilities: not contained in the file, 1 affected record in the current data state");
+  await expect(warning).toContainText("Group memberships: not contained in the file, 8 affected records in the current data state");
   await expect(warning).not.toContainText("Entra role assignments:");
   await expect(warning).toContainText("For every Entra role in the file, the file replaces all stored assignments. It also replaces all stored group memberships.");
   await expect(warning).toContainText("Entra roles that are not in the file keep their assignments.");
@@ -264,6 +268,7 @@ test("does not offer to add the file of another tenant to the current project", 
   const merge = dialog.getByLabel("Add file to the existing local project");
 
   // The demo model is another tenant as well.
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   await dialog.getByRole("button", { name: "Activate editing" }).click();
   await page.locator('[data-view="io"]').click();
@@ -550,7 +555,7 @@ test("shows the rule text of a portal CSV and asks before its settings are lost"
   const dialog = page.getByRole("dialog");
   await page.locator('[data-view="io"]').click();
   await page.locator("#refreshInput").setInputFiles({ name: "machines.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(machinesOnly)) });
-  await expect(dialog.locator("[data-reduced-evidence]")).toContainText("Portal settings of device scopes (rank, rules, remediation level, access groups): not contained in the file · 2 affected records");
+  await expect(dialog.locator("[data-reduced-evidence]")).toContainText("Portal settings of device scopes (rank, rules, remediation level, access groups): not contained in the file, 2 affected records");
   await expect(dialog.locator("#importReducedEvidenceConfirm")).not.toBeChecked();
 });
 
@@ -656,7 +661,7 @@ test("asks for confirmation only when an incomplete file loses evidence", async 
   await dialog.getByRole("button", { name: "Update data state" }).click();
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   dialog = await reviewRefresh(page, hidden(1), "fewer.json");
-  await expect(dialog.locator("[data-reduced-evidence]")).toContainText("Group memberships: incomplete in the file · 8 affected records in the current data state");
+  await expect(dialog.locator("[data-reduced-evidence]")).toContainText("Group memberships: incomplete in the file, 8 affected records in the current data state");
   await expect(dialog.getByRole("button", { name: "Update data state" })).toBeDisabled();
 });
 

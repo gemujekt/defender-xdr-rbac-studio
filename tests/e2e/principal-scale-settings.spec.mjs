@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function downloadProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -25,6 +26,7 @@ async function downloadProject(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.locator("#modalConfirmBtn").click();
@@ -58,6 +60,7 @@ test("keeps 20,000 principals bounded, searchable, editable, and lossless", asyn
     localStorage.setItem("defender-rbac-studio-v1", JSON.stringify(project));
   }, seed);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   await enterEditMode(page);
   await page.locator("#tenantSettingsBtn").click();
@@ -179,6 +182,7 @@ test("keeps 20,000 already selected assignment and ACL principals out of the DOM
     localStorage.setItem("defender-rbac-studio-v1", JSON.stringify(project));
   }, envelope.project);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#tenantName")).toHaveText(envelope.project.meta.tenantName);
 
   await page.locator('[data-view="matrix"]').click();

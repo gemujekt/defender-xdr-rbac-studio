@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync as esbuildTransformSync } from "esbuild";
 
+import { APP_SCOPE_DATA_SOURCES } from "../src/domain/effective-access-explorer.mjs";
 import { MANUAL_SCREENSHOT_MARKERS, locateApplicationRuntime, minifyApplicationRuntime } from "../scripts/build.mjs";
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -102,13 +103,22 @@ assert.equal([...html.matchAll(/^\s+\* [a-z][A-Za-z.]+ · https:\/\/learn\.micro
 assert.equal([...html.matchAll(/^\s+\* (?:endpoint|vulnerability|office|identity|cloudApps|cloud|exposure|threatIntelligence|sentinel) · https:\/\/learn\.microsoft\.com\/en-us\/defender-xdr\/manage-rbac$/gmu)].length,9,"all nine workload entries need a traceable Microsoft Learn source comment");
 assert.doesNotMatch(html,/id:"ai\.(?:scan\.run|results\.upload|results)"[^\n]*preview:true/u,"AI code scanning permissions must not carry an undocumented preview flag");
 assert.match(html,/id:"cloudApps"[^\n]*activation:"preview"[^\n]*current Microsoft Learn support matrix still explicitly marks[^\n]*preview/u,"MDCA must follow the current support matrix while documenting the release-note discrepancy");
-assert.match(html,/catalogDate:"2026-12-05"/u,"the audited catalog date must match the documented source review");
+assert.match(html,/const PERMISSION_CATALOG_DATE = "2026-12-27";/u,"the audited catalog date must match the documented source review");
+assert.match(html,/Permission catalog from Microsoft Learn, as of \$\{formatCatalogDate\(PERMISSION_CATALOG_DATE\)\}/u,"the hint must name the date of the built-in catalog, not the one an older project was created with");
+assert.match(html,/"entra-security-operator":\{[\s\S]*?"auth\.core":grantLevels\(\["endpoint","vulnerability","identity"\],"read-manage"\),\s+"auth\.detection":grantLevels\(\["endpoint","vulnerability","identity"\],"manage"\)/u,"Microsoft excludes Defender for Office 365 from the security settings of the Security Operator");
 for(const permissionId of ["sec.automation.rules","sec.playbooks","sec.integrations","sec.actions.query","sec.actions.soft","sec.actions.hard","sec.approve.soft","sec.approve.hard"]){
   assert.match(html,new RegExp(`\\{ id:"${permissionId.replaceAll(".","\\.")}", group:"Security operations", subgroup:"Security data"`,"u"),`automation and action permission missing from the catalog: ${permissionId}`);
 }
 assert.match(html,/id:"threatIntelligence", name:"Microsoft Threat Intelligence"[^\n]*activation:"unknown"/u,"Microsoft Threat Intelligence must be cataloged without an invented activation state");
 assert.match(html,/id:"entra-soc-identity-responder", displayName:"Entra SOC Identity Responder", templateId:"58f930cc-fcf4-4152-852c-1d7dbf502139"/u,"the Entra SOC Identity Responder mapping must carry the documented template ID");
-assert.match(html,/const tokenMap = \{Mde:\["endpoint","vulnerability"\],Mdo:\["office"\],Mdi:\["identity"\],Mda:\["cloudApps"\],Mdc:\["cloud"\],SecureScoreExternal:\["exposure"\]\};/u,"no application scope token may be invented for data sources without tenant evidence");
+assert.match(html,/const tokenMap = globalThis\.DefenderRbacRuntime\.APP_SCOPE_DATA_SOURCES;/u,"import and access view must resolve application scopes with the same table");
+assert.deepEqual(APP_SCOPE_DATA_SOURCES,{Mde:["endpoint","vulnerability"],Mdo:["office"],Mdi:["identity"],Mda:["cloudApps"],Mdc:["cloud"],SecureScoreExternal:["exposure"]},"no application scope token may be invented for data sources without tenant evidence");
+// Facts in the interface are separated by commas, sentences or spacing, never by
+// a middle dot. Only the source comments of the catalog use it.
+for(const [name,text] of [["index.html",html],["manual",manualGuideSource],["contextual help",contextualHelpSource]]){
+  const dots=text.split("\n").filter(line=>/·|&middot;|&#183;|\\u00b7/iu.test(line)&&!/^\s+\* .+ · https:\/\/learn\.microsoft\.com\//u.test(line)).map(line=>line.slice(Math.max(0,line.search(/·|&middot;|&#183;|\\u00b7/iu)-60)).slice(0,120));
+  assert.deepEqual(dots,[],`${name} must not separate text with middle dots`);
+}
 assert.doesNotMatch(html,/historyStack|futureStack/u,"the obsolete duplicate history stacks must remain removed");
 assert.doesNotMatch(html,/assessment\.diagnostics\.some\(item=>item\.phase==="parse"\)/u,"the rejected-import path must not retain its redundant parse branch");
 assert.match(html,/meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'none'; base-uri 'none'; form-action 'none'"/u,"generated HTML reports need a defense-in-depth CSP");
@@ -206,7 +216,7 @@ for(const page of api.prepareDrawioPages(fixture)){
   assert.deepEqual(api.validateDrawioLayout(layout),[],`layout collision on ${page.name}`);
 }
 const fixtureLayout=api.buildDrawioLayout(api.prepareDrawioGraph(fixture));
-assert.equal(createHash("sha256").update(JSON.stringify(fixtureLayout)).digest("hex"),"cb8f00c573f2383e344e1b439a66e28c6260f524d4d767de05e8704a4f6e4bc8","optimized draw.io layout must preserve every original coordinate and edge route");
+assert.equal(createHash("sha256").update(JSON.stringify(fixtureLayout)).digest("hex"),"d4ad39e5f831c84fa0111541e8b56f518df83a0eb78ae42ecf5215768cf7e61a","optimized draw.io layout must preserve every original coordinate and edge route");
 const sharedFanout=fixtureLayout.edges.filter(edge=>edge.from===sharedHub.id);
 assert.equal(new Set(sharedFanout.map(edge=>edge.exitY.toFixed(4))).size,1,"large fan-outs need one shared source port");
 assert.equal(new Set(sharedFanout.map(edge=>edge.points[0].x.toFixed(2))).size,1,"large fan-outs need one shared bus lane");
@@ -222,8 +232,8 @@ const multiRoleFixture={nodes:[
 const multiRoleDocument=api.buildDrawioDocument({model:multiRoleFixture});
 assert.equal(multiRoleDocument.pageCount,3,"multi-role exports need one clean index plus one isolated page per role");
 assert.match(multiRoleDocument.xml,/name="Role index"/);
-assert.match(multiRoleDocument.xml,/name="1 · SOC Analyst"/);
-assert.match(multiRoleDocument.xml,/name="2 · SOC Responder"/);
+assert.match(multiRoleDocument.xml,/name="1\. SOC Analyst"/);
+assert.match(multiRoleDocument.xml,/name="2\. SOC Responder"/);
 assertDocumentIntegrity(multiRoleDocument);
 
 const longText="scope/"+"unbroken-token_".repeat(48)+"<&\"\u0001\ufffe\uffff\ud800";
@@ -250,7 +260,7 @@ if(fs.existsSync("/usr/bin/xmllint")){
 }
 
 const largeDocument=api.buildDrawioDocument({model:largeFixture(2000)});
-assert.equal(createHash("sha256").update(largeDocument.xml.replace(/modified="[^"]*"/u,'modified=""')).digest("hex"),"0ae1a04687775e3c3c35b6ca5a41549b74612764d55b6623b43d59c0e31ab382","all 37 pages of the 2000-scope export must remain byte-identical apart from their timestamp");
+assert.equal(createHash("sha256").update(largeDocument.xml.replace(/modified="[^"]*"/u,'modified=""')).digest("hex"),"a8343f3ba63752ad7e65f3ab01fb1976acfde75e2e298afcb7ceef5afc15178c","all 37 pages of the 2000-scope export must remain byte-identical apart from their timestamp");
 assert.equal(largeDocument.pageCount,1+Math.ceil(2000/56),"large scope sets must be paginated");
 assertDocumentIntegrity(largeDocument);
 const scopeDetails=[...largeDocument.xml.matchAll(/<diagram\b[^>]*name="Scopes [^"]+"[^>]*>([\s\S]*?)<\/diagram>/g)];
@@ -275,13 +285,13 @@ assert.match(html,/@media \(max-width: 430px\)[\s\S]*?\.topbar-context \{ displa
 assert.match(html,/id="contextBadge" data-context="demo" aria-live="polite">DEMO<\/span>/,"the application context needs an always-present textual status badge");
 const appContextDescriptorSource=html.match(/function appContextDescriptor\(\)\s*\{[\s\S]*?\n  \}/)?.[0];
 assert.ok(appContextDescriptorSource,"the application context descriptor must exist");
-assert.ok(appContextDescriptorSource.includes('kind:"recovery",label:"DATA RECOVERY · RAW DATA ONLY"'),"application context recovery needs an unambiguous fail-closed label");
-for(const [kind,label] of [["scenario","SCENARIO"],["live","DIRECT RETRIEVAL · READ ONLY"],["file","FILE DATA STATE"],["demo","DEMO"],["local","LOCAL MODEL"]]){
+assert.ok(appContextDescriptorSource.includes('kind:"recovery",label:"DATA RECOVERY: RAW DATA ONLY"'),"application context recovery needs an unambiguous fail-closed label");
+for(const [kind,label] of [["scenario","SCENARIO"],["live","DIRECT RETRIEVAL (READ ONLY)"],["file","FILE DATA STATE"],["demo","DEMO"],["local","LOCAL MODEL"]]){
   assert.ok(appContextDescriptorSource.includes(`${kind}:"${label}"`),`application context ${kind} needs the unambiguous label ${label}`);
 }
 assert.match(html,/const appContext=appContextDescriptor\(\),contextBadge=\$\("#contextBadge"\);[\s\S]*?contextBadge\.textContent=appContext\.label;contextBadge\.dataset\.context=appContext\.kind;/,"context changes must update both visible text and semantic styling state");
-assert.match(html,/id="mobileDraftBar"[^>]*hidden[\s\S]*?id="mobileDraftTitle"[^>]*>Draft · 0 changes<[\s\S]*?id="mobileUndoBtn"[\s\S]*?id="mobileDiscardEditBtn"[\s\S]*?id="mobileSaveEditBtn"/,"mobile editing needs a dedicated status and action surface");
-assert.match(html,/mobileDraftBar\.hidden=recoveryGateActive\|\|!editModeActive\(\)[\s\S]*?mobileDraftTitle"\)\.textContent=`Draft · \$\{draftActionCount\}[\s\S]*?mobileUndoBtn"\)\.disabled=recoveryGateActive\|\|[\s\S]*?mobileSaveEditBtn"\)\.disabled=recoveryGateActive\|\|!editModeDirty\(\)/,"the mobile draft bar must follow the active edit session and remain hidden during recovery");
+assert.match(html,/id="mobileDraftBar"[^>]*hidden[\s\S]*?id="mobileDraftTitle"[^>]*>Draft: 0 changes<[\s\S]*?id="mobileUndoBtn"[\s\S]*?id="mobileDiscardEditBtn"[\s\S]*?id="mobileSaveEditBtn"/,"mobile editing needs a dedicated status and action surface");
+assert.match(html,/mobileDraftBar\.hidden=recoveryGateActive\|\|!editModeActive\(\)[\s\S]*?mobileDraftTitle"\)\.textContent=`Draft: \$\{draftActionCount\}[\s\S]*?mobileUndoBtn"\)\.disabled=recoveryGateActive\|\|[\s\S]*?mobileSaveEditBtn"\)\.disabled=recoveryGateActive\|\|!editModeDirty\(\)/,"the mobile draft bar must follow the active edit session and remain hidden during recovery");
 assert.match(html,/mobileUndoBtn"\)\.addEventListener\("click",undo\)[\s\S]*?mobileDiscardEditBtn"\)\.addEventListener\("click",discardEditMode\)[\s\S]*?mobileSaveEditBtn"\)\.addEventListener\("click",saveEditMode\)/,"mobile draft actions must reuse the established edit-session functions");
 assert.equal((html.match(/class="nav-mobile-label"/g)||[]).length,10,"every mobile navigation target needs a compact visible label");
 assert.equal((html.match(/data-nav-area="(?:overview|review|inventory|plan|evidence|data|help)"/g)||[]).length,7,"desktop navigation needs seven recognizable information areas");
@@ -296,7 +306,7 @@ assert.match(html,/@media \(max-width: 1240px\)[\s\S]*?\.overview-workspace \{ g
 assert.match(html,/\.overview-metrics \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\);[\s\S]*?@media \(max-width: 560px\)[\s\S]*?\.overview-metrics \{ grid-template-columns: minmax\(0,1fr\);[^}]*\}/,"overview metric rail must reflow from three columns to one column");
 assert.match(html,/const orderedRisks=\[\.\.\.risks\]\.sort\([\s\S]*?b\.severity==="high"/,"overview must prioritize high-severity findings before medium findings");
 assert.match(html,/\.audit-grid \{[^}]*align-items: start; \}/,"audit side rail must not stretch to the timeline height");
-assert.match(html,/\.snapshot-top \{ display: grid; grid-template-columns: minmax\(0,1fr\);[\s\S]*?\.snapshot-actions \{ display: grid; grid-template-columns: repeat\(auto-fit,minmax\(min\(100%,132px\),1fr\)\)/,"snapshot content and actions must reflow inside the 340px rail");
+assert.match(html,/\.snapshot-top \{ display: grid; grid-template-columns: minmax\(0,1fr\);[\s\S]*?\.snapshot-actions \{ display: flex; flex-wrap: wrap;[\s\S]*?\.snapshot-actions \.btn \{ max-width: 100%/,"snapshot content and actions must reflow inside the 340px rail");
 assert.match(html,/@media \(max-width: 520px\)[\s\S]*?\.timeline-item \{ grid-template-columns: 34px minmax\(0,1fr\); \}[\s\S]*?\.timeline-time \{ grid-column: 2; white-space: normal; \}/,"mobile timeline metadata must wrap below its content");
 assert.match(html,/\.import-summary \{ grid-template-columns: repeat\(3,minmax\(0,1fr\)\);[\s\S]*?@media \(max-width: 520px\)[\s\S]*?\.import-summary \{ grid-template-columns: minmax\(0,1fr\); \}/,"import review cards need a responsive grid without inline column styles");
 assert.doesNotMatch(html,/class="stats" style="grid-template-columns:repeat\(3,1fr\)/,"import summary must not override responsive CSS inline");
@@ -378,7 +388,7 @@ assert.match(changePlanMarkup,/currentScenarioDiff\(\)/,"the workspace must deri
 assert.match(html,/function currentScenarioDiff\(\)[\s\S]*?scenarioDiffRenderScope\?\.get\(state\)[\s\S]*?DefenderRbacRuntime\.buildScenarioDiff\(\{baseline:editSession\.baseline,scenario:state\}\)/,"the scenario diff must come from the shared domain and be computed once per render pass");
 assert.match(changePlanMarkup,/data-plan-action-add[\s\S]*?data-plan-affected-principals[\s\S]*?data-plan-affected-device-groups/,"the plan must expose action counts and the full relationship blast-radius summary");
 assert.match(changePlanMarkup,/id:"trust",label:"Data trust"[\s\S]*?id:"diff",label:"Reproducible comparison"[\s\S]*?id:"findings",label:"Review decisions"[\s\S]*?id:"evidence",label:"Evidence and signature handover"/,"data trust, deterministic comparison, review decisions and evidence transfer must remain explicit separate conditions");
-assert.match(changePlanMarkup,/Conservative restore plan · trial run[\s\S]*?Export unsigned evidence bundle[\s\S]*?No changes in the tenant/,"the plan must include conservative recovery steps and an unsigned evidence transfer before the apply boundary");
+assert.match(changePlanMarkup,/Conservative restore plan \(trial run\)[\s\S]*?Export unsigned evidence bundle[\s\S]*?No changes in the tenant/,"the plan must include conservative recovery steps and an unsigned evidence transfer before the apply boundary");
 assert.match(changePlanMarkup,/const applyBoundaryButton=[\s\S]*?<button type="button" class="btn" id="\$\{buttonId\}" disabled aria-disabled="true" aria-describedby="\$\{copyId\}">/,"tenant apply must be a permanently disabled button");
 assert.doesNotMatch(changePlanMarkup,/id="\$\{buttonId\}"[^>]*(?:data-action|onclick)=/,"tenant apply must not have an action key or inline handler");
 assert.match(html,/const renderers = \{overview:renderOverview, matrix:renderMatrix, access:renderEffectiveAccess, plan:renderChangePlan, graph:renderGraph/,"the canonical plan route must render the gated change-plan workspace");
@@ -396,7 +406,7 @@ assert.doesNotMatch(dataExchangeMarkup,/Import & Export|Community Policy Packs|R
 const auditMarkup=html.slice(html.indexOf("  function renderAudit()"),html.indexOf("\n  function principalIsReferenced",html.indexOf("  function renderAudit()")));
 assert.match(auditMarkup,/<h1 class="view-title">Versions and audit log<\/h1>[\s\S]*?<h2 class="card-title">Evidence bundle<\/h2>/,"the audit workspace needs clear headings");
 assert.match(auditMarkup,/[Ss]igned review completion[\s\S]*?[Ss]igned evidence document[\s\S]*?[Pp]ublic (?:Ed25519 )?key/,"signed evidence verification needs descriptive file and action language");
-for(const label of ["review decisions","Next review","safe revision comparison"])assert.ok(auditMarkup.includes(label),"audit copy must explain "+label);
+for(const label of ["review decisions","next review","safe revision comparison"])assert.ok(auditMarkup.includes(label),"audit copy must explain "+label);
 assert.match(auditMarkup,/DefenderRbacRuntime\.auditEventPresentation\(event\)[\s\S]*?timeline-title[\s\S]*?presented\.title[\s\S]*?timeline-copy[\s\S]*?presented\.detail/,"known legacy audit phrases must be translated only for display");
 assert.doesNotMatch(auditMarkup,/Versions & Audit|Finding Reviews|Evidence review set|Trust dimensions|Review completion|Multi-tab CAS/,"the audit workspace must not retain legacy mixed or title-case labels");
 const findingDecisionMarkup=html.slice(html.indexOf("  function openFindingReviewModal"),html.indexOf("\n  function safeSpreadsheet",html.indexOf("  function openFindingReviewModal")));
@@ -481,7 +491,7 @@ assert.doesNotMatch(html,/roleId\.startsWith\("entra-"\)/,"role editor routing m
 assert.match(html,/function settingsForModel[\s\S]*?state\.settings=settingsForModel\(currentSettings,state\)/,"discard and history must preserve valid UI settings separately");
 assert.match(html,/id="assignmentDeviceScopeFieldset"[\s\S]*?id:"assignmentDeviceScopeSearch"[\s\S]*?deviceScopes:selectedLocalDeviceScopes[\s\S]*?data-assignment-device-scope/,"device scopes need a bounded searchable multi-select assignment field that does not discard values for unknown target systems");
 assert.match(html,/assignmentDeviceScopeOptions[\s\S]*?PRINCIPAL_BROWSER_PAGE_SIZE[\s\S]*?assignmentDeviceScopePageData/,"assignment device-scope selection must render bounded pages over the complete option set");
-assert.match(html,/id="assignmentCustomDeviceScope"[\s\S]*?assignmentCustomDeviceScopeAdd[\s\S]*?Custom application scope · added locally and verbatim/,"assignment scope picker must preserve the ability to add exact custom app scopes");
+assert.match(html,/id="assignmentCustomDeviceScope"[\s\S]*?assignmentCustomDeviceScopeAdd[\s\S]*?Custom application scope, added locally and verbatim/,"assignment scope picker must preserve the ability to add exact custom app scopes");
 assert.match(html,/importedTargetSystems=\(value\.dataSources\|\|\[\]\)\.filter\(id=>!catalogTargetSystemIds\.has\(id\)\)[\s\S]*?ID is preserved until you deliberately deselect it/,"editing an assignment must preserve imported target-system IDs that are not in the local catalog");
 assert.match(html,/assignment\.deviceScopes\?\.length[\s\S]*?Editable device scope \/ custom application scope/,"editable device scopes must feed the interactive graph");
 assert.match(html,/const editableLocal=[\s\S]*?legacy=[\s\S]*?assignment\.deviceScopes=/,"legacy local device refs must migrate into the editable typed scope field");
@@ -551,7 +561,7 @@ assert.match(html,/No device scopes modeled yet[\s\S]*?data-action="new-device-g
 const appearanceStart=html.indexOf("  const APPEARANCE_PRESETS = {");
 const appearanceEnd=html.indexOf("\n  function createDemoState()",appearanceStart);
 assert.ok(appearanceStart>=0&&appearanceEnd>appearanceStart,"appearance/base-state helper block missing");
-const appearanceApi=new Function(`const SCHEMA_VERSION="1.1.0";const APP_RELEASE="0.3.0";const dataSources=${JSON.stringify(officialDataSourceNames.map((name,index)=>({id:`source-${index}`,activation:"active"})))};${html.slice(appearanceStart,appearanceEnd)};return {normalizeAppearance,createEmptyState,applyFavicon};`)();
+const appearanceApi=new Function(`const SCHEMA_VERSION="1.1.0";const APP_RELEASE="0.3.0";const PERMISSION_CATALOG_DATE="2026-12-27";const dataSources=${JSON.stringify(officialDataSourceNames.map((name,index)=>({id:`source-${index}`,activation:"active"})))};${html.slice(appearanceStart,appearanceEnd)};return {normalizeAppearance,createEmptyState,applyFavicon};`)();
 const emptyState=appearanceApi.createEmptyState({theme:"dark",tenantName:"New organization",tenantId:""});
 assert.equal(emptyState.settings.theme,"dark");
 assert.equal(emptyState.meta.tenantId,"");

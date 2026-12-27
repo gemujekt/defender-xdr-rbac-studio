@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function downloadProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -26,6 +27,7 @@ async function downloadProject(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.locator("#modalConfirmBtn").click();
@@ -70,6 +72,7 @@ async function readIndexedRepository(page) {
 
 test("keeps 20 view changes, filters, selections, and theme preferences outside the project revision", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect.poll(async () => (await readIndexedRepository(page))?.head?.revision ?? 0).toBeGreaterThanOrEqual(1);
   const before = await readIndexedRepository(page);
   const views = ["overview", "matrix", "access", "plan", "graph", "scopes", "entra", "io", "audit", "manual"];
@@ -219,6 +222,7 @@ test("migrates a valid LocalStorage A/B repository byte-for-byte and fails close
     Object.defineProperty(globalThis, "indexedDB", { value: undefined, configurable: true });
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const headKey = Object.keys(localStorage).find(key => key.endsWith(":project-repository:head"));
     return headKey ? JSON.parse(localStorage.getItem(headKey)).revision : 0;
@@ -252,6 +256,7 @@ test("migrates a valid LocalStorage A/B repository byte-for-byte and fails close
   const migrationErrors = [];
   migratedPage.on("pageerror", error => migrationErrors.push(error.message));
   await migratedPage.goto(appUrl);
+  await expect(migratedPage.locator("main h1").first()).toBeVisible();
   await expect.poll(() => migratedPage.evaluate(() => Object.keys(localStorage).some(key => key.endsWith(":storage-authority")))).toBe(true);
   expect(migrationErrors).toEqual([]);
 
@@ -283,6 +288,7 @@ test("migrates a valid LocalStorage A/B repository byte-for-byte and fails close
     Object.defineProperty(globalThis, "indexedDB", { value: undefined, configurable: true });
   });
   await blockedPage.goto(appUrl);
+  await expect(blockedPage.locator("main h1").first()).toBeVisible();
   await enterEditMode(blockedPage);
   await blockedPage.locator("#tenantSettingsBtn").click();
   await blockedPage.locator("#projectTenantName").fill("Blocked Session Only");
@@ -295,7 +301,7 @@ test("migrates a valid LocalStorage A/B repository byte-for-byte and fails close
   await expect(blockedPage.getByRole("dialog")).toBeHidden();
   await blockedPage.waitForTimeout(250);
   expect(await blockedPage.evaluate(namespace => localStorage.getItem(`${namespace}:head`), localBefore.namespace)).toBe(localBefore.head);
-  await expect(blockedPage.locator("#saveState")).toHaveText("Session only · not saved permanently");
+  await expect(blockedPage.locator("#saveState")).toHaveText("Session only, not saved permanently");
   await expect(blockedPage.locator("#tenantName")).toHaveText("Blocked Session Only");
   await expect(blockedPage.locator('[data-session-only="repository-unavailable"]')).toBeVisible();
 });

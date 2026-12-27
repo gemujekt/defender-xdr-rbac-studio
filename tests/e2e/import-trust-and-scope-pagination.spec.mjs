@@ -25,6 +25,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -33,6 +34,7 @@ async function enterEditMode(page) {
 }
 
 async function downloadProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -170,7 +172,7 @@ test("paginates 2,000 Device Groups and keeps the searchable multi-picker bounde
   const next = page.getByRole("button", { name: "Next", exact: true });
 
   await expect(page.locator("#scopeSearchCount")).toHaveText("2000 of 2000 device scopes");
-  await expect(pageStatus).toHaveText("2000 results · Page 1 of 40 · maximum 50 rows");
+  await expect(pageStatus).toHaveText("2000 results, page 1 of 40, maximum 50 rows");
   await expect(tableRows).toHaveCount(50);
   await expect(page.locator("[data-scope-priority]"), "the evaluation order is explained once above the table, not repeated as a second list").toHaveCount(0);
   await expect(tableRows.first()).toHaveAttribute("data-scope-id", expectedOrder[0]);
@@ -179,7 +181,7 @@ test("paginates 2,000 Device Groups and keeps the searchable multi-picker bounde
   await expect(next).toBeEnabled();
 
   await next.click();
-  await expect(pageStatus).toHaveText("2000 results · Page 2 of 40 · maximum 50 rows");
+  await expect(pageStatus).toHaveText("2000 results, page 2 of 40, maximum 50 rows");
   await expect(pageStatus).toBeFocused();
   await expect(tableRows).toHaveCount(50);
   await expect(tableRows.first()).toHaveAttribute("data-scope-id", expectedOrder[50]);
@@ -187,14 +189,14 @@ test("paginates 2,000 Device Groups and keeps the searchable multi-picker bounde
   await expect(previous).toBeEnabled();
 
   await previous.click();
-  await expect(pageStatus).toHaveText("2000 results · Page 1 of 40 · maximum 50 rows");
+  await expect(pageStatus).toHaveText("2000 results, page 1 of 40, maximum 50 rows");
   await expect(pageStatus).toBeFocused();
   await expect(tableRows.first()).toHaveAttribute("data-scope-id", expectedOrder[0]);
 
   const search = page.getByRole("searchbox", { name: "Search all device scopes" });
   await search.fill("scale-ring-1737");
   await expect(page.locator("#scopeSearchCount")).toHaveText("1 of 2000 device scopes");
-  await expect(pageStatus).toHaveText("1 result · Page 1 of 1 · maximum 50 rows");
+  await expect(pageStatus).toHaveText("1 result, page 1 of 1, maximum 50 rows");
   await expect(search).toBeFocused();
   await expect(tableRows).toHaveCount(1);
   await expect(tableRows.first()).toHaveAttribute("data-scope-id", "scope-scale-1737");
@@ -219,7 +221,7 @@ test("paginates 2,000 Device Groups and keeps the searchable multi-picker bounde
   const pickerStatus = picker.locator("[data-multi-filter-status]");
   await expect(pickerSearch).toBeFocused();
   await expect(pickerOptions).toHaveCount(50);
-  await expect(pickerStatus).toHaveText("2000 matches · 50 shown · 0 selected · maximum 50 options");
+  await expect(pickerStatus).toHaveText("2000 matches, 50 shown, 0 selected, maximum 50 options");
   expect(await pickerOptions.count()).toBeLessThanOrEqual(Number(await picker.getAttribute("data-visible-limit")));
   await pickerSearch.press("ArrowDown");
   await expect(pickerOptions.first()).toBeFocused();
@@ -235,12 +237,12 @@ test("paginates 2,000 Device Groups and keeps the searchable multi-picker bounde
   await expect(pickerOptions).toHaveCount(1);
   await expect(pickerOptions.first()).toHaveValue(pickerTarget.id);
   await pickerOptions.first().check();
-  await expect(pickerStatus).toHaveText("1 match · 1 shown · 2 selected · maximum 50 options");
+  await expect(pickerStatus).toHaveText("1 match, 1 shown, 2 selected, maximum 50 options");
 
   await pickerSearch.fill("no-such-device-group");
   await expect(pickerOptions).toHaveCount(0);
   await expect(picker.locator("[data-multi-filter-empty]")).toBeVisible();
-  await expect(pickerStatus).toHaveText("0 matches · 0 shown · 2 selected · maximum 50 options");
+  await expect(pickerStatus).toHaveText("0 matches, 0 shown, 2 selected, maximum 50 options");
 
   await pickerSearch.fill(headId);
   await expect(pickerOptions).toHaveCount(1);
@@ -304,6 +306,7 @@ test("preserves deceptively similar unknown Graph actions through the project ex
   };
 
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await page.locator('[data-view="io"]').click();
   await uploadJson(page, "unknown-graph-action.json", graphBundle);
@@ -364,6 +367,7 @@ test("preserves every per-entity snapshot provenance field through project expor
   const hashedSnapshot = withRecomputedTenantSnapshotContentHash(snapshot);
 
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await page.locator('[data-view="io"]').click();
   await uploadJson(page, "provenance-roundtrip.snapshot.json", hashedSnapshot);

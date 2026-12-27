@@ -1,6 +1,6 @@
 # Current state and technical assessment
 
-Updated: 24 December 2026 · version `0.4.3`
+Updated: 27 December 2026, version `0.5.0`
 
 Authoritative evidence baseline, assumptions, and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -259,6 +259,12 @@ a group effect because type support is still incomplete.
 The limits are listed in the status document.
 
 Device groups are correlated exclusively through explicit device scopes or traceable ACL references. The domain report explicitly marks these links as not proof of effectiveness, because rule rank, device matching, and portal effect require separate evidence. The UI offers principal search, status filters, semantic path cards, diagnostics, and a handoff to the relationship graph; a dedicated Playwright flow tests deep link, keyboard switching, indirect path, and 320 px layout without inner horizontal overflow.
+
+### Reverse access search and data state comparison
+
+`findAccessHolders` answers the reverse question: who holds a permission or reaches a device scope. It starts at the matching assignments and follows the memberships down, so that people without a matching assignment are never evaluated. `prepareAccessModel` supplies both directions with the same indexes and rules; a test compares every path and status with `exploreEffectiveAccess`. Assigned groups without known members, roles with unmapped actions, and incomplete memberships are part of the result, because they can hide people. Access to a device scope is a correlation by scope or access list, as in the identity view; Entra roles are listed as not limited by device scopes.
+
+`buildProjectChangeReport` compares two states of one tenant. It evaluates each state at its own capture time and reports per person what was gained or lost and through which membership, assignment, role, or scope. Provider IDs decide whether two objects are the same. An object that a source without deletion authority does not contain is `unobserved`, and data that only one state contains is `first-captured` or `no-longer-captured`; neither counts as a change of rights. A randomized test uses `exploreEffectiveAccess` as an independent reference. The comparison is a review aid in the local application and does not replace the command-line comparison of two signed snapshots.
 
 ### Evidence quality (technically: Evidence Health)
 

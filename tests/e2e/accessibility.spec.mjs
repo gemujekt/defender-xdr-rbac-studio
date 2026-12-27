@@ -63,6 +63,8 @@ async function dismissWithEscapeAndExpectFocusReturn(page, dialog, trigger) {
 }
 
 async function enterEditModeWithKeyboard(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const trigger = page.getByRole("button", { name: "Start editing mode" });
   await activateWithKeyboard(page, trigger);
   const dialog = page.getByRole("dialog");
@@ -81,6 +83,7 @@ for (const theme of ["light", "dark"]) {
       sessionStorage.setItem("rbac-e2e-storage-cleared", "yes");
     });
     await page.goto("/dist/site/");
+    await expect(page.locator("main h1").first()).toBeVisible();
     if (theme === "dark") await page.locator("#themeBtn").click();
 
     const failures = [];
@@ -112,7 +115,7 @@ test("accepts Evidence Health and Import Review with axe and keyboard in light m
   const evidenceTrigger = page.locator('[data-evidence-detail="schema"]');
   await activateWithKeyboard(page, evidenceTrigger);
   let dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Evidence quality · Schema" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Evidence quality: Schema" })).toBeVisible();
   await expectNoHighImpactAxeViolations(page, "Evidence Health modal in light mode");
   await expectDialogFocusTrap(page, dialog);
   await dismissWithEscapeAndExpectFocusReturn(page, dialog, evidenceTrigger);
@@ -152,11 +155,13 @@ test("accepts Scenario, Finding, Dirty Guard, and Recovery states with axe and k
     sessionStorage.setItem("rbac-interaction-a11y-cleared", "yes");
   });
   await page.goto(appUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "Access model" })).toBeVisible();
 
   await activateWithKeyboard(page, page.locator("#themeBtn"));
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("#saveState")).toContainText(/Saved/u);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await enterEditModeWithKeyboard(page);
@@ -225,6 +230,7 @@ test("accepts role, filter, graph-search, migration, and branded inline-error st
     sessionStorage.clear();
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditModeWithKeyboard(page);
 
   const newRoleTrigger = page.locator('[data-action="new-role"]').first();
@@ -297,6 +303,7 @@ test("accepts role, filter, graph-search, migration, and branded inline-error st
 test("starts destructive confirmations on the safe action and keeps reading dialogs at their top", async ({ page }) => {
   await page.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -319,6 +326,7 @@ test("starts destructive confirmations on the safe action and keeps reading dial
 test("exposes the work-context sections as an accessible tab list with arrow-key navigation", async ({ page }) => {
   await page.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#tenantSettingsBtn").click();
   const dialog = page.getByRole("dialog");
   const tablist = dialog.getByRole("tablist", { name: "Work context sections" });
@@ -347,6 +355,7 @@ test("exposes the work-context sections as an accessible tab list with arrow-key
 test("keeps the header save state readable and separate from stale data", async ({ page }) => {
   await page.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.goto(`${appUrl}#/io`);
+  await expect(page.getByRole("heading", { level: 1, name: "Data import and output" })).toBeVisible();
   // The demo snapshot was captured on Jul 20, 2026 and is stale by design.
   await page.locator("#refreshInput").setInputFiles("demo-data/02-nordlicht-werke-valid-tenant-snapshot.json");
   const dialog = page.getByRole("dialog");
@@ -357,7 +366,7 @@ test("keeps the header save state readable and separate from stale data", async 
   // One compact statement for a read-only source: status and capture age.
   await expect(page.locator("#saveState")).toBeHidden();
   await expect(page.locator("#dataFreshness")).toBeVisible();
-  await expect(page.locator("#dataFreshness")).toHaveText(/^Stale · captured \d+ days ago$/u);
+  await expect(page.locator("#dataFreshness")).toHaveText(/^Stale, captured \d+ days ago$/u);
   await expect(page.locator(".sync-state")).toHaveAttribute("data-tooltip", /^Data state captured on Jul 20, 2026/u);
   await expect(page.locator(".sync-state use")).not.toHaveAttribute("href", "#i-check");
   await waitForSettledUi(page);

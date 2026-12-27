@@ -2,7 +2,7 @@
 
 Status: current validation record  
 Retrieval date of every Microsoft Learn page cited here: 5 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.3  
+Valid for: Defender XDR Access Assurance Workbench 0.5.0  
 Authoritative status document: `docs/STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`
 
 ## Purpose and method
@@ -156,6 +156,25 @@ Office 365 and Defender for Identity.
 | Pairing of action string and permission | S1, S14 | partially covered | Microsoft Learn publishes permission names (S1) and example action strings (S14), but no table that pairs them. The pairing rests on name correspondence and the reviewed definition pack. Recorded as O5. |
 | Action strings for 15 catalog permissions, and individual strings for 7 more | none published | partially covered | See O1. |
 
+## Recheck on 27 December 2026
+
+Microsoft changed four of the cited pages after 5 December 2026: S2 and S5 on
+21 December, S3 on 10 December, and S12 on 23 December. The bundled catalogs
+were compared entry by entry with the pages of 27 December 2026.
+
+| Compared content | Result |
+| --- | --- |
+| Permission catalog (S1, page version of 9 November 2026) | Unchanged: 35 permissions, 44 atomic grants, preview marker only for Data operations. |
+| Data sources (S2) and activation (S3) | Unchanged. Defender for Cloud Apps is still marked "(Preview)" in S2; S6 lists no entry after December 2025. |
+| Workload role mappings (S5) | Unchanged: all 67 entries of the seven tables agree. |
+| Entra roles (S5) | **Corrected** for Security Operator: S5 grants "Security settings (All permissions)" for "All workloads except Microsoft Defender for Office 365". The catalog had included Defender for Office 365. |
+| Role template ID of Entra SOC Identity Responder (S12) | Confirmed. |
+
+S3 no longer mentions GDAP groups, so the contradiction recorded in O4 is gone;
+O4 stays open because the returned object type is still not documented. The
+Graph sources (S13 to S19) and the action definition pack were not part of this
+recheck.
+
 ## Open items
 
 | ID | Open item | Why it stays open | What closes it |
@@ -175,7 +194,7 @@ All open items are repeated in
 
 - Permission catalog: 35 permissions with names and descriptions in the
   literal Microsoft wording; alternative short names are accepted as import
-  aliases; catalog date 5 December 2026.
+  aliases; catalog date 27 December 2026.
 - Data-source catalog: 9 data sources including Microsoft Threat Intelligence;
   cloud scopes are multicloud; notes for Defender for Identity, Defender for
   Cloud Apps and Microsoft Sentinel.

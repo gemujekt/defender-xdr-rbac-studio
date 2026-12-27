@@ -1,21 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "statusAt": "2026-12-24",
+  "statusAt": "2026-12-27",
   "application": {
     "name": "Defender XDR Access Assurance Workbench",
     "packageName": "defender-xdr-rbac-studio",
-    "version": "0.4.3",
+    "version": "0.5.0",
     "snapshotSchemaVersion": "1.0.0",
     "actionMappingVersion": "3.0.0"
   },
   "validation": {
-    "recordedAt": "2026-12-24",
+    "recordedAt": "2026-12-27",
     "revalidation": {
       "required": false
     },
     "projectVerification": "passed",
     "chromiumE2e": {
-      "passed": 208,
+      "passed": 238,
       "skipped": 2,
       "failed": 0
     },
@@ -33,7 +33,7 @@
       "pester": "5.7.1",
       "passed": 353,
       "failed": 0,
-      "recordedAt": "2026-12-24"
+      "recordedAt": "2026-12-27"
     },
     "browserImportSlo": {
       "principals": 20000,

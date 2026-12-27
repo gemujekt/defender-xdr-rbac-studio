@@ -16,6 +16,7 @@ async function booted(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -48,6 +49,7 @@ test("names demo data on first start and leads to own data", async ({ page }) =>
 
 test("summarises the draft in the save dialog without implementation details", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await booted(page);
   await enterEditMode(page);
   await page.locator("#tenantSettingsBtn").click();
@@ -72,6 +74,7 @@ test("summarises the draft in the save dialog without implementation details", a
 
 test("warns in the save dialog when the draft removes objects", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await booted(page);
   await enterEditMode(page);
   await page.locator('[data-view="audit"]').click();
@@ -108,6 +111,7 @@ test("describes finding evidence in words and explains how to decide", async ({ 
 
 test("puts cause and correction editor before the diagnostics for broken JSON", async ({ page }) => {
   await page.goto(`${appUrl}#/io`);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await booted(page);
   await enterEditMode(page);
   await page.locator("#fileInput").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from('{"kind": "defender-rbac-project",\n  "roles": [1, 2,,]\n}') });

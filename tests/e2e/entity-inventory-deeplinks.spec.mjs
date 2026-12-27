@@ -26,7 +26,7 @@ test("indexes all access entities and keeps canonical entity links in browser hi
   await expect(page.locator("#inventoryStatus")).toContainText("objects indexed");
 
   const role = await searchInventory(page, "role-tier2", "role");
-  await expect(role).toContainText("SOC response · Tier 2");
+  await expect(role).toContainText("SOC response (Tier 2)");
   await expect(role).toContainText("role-tier2");
 
   const copyLink = role.locator("[data-copy-entity-link]");
@@ -36,7 +36,7 @@ test("indexes all access entities and keeps canonical entity links in browser hi
 
   await role.locator("[data-open-entity]").click();
   await expect(page).toHaveURL(/#\/matrix\/role\/role-tier2$/);
-  await expect(page.getByRole("dialog")).toContainText("SOC response · Tier 2");
+  await expect(page.getByRole("dialog")).toContainText("SOC response (Tier 2)");
   await expect(page.getByRole("dialog")).toContainText("Stable role ID");
 
   await page.goBack();
@@ -46,7 +46,7 @@ test("indexes all access entities and keeps canonical entity links in browser hi
 
   await page.goForward();
   await expect(page).toHaveURL(/#\/matrix\/role\/role-tier2$/);
-  await expect(page.getByRole("dialog")).toContainText("SOC response · Tier 2");
+  await expect(page.getByRole("dialog")).toContainText("SOC response (Tier 2)");
   await page.locator("#modalConfirmBtn").click();
   await expect(page).toHaveURL(/#\/matrix$/);
 
@@ -59,7 +59,7 @@ test("indexes all access entities and keeps canonical entity links in browser hi
 test("opens assignments, principals and data sources in their owning workspaces", async ({ page }) => {
   await page.goto(`${appUrl}#/matrix/assignment/role-tier2/as-tier2-global`);
   const assignmentDialog = page.getByRole("dialog");
-  await expect(assignmentDialog).toContainText("Global response · Tier 2");
+  await expect(assignmentDialog).toContainText("Global response (Tier 2)");
   await expect(assignmentDialog).toContainText("as-tier2-global");
   await expect(assignmentDialog).toContainText("Assignment targets");
   await page.locator("#modalConfirmBtn").click();
@@ -153,14 +153,14 @@ test("uses a canonical gated change-plan workspace for a real local diff on desk
   await expect(page.locator("[data-plan-change]").first()).toContainText("E2E Gated Change Role");
   await expect(page.locator("[data-plan-change]").first()).toContainText("Risk:");
   await expect(page.locator('[data-plan-gate="diff"]')).toContainText("1 model change was");
-  await expect(page.getByRole("article", { name: "Conservative restore plan · trial run" })).toContainText("1 change can currently be computed");
+  await expect(page.getByRole("article", { name: "Conservative restore plan (trial run)" })).toContainText("1 change can currently be computed");
 
   await expect(page.locator("[data-plan-gate]")).toHaveCount(4);
   await expect(page.locator('[data-plan-gate="trust"]')).toContainText("Data trust");
   await expect(page.locator('[data-plan-gate="findings"]')).toContainText("Review decisions");
   await expect(page.locator('[data-plan-gate="evidence"]')).toContainText("Handover open");
   await expect(page.locator('[data-plan-gate="evidence"]')).toContainText("unsigned evidence bundle");
-  await expect(page.getByRole("heading", { level: 2, name: "Conservative restore plan · trial run" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Conservative restore plan (trial run)" })).toBeVisible();
 
   const applyContract = await page.locator("#tenantApplyBtn").evaluate(button => ({
     disabled: button.disabled,
@@ -218,4 +218,15 @@ test("shows the role matrix first and the central inventory below it", async ({ 
   const matrixTop = await matrix.evaluate(element => element.getBoundingClientRect().top);
   expect(matrixTop).toBeLessThan(800 / 2);
   await expect(page.getByRole("heading", { level: 2, name: "Central inventory" })).toBeAttached();
+});
+
+test("names the roles that a person has only through a group", async ({ page }) => {
+  await page.goto(`${appUrl}#/matrix`);
+  const person = await searchInventory(page, "usr-david", "principal");
+  await expect(person).toContainText("David Klein");
+  await expect(person).toContainText("1 role reference through groups");
+  await expect(person).not.toContainText("no role reference");
+  const group = await searchInventory(page, "grp-soc-tier2", "principal");
+  await expect(group).toContainText("1 role reference");
+  await expect(group).not.toContainText("through groups");
 });

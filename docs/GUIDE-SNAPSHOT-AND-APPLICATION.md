@@ -1,7 +1,7 @@
 # Guide: Create a Defender RBAC snapshot and work with it in the assurance workbench
 
-Updated: 24 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.3  
+Updated: 27 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.5.0  
 Export script: `Export-DefenderRbacSnapshot.ps1`  
 Collection service: `scripts/run-tenant-snapshot-sync.mjs`  
 License: Apache-2.0
@@ -99,20 +99,20 @@ actual delivered package name, for example `20260927`.
 macOS or Linux:
 
 ```bash
-shasum -a 256 -c defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip.sha256
+shasum -a 256 -c defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip.sha256
 ```
 
 Expected output:
 
 ```text
-defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip: OK
+defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip: OK
 ```
 
 Windows PowerShell:
 
 ```powershell
-$expected = (Get-Content .\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
-$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$expected = (Get-Content .\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
+$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $actual -eq $expected
 ```
 
@@ -219,7 +219,7 @@ Set-Location '<path-to-unpacked-package>\source'
 Example on Windows:
 
 ```powershell
-Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.4.3-delivery-YYYYMMDD\source'
+Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD\source'
 ```
 
 Record the Application (client) ID of your operator-owned public-client app. It
@@ -854,7 +854,7 @@ close to them, a warning names the limit; see “The file is too large or contai
 too many entries” in chapter 24.
 
 **Version of the scripts.** The field `producer.release` of the file names the
-version of the scripts that created it, for example `0.4.3`. Up to version 0.4.1,
+version of the scripts that created it, for example `0.5.0`. Up to version 0.4.1,
 it always contained `1.0.0`. Mention the value when you report a problem.
 
 Exit codes: `0` when the snapshot was written or `-WhatIfPermissions` passed;
@@ -943,7 +943,7 @@ On first start, you see the demo model. A notice “You are viewing the demo
 model …” explains that all content is sample data. It offers **Import your own
 data**, **Open quick start** and **Hide notice**. Check the context label in
 the header area, for example `DEMO`, `LOCAL MODEL`, `FILE DATA STATE` or
-`DIRECT RETRIEVAL · READ ONLY`, before making any statement about a tenant. The browser tab title names the view, the
+`DIRECT RETRIEVAL (READ ONLY)`, before making any statement about a tenant. The browser tab title names the view, the
 tenant and the application.
 
 On first start, the application adopts the light or dark appearance of your
@@ -959,7 +959,7 @@ storage cannot be used; or **Saved project currently not readable** after a temp
 the saved data remains unchanged, and **Reload page** tries
 again. Import and output continue to work; secure your work with
 **Export project as JSON file** or **Export draft as JSON file**. The header
-then shows “Session only · browser storage blocked” or “Session only · not
+then shows “Session only, browser storage blocked” or “Session only, not
 saved permanently”.
 
 To practice all of the following steps safely without a real tenant, the
@@ -1286,9 +1286,9 @@ Then open `http://127.0.0.1:8765/` in the browser. In the application:
    for example through `npm run dev`.
 3. Select **Open tenant overview**. The overview
    shows a status for each tenant: **Complete**, **Partial**, **Stale**, **Failed**, **No valid data state** or **Data state rejected**, together
-   with “Captured <date> · … ago”. The metric **With notice** counts tenants with
+   with “Captured <date> (… ago)”. The metric **With notice** counts tenants with
    a stale or incomplete state and collection failures. A further line
-   summarizes the collection service, for example “Last collection run 5 minutes ago · complete”; after
+   summarizes the collection service, for example “Last collection run 5 minutes ago, complete”; after
    failures, it also shows the number of consecutive failed attempts, the cause
    and the next attempt.
 4. Select your tenant. Review the guided import just as with the file import
@@ -1296,8 +1296,8 @@ Then open `http://127.0.0.1:8765/` in the browser. In the application:
    incomplete or rejected and an older complete state exists, the application
    offers **Review last complete state**
    together with its age.
-5. The context label in the header area then shows **DIRECT RETRIEVAL · READ ONLY**, and the header shows the freshness, for
-   example “Stale · captured 3 days ago”. The
+5. The context label in the header area then shows **DIRECT RETRIEVAL (READ ONLY)**, and the header shows the freshness, for
+   example “Stale, captured 3 days ago”. The
    card **Current data state** additionally shows the
    status of the collection service: last run, result and, where applicable,
    failed attempts with their cause.
@@ -1510,8 +1510,8 @@ trace:
     open, the dialog footer states “… still open – please decide”; selecting it jumps to the first open conflict.
 20. Select **Apply to draft**.
 21. Review the imported draft in the specialist views.
-22. In the header area, select **Save**. The dialog **Save changes?** summarizes the difference (“… new · … changed ·
-    … removed · Risk: …”) and offers
+22. In the header area, select **Save**. The dialog **Save changes?** summarizes the difference (“… new, … changed,
+    … removed. Risk: …”) and offers
     **Open change plan**. For a critical risk, a yellow
     notice recommends reviewing the change plan before saving. Confirm with
     **Save changes**.
@@ -1538,7 +1538,7 @@ grants no deletion authority for the Microsoft tenant.
 | Deletion authority | May the absence of an object count as a confirmed deletion? | Deliberately not confirmed for a normal file import |
 | Freshness | Does the capture fall within the permitted time window? | Confirmed if the snapshot is less than 24 hours old |
 
-The line “Freshness: As of <date> · Age … · maximum allowed …” in the review
+The line “Freshness: As of <date>, age …, maximum allowed …” in the review
 dialog
 names the capture time, the age and the maximum permitted age.
 
@@ -1576,6 +1576,15 @@ switch without data mixing**. Data of the same tenant is updated instead, and
 objects that a partial data state does not contain are kept and marked. If the
 file lacks PIM, Entra assignment or membership data that the current data state
 has, the dialog names it and asks for a confirmation.
+
+After an update with a newer data state of the same tenant, **What changed?** on
+the card **Current data state** compares the new state with the previous one. It
+shows who gained or lost access and why, and which roles, assignments, group
+members and device scopes changed. The overview offers the same comparison with
+**Show changes**, and **Versions and audit log** offers **Compare** for every
+saved version. An object that is missing in the file is **No longer observed**,
+not removed. **First captured** and **No longer captured** mean that only one of
+the two states contains this kind of data; this is no change of rights.
 
 The list of findings is divided into pages of 50. The finding “Review user
 identity in the model” appears only for users with a direct assignment, not for
@@ -1620,6 +1629,13 @@ Open **Effective access**.
 2. Select exactly the assignment target you want.
 3. Read the **Time basis and limits of the statement** notice. It shows the evaluation time and the data capture time
    separately. Time-bound assignments are checked at the evaluation time.
+   The number **Permissions** counts each permission once and only if it applies
+   at the evaluation time. Permissions of eligible, ended or future assignments
+   are named below it as **not active now**, for example `+19 not active now`.
+   **Scopes** counts every data source, device scope or other scope once in the
+   same way, even if several assignments name it. Neither number changes with
+   the filter. The technical scope values of a path are listed under **Show
+   evidence, activity, and stable IDs**.
 4. If needed, narrow the result using the **Path status**
    selection. It offers four options: `All paths`,
    `Confirmed, modeled, or possible`, `Inactive only` and `Undetermined only`. The
@@ -1635,6 +1651,25 @@ Open **Effective access**.
 `Undetermined` does not mean “no access”. Transitive group
 memberships or complete sources are often missing. Create the snapshot again
 with the default `EffectiveAccess` profile and check `sources[].errors`.
+
+The buttons above the list turn the question around:
+
+- **By permission** answers “Who can do this?”. Select a permission; the result
+  lists every person with the group, assignment and role that lead to it. The
+  role matrix opens the same answer with **Who can do this?** in the information
+  window of a permission and in the details of a matrix cell.
+- **By device scope** answers “Who can access this device scope?”. The result can
+  be narrowed to one permission. The details of a device scope open it as well.
+
+The number **Active** counts only access that applies at the evaluation time.
+Assignments that are only eligible in PIM, have ended or start later are listed
+as **Not active**. **No matching data source** means that the role contains the
+permission but is assigned only for data sources where it has no effect.
+
+Always read the box above the list. It names what can keep a person out of it:
+an assigned group without known members, a role with actions that are not mapped
+to a permission, or a data state that is partial or stale. **Assigned groups**
+shows the groups whose members all have the access.
 
 ### Step 4: Device scopes
 
@@ -1705,7 +1740,7 @@ The view shows:
   affected objects with their risk;
 - **Scope of impact**;
 - **Approval conditions**;
-- **Conservative restore plan · trial run**;
+- **Conservative restore plan (trial run)**;
 - **Product boundary**.
 
 The plan performs no change in the tenant; the view states this with “No
@@ -2128,7 +2163,7 @@ mapping 3.0.0. The asterisk is not applied as a general pattern to other
 technical actions.
 
 The permission catalog follows the Microsoft Learn permission reference as of
-5 December 2026 and contains 35 permissions. Microsoft publishes no technical
+27 December 2026 and contains 35 permissions. Microsoft publishes no technical
 action for 15 of them, among them the automation permissions (automation
 rules, playbooks, integrations), the permissions to execute and approve query,
 soft and hard actions, the AI code scan permissions and the data operations
@@ -2216,7 +2251,7 @@ browser context and regularly output important project states as files.
 ### Storage conflict between browser tabs
 
 The application rejects an outdated revision instead of overwriting newer data;
-the header shows “Save conflict · file export required”. If required, output the local state as a file
+the header shows “Save conflict, file export required”. If required, output the local state as a file
 and then load the newer verified browser revision. Normally, edit in only one
 tab per browser profile.
 

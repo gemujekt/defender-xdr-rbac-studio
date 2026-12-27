@@ -44,7 +44,7 @@ test("boots the generated release artifact and navigates every primary workspace
   await expect(brandTitle).toHaveText("Defender XDR");
   expect(await brandTitle.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
   await page.locator('[data-evidence-detail="schema"]').click();
-  await expect(page.getByRole("dialog")).toContainText("Evidence quality · Schema");
+  await expect(page.getByRole("dialog")).toContainText("Evidence quality: Schema");
   await expect(page.getByRole("dialog")).toContainText("Diagnostics");
   await page.locator("#modalConfirmBtn").click();
 
@@ -280,6 +280,7 @@ test("keeps device-scope detail actions consistently sized", async ({ page }) =>
 
 test("protects, saves, reloads, and discards a model draft", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#contextBadge")).toHaveText("DEMO");
   await expect(page.locator("#contextBadge")).toHaveAttribute("data-context", "demo");
   await page.locator("#editModeBtn").click();
@@ -300,6 +301,7 @@ test("protects, saves, reloads, and discards a model draft", async ({ page }) =>
   await expect(page.locator("#contextBadge")).toHaveText("LOCAL MODEL");
   await expect(page.locator("#contextBadge")).toHaveAttribute("data-context", "local");
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#tenantName")).toHaveText("E2E Tenant");
   await expect(page.locator("#contextBadge")).toHaveText("LOCAL MODEL");
 
@@ -317,6 +319,7 @@ test("protects, saves, reloads, and discards a model draft", async ({ page }) =>
 test("keeps the complete draft workflow operable in the 320px mobile action bar", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   const bar = page.locator("#mobileDraftBar");
   const title = page.locator("#mobileDraftTitle");
@@ -328,7 +331,7 @@ test("keeps the complete draft workflow operable in the 320px mobile action bar"
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(bar).toBeVisible();
-  await expect(title).toHaveText("Draft · 0 changes");
+  await expect(title).toHaveText("Draft: 0 changes");
   await expect(undo).toBeVisible();
   await expect(discard).toBeVisible();
   await expect(save).toBeVisible();
@@ -350,20 +353,20 @@ test("keeps the complete draft workflow operable in the 320px mobile action bar"
   await page.locator("#tenantSettingsBtn").click();
   await page.locator("#projectTenantName").fill("Mobile Undo Tenant");
   await page.locator("#modalConfirmBtn").click();
-  await expect(title).toHaveText("Draft · 1 change");
+  await expect(title).toHaveText("Draft: 1 change");
   await expect(undo).toBeEnabled();
   await expect(save).toBeEnabled();
 
   await undo.click();
   await expect(page.locator("#tenantName")).not.toHaveText("Mobile Undo Tenant");
-  await expect(title).toHaveText("Draft · 0 changes");
+  await expect(title).toHaveText("Draft: 0 changes");
   await expect(undo).toBeDisabled();
   await expect(save).toBeDisabled();
 
   await page.locator("#tenantSettingsBtn").click();
   await page.locator("#projectTenantName").fill("Mobile Discard Tenant");
   await page.locator("#modalConfirmBtn").click();
-  await expect(title).toHaveText("Draft · 1 change");
+  await expect(title).toHaveText("Draft: 1 change");
   await discard.click();
   await expect(page.getByRole("dialog")).toContainText("Discard draft");
   await page.locator("#modalConfirmBtn").click();
@@ -372,11 +375,11 @@ test("keeps the complete draft workflow operable in the 320px mobile action bar"
 
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
-  await expect(title).toHaveText("Draft · 0 changes");
+  await expect(title).toHaveText("Draft: 0 changes");
   await page.locator("#tenantSettingsBtn").click();
   await page.locator("#projectTenantName").fill("Mobile Saved Tenant");
   await page.locator("#modalConfirmBtn").click();
-  await expect(title).toHaveText("Draft · 1 change");
+  await expect(title).toHaveText("Draft: 1 change");
   await save.click();
   await expect(page.getByRole("dialog")).toContainText("Save changes");
   await page.locator("#modalConfirmBtn").click();
@@ -421,6 +424,7 @@ test("labels an editable copy of a file snapshot explicitly as SCENARIO", async 
 
 test("explains scenario changes with object diff, risk, and blast radius", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await page.locator('[data-view="matrix"]').click();
@@ -448,6 +452,7 @@ test("explains scenario changes with object diff, risk, and blast radius", async
 test("fully purges prior project revisions, legacy data, and local versions", async ({ page }) => {
   const secretTenant = "E2E Sensitive Tenant";
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await page.locator("#tenantSettingsBtn").click();
@@ -493,6 +498,7 @@ test("fully purges prior project revisions, legacy data, and local versions", as
 
 test("guards changed modal editors without losing their input", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await page.locator("#tenantSettingsBtn").click();
@@ -523,6 +529,7 @@ test("guards changed modal editors without losing their input", async ({ page })
 test("returns focus after Escape and keeps the mobile document within its viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator('[data-view="overview"] .nav-mobile-label')).toBeVisible();
   await expect(page.locator('[data-view="plan"] .nav-mobile-label')).toHaveText("Plan");
   await page.locator("#editModeBtn").focus();
@@ -538,6 +545,7 @@ test("returns focus after Escape and keeps the mobile document within its viewpo
 test("uses four mobile areas plus a keyboard-operable More menu while preserving leaf routes", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   const primary = page.locator('#navList [data-mobile-primary="true"]:visible');
   await expect(primary).toHaveCount(4);
@@ -602,6 +610,7 @@ test("uses four mobile areas plus a keyboard-operable More menu while preserving
 
 test("downloads a parseable versioned project envelope from the real browser", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();

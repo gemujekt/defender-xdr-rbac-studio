@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -152,6 +153,7 @@ async function readJsonDownload(download) {
 
 test("reviews a valid project import across all six independent trust dimensions", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
 
   const downloadPromise = page.waitForEvent("download");
@@ -189,6 +191,7 @@ test("reviews a valid project import across all six independent trust dimensions
 
 test("rejects duplicate JSON object keys before opening the import review", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
 
   await page.locator("#fileInput").setInputFiles({
@@ -212,6 +215,7 @@ test("rejects duplicate JSON object keys before opening the import review", asyn
 
 test("rejects escaped prototype-pollution keys before JSON.parse reaches the import review", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
 
   await page.locator("#fileInput").setInputFiles({
@@ -248,7 +252,7 @@ test("keeps corrupt project repository bytes untouched behind the recovery gate"
   await expect(recoveryGate.getByRole("button", { name: "Restore revision" })).toBeDisabled();
   await expect(recoveryGate.getByRole("button", { name: "Reset storage" })).toBeDisabled();
   await expect(recoveryOnlyWorkspace(page)).toBeVisible();
-  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY · RAW DATA ONLY");
+  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY: RAW DATA ONLY");
   await expect(page.locator("#tenantName")).toHaveText("Local data locked");
 
   const recoveryManual = page.locator("[data-recovery-manual]");
@@ -269,6 +273,7 @@ test("never presents a corrupt legacy project as demo data", async ({ page }) =>
   const storageKey = "defender-rbac-studio-v1";
   const raw = '{"sentinel":"structurally-corrupt-legacy-project"}';
   await page.goto(appUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "Access model" })).toBeVisible();
   const repository = await indexedRepository(page, "project-repository");
   await clearRepositoryRaw(page, repository);
   await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: storageKey, value: raw });
@@ -278,7 +283,7 @@ test("never presents a corrupt legacy project as demo data", async ({ page }) =>
   const recoveryGate = projectRecoveryGate(page);
   await expect(recoveryOnlyWorkspace(page)).toBeVisible();
   await expect(recoveryGate).toBeVisible();
-  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY · RAW DATA ONLY");
+  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY: RAW DATA ONLY");
   await expect(page.locator("#tenantName")).toHaveText("Local data locked");
   await expect(page.getByText("Contoso-Demo", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Access model" })).toHaveCount(0);
@@ -454,7 +459,7 @@ test("quarantines structurally corrupt local versions without overwriting their 
   await expect(recoveryGate.getByRole("button", { name: "Export version raw data" })).toBeVisible();
   await expect(recoveryGate.getByRole("button", { name: "Reset version storage" })).toBeDisabled();
   await expect(recoveryOnlyWorkspace(page)).toBeVisible();
-  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY · RAW DATA ONLY");
+  await expect(page.locator("#contextBadge")).toHaveText("DATA RECOVERY: RAW DATA ONLY");
 
   await expect(page.locator('[data-view="audit"]')).toBeDisabled();
   await expect(page.getByRole("heading", { level: 1, name: "Versions and audit log" })).toHaveCount(0);
@@ -507,6 +512,7 @@ test("exports the exact quarantined version value and resets it only after confi
 
 test("quarantines duplicate local version identities before ambiguous actions are possible", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="audit"]').click();
   await page.locator('[data-action="save-snapshot"]').first().click();
   await expect(page.getByRole("dialog")).toBeVisible();

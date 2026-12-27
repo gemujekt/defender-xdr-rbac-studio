@@ -9,6 +9,7 @@ const cardWithHeading = (page, name) => page.locator("article").filter({
 });
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -40,12 +41,12 @@ test("shows built-in and Community findings in one origin-transparent stable wor
   await expect(worklist).toBeVisible();
   await expect(page.getByRole("heading", { name: "Findings worklist", exact: true })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Community Assurance", exact: true })).toHaveCount(0);
-  await expect(worklist).toContainText(/\d+ built-in · \d+ from the community · sorted by severity and decision status\./);
+  await expect(worklist).toContainText(/\d+ built-in, \d+ from the community; sorted by severity and decision status\./);
 
   const builtInFinding = worklist.locator('[data-finding-origin="built-in-analysis"]').first();
   await expect(builtInFinding).toBeVisible();
   await expect(builtInFinding).toContainText("Built-in");
-  await expect(builtInFinding).toContainText("Built-in analysis · rule");
+  await expect(builtInFinding).toContainText("Built-in analysis, rule");
   await expect(builtInFinding).toContainText("Affected objects: 1 object");
   await expect(builtInFinding).toContainText(/\d+ evidence items?/);
   await expect.poll(() => builtInFinding.getAttribute("data-finding-id")).toMatch(/^built-in\//);
@@ -67,6 +68,7 @@ test("shows built-in and Community findings in one origin-transparent stable wor
 
 test("keeps edit activation in the global header and details read-only", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   await expect(page.getByRole("button", { name: "Start editing mode" })).toHaveCount(1);
   for (const view of ["matrix", "graph", "scopes", "entra", "io", "audit"]) {
@@ -96,6 +98,7 @@ test("keeps edit activation in the global header and details read-only", async (
 
 test("completes a finding review from triage through exception, re-review, and remediation", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   const finding = findingWorklistRegion(page).locator('[data-finding-origin="community-policy-pack"]').first();
   await expect(finding).toBeVisible();
@@ -145,8 +148,8 @@ test("completes a finding review from triage through exception, re-review, and r
   let reviews = cardWithHeading(page, "Review decisions");
   const exceptionReview = reviews.locator(`[data-audit-finding-review="${findingId}"]`);
   await expect(exceptionReview).toContainText("Exception");
-  await expect(exceptionReview).toContainText("Next review");
-  await expect(exceptionReview).toContainText("Exception ends");
+  await expect(exceptionReview).toContainText("next review");
+  await expect(exceptionReview).toContainText("exception ends");
 
   await page.locator('[data-view="overview"]').click();
   await findingById().getByRole("button", { name: "Decide", exact: true }).click();
@@ -174,6 +177,7 @@ test("completes a finding review from triage through exception, re-review, and r
 
   await saveDraft(page);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("[data-north-star-metric]")).toContainText("Completions recorded");
   await expect(page.locator("[data-north-star-completed]")).toHaveText("2");
   await expect(page.locator("[data-north-star-rate]")).toContainText("2 completed reviews for this local project");
@@ -186,10 +190,10 @@ test("completes a finding review from triage through exception, re-review, and r
 
   const audit = cardWithHeading(page, "Change log");
   await expect(audit.getByText("Review decision confirmed", { exact: true })).toHaveCount(4);
-  await expect(audit).toContainText(`Triage provisionally · ${findingId}`);
-  await expect(audit).toContainText(`Time-limited exception · ${findingId}`);
-  await expect(audit).toContainText(`Check again · ${findingId}`);
-  await expect(audit).toContainText(`Confirm as remediated · ${findingId}`);
+  await expect(audit).toContainText(`Triage provisionally: ${findingId}`);
+  await expect(audit).toContainText(`Time-limited exception: ${findingId}`);
+  await expect(audit).toContainText(`Check again: ${findingId}`);
+  await expect(audit).toContainText(`Confirm as remediated: ${findingId}`);
 
   const persistedReview = reviews.locator(`[data-audit-finding-review="${findingId}"]`);
   await persistedReview.getByRole("button", { name: "Open details" }).click();
@@ -222,6 +226,7 @@ test("installs a valid policy pack through the dedicated file input", async ({ p
   };
 
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await page.locator('[data-view="io"]').click();
 
@@ -244,6 +249,7 @@ test("installs a valid policy pack through the dedicated file input", async ({ p
 
   await saveDraft(page);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   policyPacks = cardWithHeading(page, "Community policy packs");
   await expect(policyPacks).toContainText("E2E Assurance Pack");

@@ -41,6 +41,23 @@ const SCOPE_FIELDS = Object.freeze([
 
 const EXPLICIT_DEVICE_SCOPE_FIELDS = new Set(["deviceScopes", "deviceScopeRefs"]);
 
+// Application scopes of Microsoft Graph that stand for whole data sources, and
+// the pattern of those that name a single object.
+export const APP_SCOPE_DATA_SOURCES = Object.freeze({
+  Mde: Object.freeze(["endpoint", "vulnerability"]),
+  Mdo: Object.freeze(["office"]),
+  Mdi: Object.freeze(["identity"]),
+  Mda: Object.freeze(["cloudApps"]),
+  Mdc: Object.freeze(["cloud"]),
+  SecureScoreExternal: Object.freeze(["exposure"])
+});
+const STRUCTURED_APP_SCOPES = Object.freeze([
+  [/^\/(?:(?:MicrosoftDefenderForEndpoint|Mde)\/)?DeviceGroups?\/(.+)$/iu, "device"],
+  [/^\/(?:UserGroupIds?|AdDomain|Domain|OrganizationalUnit)\/(.+)$/iu, "identity"],
+  [/^\/CloudSet\/(.+)$/iu, "cloud"],
+  [/^\/(?:DataCollection|Workspace|SentinelWorkspace)\/(.+)$/iu, "data-collection"]
+]);
+
 const asRecord = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 const identifier = value => ["string", "number"].includes(typeof value) ? String(value).trim() : "";
 const compareText = (left, right) => left < right ? -1 : left > right ? 1 : 0;
@@ -441,7 +458,7 @@ function normalizeMembershipEdges(query, principals, add) {
   ));
 }
 
-function resolveMemberships(selectedId, edges, maxDepth, add) {
+function membershipAdjacency(edges) {
   const adjacency = new Map();
   for (const edge of edges) {
     const values = adjacency.get(edge.memberId) || [];
@@ -455,7 +472,10 @@ function resolveMemberships(selectedId, edges, maxDepth, add) {
       || compareText(left.id, right.id)
     ));
   }
+  return adjacency;
+}
 
+function resolveMemberships(selectedId, adjacency, maxDepth, add) {
   const reachable = new Map([[
     selectedId,
     { targetId: selectedId, depth: 0, transitive: false, chain: [], nodeIds: [selectedId], provenanceKnown: true }
@@ -996,6 +1016,49 @@ function explicitDeviceGroupMatch(scope, deviceGroups) {
   return { matches: byName, matchedBy: "normalized-name" };
 }
 
+// The real scopes behind one recorded value. An application scope such as “Mde”
+// stands for several data sources, every other value for one scope.
+function scopeSubjects(scope, names, deviceGroups) {
+  const raw = scopeIdentity(scope.value);
+  if (scope.field === "includeFutureSources") return [{ key: "future-data-source", kind: "future-data-source" }];
+  if (scope.field === "dataSources") return [{ key: `data-source\u0000${raw}`, kind: "data-source", id: raw }];
+  if (raw === "/") return [{ key: "tenant", kind: "tenant" }];
+  if (Object.hasOwn(APP_SCOPE_DATA_SOURCES, raw) && ["app", "scope", "workload"].includes(scope.kind)) {
+    return APP_SCOPE_DATA_SOURCES[raw].map(id => ({ key: `data-source\u0000${id}`, kind: "data-source", id }));
+  }
+  const structured = STRUCTURED_APP_SCOPES.map(([pattern, kind]) => ({ kind, id: pattern.exec(raw)?.[1] })).find(item => item.id);
+  const kind = structured?.kind ?? ({ sentinel: "data-collection", workload: "app" }[scope.kind] ?? scope.kind);
+  const name = names.get(raw) ?? raw;
+  if (kind === "device") {
+    const { matches } = explicitDeviceGroupMatch({ value: { id: structured?.id ?? raw, refId: raw, label: name } }, deviceGroups);
+    if (matches.length === 1) return [{ key: `device\u0000${matches[0].id}`, kind, id: matches[0].id, name: identifier(matches[0].entity.name) || matches[0].id }];
+  }
+  return [{ key: `${kind}\u0000${normalizedName(name)}`, kind, name }];
+}
+
+/**
+ * Lists every real scope of an assignment once. The project keeps the same
+ * scope in several fields, for example a device scope as name, as reference and
+ * as technical application scope; `recorded` keeps these values as evidence.
+ */
+function distinctScopes(scopes, deviceGroups) {
+  const names = new Map();
+  for (const { value } of scopes) {
+    const name = identifier(asRecord(value)?.label) || identifier(asRecord(value)?.name);
+    if (name) names.set(scopeIdentity(value), name);
+  }
+  const order = new Map(SCOPE_FIELDS.map(({ field }, index) => [field, index]));
+  const distinct = new Map();
+  for (const scope of [...scopes].sort((left, right) => (order.get(left.field) ?? 99) - (order.get(right.field) ?? 99))) {
+    for (const subject of scopeSubjects(scope, names, deviceGroups)) {
+      if (!distinct.has(subject.key)) distinct.set(subject.key, { ...subject, field: scope.field, implicit: scope.implicit === true, recorded: [] });
+      const { recorded } = distinct.get(subject.key), raw = scopeIdentity(scope.value);
+      if (!recorded.includes(raw)) recorded.push(raw);
+    }
+  }
+  return [...distinct.values()].sort((left, right) => compareText(left.key, right.key));
+}
+
 function pathDeviceGroups({ assignment, scopes, selectedPrincipal, reachable, deviceGroups, pathIdentity, membershipComplete, add }) {
   const links = [];
   const explicitScopes = scopes.filter(scope => EXPLICIT_DEVICE_SCOPE_FIELDS.has(scope.field));
@@ -1125,6 +1188,60 @@ function effectForPath(activity, projectEvidence, relationship, hasActions, acti
   return "confirmed";
 }
 
+// Strongest statement first. "Undetermined" comes before "inactive" because it
+// may be access; an inactive way is demonstrably none at the evaluation time.
+const ACCESS_STATUSES = Object.freeze(["confirmed", "modeled", "possible", "indeterminate", "inactive", "not-applicable"]);
+const ACCESS_STATUS_ORDER = new Map(ACCESS_STATUSES.map((status, index) => [status, index]));
+const ACTIVE_ACCESS_STATUSES = new Set(["confirmed", "modeled", "possible"]);
+const APPLICABILITY = new Set(["yes", "no", "unknown"]);
+
+// Entra roles have no list of data sources.
+const assignmentDataSources = ({ entity }) => uniqueSortedStrings(Array.isArray(entity.dataSources) ? entity.dataSources : []);
+
+/** Asks the caller whether a permission has an effect where the role is assigned. */
+function grantApplicability(callback, assignment, dataSources, permissionId) {
+  if (!callback) return "yes";
+  const value = callback({
+    permissionId,
+    role: assignment.role.entity,
+    entraRole: assignment.role.collection === "importedEntraRoles",
+    dataSources,
+    includeFutureSources: assignment.entity.includeFutureSources === true
+  });
+  if (!APPLICABILITY.has(value)) throw new TypeError("grantApplies must return “yes”, “no” or “unknown”.");
+  return value;
+}
+
+function accessStatus(effect, applies) {
+  if (applies === "no") return "not-applicable";
+  return applies === "unknown" && effect === "confirmed" ? "possible" : effect;
+}
+
+// Counts every item once, with its strongest status over all paths. The same
+// permission or scope from two roles is one, and an eligible or ended assignment
+// is no access.
+function countByStrongestStatus(entries) {
+  const strongest = new Map();
+  for (const [key, status] of entries) {
+    const known = strongest.get(key);
+    if (!known || ACCESS_STATUS_ORDER.get(status) < ACCESS_STATUS_ORDER.get(known)) strongest.set(key, status);
+  }
+  const count = test => [...strongest.values()].filter(test).length;
+  return {
+    active: count(status => ACTIVE_ACCESS_STATUSES.has(status)),
+    indeterminate: count(status => status === "indeterminate"),
+    inactive: count(status => status === "inactive"),
+    notApplicable: count(status => status === "not-applicable")
+  };
+}
+
+const countPermissions = paths => countByStrongestStatus(paths.flatMap(path => path.grants.map(grant => [grant.action, accessStatus(grant.effect, grant.applies)])));
+
+function countScopes(paths) {
+  const { notApplicable, ...counts } = countByStrongestStatus(paths.flatMap(path => path.distinctScopes.map(scope => [scope.key, path.effect])));
+  return counts;
+}
+
 function aggregateUnknownActions(paths) {
   const grouped = new Map();
   for (const path of paths) {
@@ -1171,10 +1288,15 @@ function conclusion(paths, evidence, membershipComplete, valid, warnings) {
  *
  * membershipEdges use the normalized shape
  * { memberId, groupId, relationship?: "direct"|"transitive", provenance?: object|string }.
+ *
+ * `grantApplies` has the same meaning as for `findAccessHolders`, so that both
+ * directions count the same permissions as access.
  */
 export function exploreEffectiveAccess(project, query = {}) {
   if (!asRecord(project)) throw new TypeError("A project object is required to evaluate effective access.");
   if (!asRecord(query)) throw new TypeError("The effective access evaluation query must be an object.");
+  const { grantApplies } = query;
+  if (grantApplies !== undefined && typeof grantApplies !== "function") throw new TypeError("grantApplies must be a function.");
   const principalId = identifier(query.principalId);
   if (!principalId) throw new TypeError("The technical source field “principalId” is required to evaluate effective access.");
 
@@ -1219,7 +1341,7 @@ export function exploreEffectiveAccess(project, query = {}) {
   const projectEvidence = assessProjectEvidence(project, asOf, add);
   const membershipEdges = normalizeMembershipEdges(query, principals, add);
   const reachable = selectedEntry
-    ? resolveMemberships(principalId, membershipEdges, effectiveMaxDepth, add)
+    ? resolveMemberships(principalId, membershipAdjacency(membershipEdges), effectiveMaxDepth, add)
     : new Map();
   const selectedPrincipal = selectedEntry
     ? principalDescriptor(selectedEntry)
@@ -1290,6 +1412,7 @@ export function exploreEffectiveAccess(project, query = {}) {
     if (!actionsByRole.has(roleKey)) actionsByRole.set(roleKey, actionRecords(assignment.role, add));
     const actions = actionsByRole.get(roleKey);
     const scopes = assignmentScopes(assignment, add);
+    const realScopes = distinctScopes(scopes, deviceGroups);
     const activity = assignmentActivity(assignment, asOf, assignment.path, add);
     const activation = workloadActivity(assignment, project, add);
     for (const targetId of uniqueSortedStrings(assignment.entity.principalIds)) {
@@ -1326,9 +1449,14 @@ export function exploreEffectiveAccess(project, query = {}) {
         relationship,
         assignment: assignmentDescriptor(assignment),
         role: roleDescriptor(assignment.role),
-        grants: actions.grants.map(item => ({ ...item, effect })),
+        grants: actions.grants.map(item => ({
+          ...item,
+          effect,
+          ...(grantApplies ? { applies: grantApplicability(grantApplies, assignment, assignmentDataSources(assignment), item.action) } : {})
+        })),
         unknownActions: actions.unknownActions.map(item => ({ ...item, effect: "indeterminate" })),
         scopes: scopes.map(cloneValue),
+        distinctScopes: realScopes.map(cloneValue),
         deviceGroups: deviceGroupLinks,
         activity,
         evidence: cloneValue(projectEvidence),
@@ -1358,9 +1486,9 @@ export function exploreEffectiveAccess(project, query = {}) {
     possiblePathCount: paths.filter(path => path.effect === "possible").length,
     inactivePathCount: paths.filter(path => path.effect === "inactive").length,
     indeterminatePathCount: paths.filter(path => path.effect === "indeterminate").length,
-    grantCount: new Set(paths.flatMap(path => path.grants.map(grant => grant.id))).size,
+    permissions: countPermissions(paths),
     unknownActionCount: unknownActions.length,
-    scopeCount: new Set(paths.flatMap(path => path.scopes.map(scope => scope.id))).size,
+    scopes: countScopes(paths),
     deviceGroupCount: new Set(paths.flatMap(path => path.deviceGroups.map(link => link.deviceGroup.id))).size,
     relationshipTargetCount: new Set(paths.map(path => path.relationship.targetPrincipal.id)).size
   };
@@ -1389,3 +1517,86 @@ export function exploreEffectiveAccess(project, query = {}) {
 export function compareEffectiveAccessEffects(left, right) {
   return (EFFECT_ORDER[left] ?? 99) - (EFFECT_ORDER[right] ?? 99);
 }
+
+/**
+ * Evaluates everything that does not depend on one selected identity: the
+ * indexes, the evidence level and each assignment once. The reverse question
+ * ("who holds this?") and the comparison of two project states build on it, so
+ * that they follow the same rules as `exploreEffectiveAccess`.
+ *
+ * `add` receives diagnostics as (severity, code, path, message, details).
+ */
+export function prepareAccessModel(project, query, add) {
+  if (!asRecord(project)) throw new TypeError("A project object is required to evaluate access.");
+  if (!asRecord(query)) throw new TypeError("The access evaluation query must be an object.");
+  const principals = indexCollection(project, "principals", add);
+  const deviceGroups = indexCollection(project, "deviceGroups", add);
+  const { assignments } = indexRoles(project, add);
+  const asOf = normalizeAsOf(query, add);
+  const evidence = assessProjectEvidence(project, asOf, add);
+  const membershipEdges = normalizeMembershipEdges(query, principals, add);
+  const actionsByRole = new Map();
+  const evaluated = [];
+  for (const assignment of assignments) {
+    if (!Array.isArray(assignment.entity.principalIds)) {
+      add("error", "assignment-principal-ids-not-array", `${assignment.path}/principalIds`,
+        "The technical source field “principalIds” of the assignment must contain a list.");
+      continue;
+    }
+    const targets = [];
+    for (const targetId of uniqueSortedStrings(assignment.entity.principalIds)) {
+      const entry = principals.get(targetId);
+      if (entry) targets.push(principalDescriptor(entry));
+      else add("error", "assignment-principal-unresolved", `${assignment.path}/principalIds/${pointerToken(targetId)}`,
+        `The assignment refers to the unknown assignment target ${JSON.stringify(targetId)}.`);
+    }
+    const role = roleDescriptor(assignment.role);
+    if (!actionsByRole.has(role.qualifiedId)) actionsByRole.set(role.qualifiedId, actionRecords(assignment.role, add));
+    evaluated.push({
+      source: assignment,
+      role,
+      roleEntity: assignment.role.entity,
+      descriptor: assignmentDescriptor(assignment),
+      targets,
+      actions: actionsByRole.get(role.qualifiedId),
+      scopes: assignmentScopes(assignment, add),
+      activity: assignmentActivity(assignment, asOf, assignment.path, add),
+      activation: workloadActivity(assignment, project, add)
+    });
+  }
+  return {
+    principals,
+    deviceGroups,
+    assignments: evaluated,
+    asOf,
+    evidence,
+    membershipComplete: query.membershipComplete === true,
+    membershipEdges,
+    adjacency: membershipAdjacency(membershipEdges),
+    maxDepth: DEFAULT_MAX_MEMBERSHIP_DEPTH
+  };
+}
+
+// Shared rules for access-holders.mjs and project-change-report.mjs.
+export {
+  ACCESS_STATUS_ORDER,
+  ACCESS_STATUSES,
+  accessStatus,
+  ACTIVE_ACCESS_STATUSES,
+  assignmentDataSources,
+  compareText,
+  DEFAULT_MAX_MEMBERSHIP_DEPTH,
+  diagnostic,
+  DEVICE_DATA_SOURCES,
+  effectForPath,
+  EXPLICIT_DEVICE_SCOPE_FIELDS,
+  finishDiagnostics,
+  grantApplicability,
+  identifier,
+  membershipProof,
+  pathDeviceGroups,
+  principalDescriptor,
+  resolveMemberships,
+  scopeIdentity,
+  stableId
+};

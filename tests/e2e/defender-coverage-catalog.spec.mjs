@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const appUrl = "/dist/site/";
 
-// Permission names as Microsoft Learn lists them on 5 December 2026, one earlier
+// Permission names as Microsoft Learn lists them on 27 December 2026, one earlier
 // local name, and two entries that must not be imported as grants.
 const permissionCell = [
   "Security data basics (read)",
@@ -24,6 +24,7 @@ const csv = "Role name,Role description,Permissions included in the role,Assignm
   + `Coverage Probe,"Synthetic role for the catalog coverage test","${permissionCell}",Probe assignment,SG-Coverage-Probe,"Microsoft Threat Intelligence; Microsoft Sentinel"\n`;
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -45,6 +46,7 @@ test("imports the current Microsoft permission and data-source names without inv
     sessionStorage.clear();
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   await enterEditMode(page);
   await page.locator("#fileInput").setInputFiles({
@@ -84,6 +86,7 @@ test("imports the current Microsoft permission and data-source names without inv
 
 test("shows the automation permissions and the Microsoft Threat Intelligence data source in the matrix", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="matrix"]').click();
   const matrix = page.locator("#mainContent");
   // The matrix header shows the short catalog names.
@@ -92,4 +95,23 @@ test("shows the automation permissions and the Microsoft Threat Intelligence dat
   }
   await page.locator("#matrixWorkloadFilter").click();
   await expect(page.getByText("Microsoft Threat Intelligence", { exact: true }).first()).toBeVisible();
+});
+
+test("names the date of the built-in catalog, also for a project that began with an older one", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(globalThis, "indexedDB", { value: undefined, configurable: true }));
+  await page.goto("/dist/site/#/io");
+  await expect(page.getByRole("heading", { level: 1, name: "Data import and output" })).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await page.locator('[data-action="export-json"]').click();
+  const project = JSON.parse(await readFile(await (await downloaded).path(), "utf8")).project;
+  project.meta.catalogDate = "2026-08-04";
+  await page.evaluate(value => { localStorage.clear(); localStorage.setItem("defender-rbac-studio-v1", JSON.stringify(value)); }, project);
+  await page.goto("/dist/site/#/entra");
+  await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await expect(page.locator("#catalogStatus")).toHaveText("Permission catalog from Microsoft Learn, as of Dec 27, 2026. Changes stay local.");
+  await page.locator("#tenantSettingsBtn").click();
+  const context = page.getByRole("dialog");
+  await expect(context.locator(".detail-row").filter({ hasText: "Permission catalog" })).toContainText("Microsoft Learn, Dec 27, 2026");
+  await expect(context.locator(".detail-row").filter({ hasText: "Catalog when the project began" })).toContainText("Aug 4, 2026");
 });

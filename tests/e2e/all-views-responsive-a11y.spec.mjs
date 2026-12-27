@@ -84,6 +84,7 @@ async function expectNoHighImpactAxeViolations(page, state) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").tap();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -136,12 +137,13 @@ test("keeps every primary view bounded and accessible with long content, custom 
   page.on("pageerror", error => pageErrors.push(error.message));
 
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await configureLongContentAndBranding(page);
 
   const draftBar = page.locator("#mobileDraftBar");
   await expect(draftBar).toBeVisible();
-  await expect(draftBar).toContainText(/Draft · [1-9]\d* changes?/u);
+  await expect(draftBar).toContainText(/Draft: [1-9]\d* changes?/u);
 
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await page.locator("#themeBtn").evaluate(button => button.click());

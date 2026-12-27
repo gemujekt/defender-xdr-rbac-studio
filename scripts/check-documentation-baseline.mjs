@@ -188,6 +188,7 @@ const supersededRunFigurePatterns = [
   /\b163 (?:Chromium|passed)\b/u,
   /\b165 (?:Chromium|passed)\b/u,
   /\b168 (?:Chromium|passed)\b/u,
+  /\b208 (?:Chromium|passed)\b/u,
   /\b(?:177|206|304|350) passed\b|\b206 Chromium\b/u,
   /3,783\.06 ms/u
 ];

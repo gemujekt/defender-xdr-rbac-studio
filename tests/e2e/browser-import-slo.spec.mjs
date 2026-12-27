@@ -61,6 +61,7 @@ function contextOptions(projectUse) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -98,8 +99,8 @@ async function waitForFullyInitializedImportReview(page) {
       && actualTrustLabels.every((label, index) => label === expectedTrustLabels[index])
       && summaryValues.length === 6
       && summaryValues.every(value => /^\d+$/.test(value))
-      && progress === "0 of 0 conflicts decided · 0 open"
-      && /^\d+ matches? · Page 1 of \d+ · up to 50 entries$/.test(resultStatus)
+      && progress === "0 of 0 conflicts decided, 0 open"
+      && /^\d+ matches?, page 1 of \d+, up to 50 entries$/.test(resultStatus)
       && confirm instanceof HTMLButtonElement
       && !confirm.hidden
       && confirm.disabled === false;
@@ -143,6 +144,7 @@ test("keeps the S7 time-to-visible import review p95 below five seconds", async 
 
     try {
       await page.goto(appUrl, { waitUntil: "domcontentloaded" });
+      await expect(page.locator("main h1").first()).toBeVisible();
       await expect(page.locator("#editModeBtn")).toBeVisible();
       await enterEditMode(page);
 

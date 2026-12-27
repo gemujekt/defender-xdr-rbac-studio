@@ -1,6 +1,6 @@
 # Local live read-only preview
 
-Updated: 24 December 2026
+Updated: 27 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -17,7 +17,7 @@ browser application and the GET-only reference BFF under the same
 | Store mode | `npm run dev:live:connected` | durable store `var/live-store/` of the collection service (`npm run sync:tenant`) | actual, persisted state of the collection service |
 
 The application shows an adopted state in the working context
-`DIRECT RETRIEVAL · READ ONLY` with all six trust dimensions, freshness and
+`DIRECT RETRIEVAL (READ ONLY)` with all six trust dimensions, freshness and
 deviations.
 
 This is explicitly **not a production deployment**: there is no

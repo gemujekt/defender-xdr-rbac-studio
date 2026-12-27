@@ -1,6 +1,6 @@
 # Modularization plan
 
-Updated: 24 December 2026
+Updated: 27 December 2026
 
 Binding evidence base and current open work:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

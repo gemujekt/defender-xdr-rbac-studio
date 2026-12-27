@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function exportProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -22,6 +23,7 @@ async function exportProject(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();

@@ -15,6 +15,7 @@ test("renders model XSS probe strings as inert text",async({page})=>{
   const probeRequests=[];
   page.on("request",request=>{if(new URL(request.url()).pathname.endsWith("/x"))probeRequests.push(request.url());});
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   const dialog=page.getByRole("dialog");

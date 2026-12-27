@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 async function enterEditMode(page) {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();

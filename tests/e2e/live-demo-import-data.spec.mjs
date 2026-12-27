@@ -8,6 +8,7 @@ const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const demoFile = name => join(projectRoot, "demo-data", name);
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -29,6 +30,7 @@ test.beforeEach(async ({ page }) => {
     sessionStorage.clear();
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
 });
 
@@ -75,7 +77,7 @@ test("applies and saves the complete live-demo project", async ({ page }) => {
   const cleanStart = page.getByRole("dialog");
   await expect(cleanStart.getByRole("heading", { name: "Start empty project?" })).toBeVisible();
   await cleanStart.getByLabel("New project name").fill("Nordlicht Werke, live demo");
-  await cleanStart.getByLabel("Tenant ID · optional").fill("10000000-0000-4000-8000-000000000001");
+  await cleanStart.getByLabel("Tenant ID (optional)").fill("10000000-0000-4000-8000-000000000001");
   await cleanStart.locator("#cleanStartConfirm").check();
   await cleanStart.getByRole("button", { name: "Create empty draft" }).click();
   await expect(cleanStart).toBeHidden();

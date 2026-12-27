@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
     sessionStorage.clear();
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Activate editing" }).click();
@@ -188,7 +189,7 @@ test("names an unsupported file format and the concrete cause instead of interna
   await page.locator("#fileInput").setInputFiles({ name: "foreign.json", mimeType: "application/json", buffer: Buffer.from('{"hello":"world"}') });
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("#modalTitle")).toHaveText("Correct data import");
-  await expect(dialog.locator("#modalCopy")).toHaveText("foreign.json · Data format: not recognized");
+  await expect(dialog.locator("#modalCopy")).toHaveText("foreign.json, data format: not recognized");
   await expect(dialog.locator(".notice.error").first()).toContainText("This file has an unsupported format.");
   await expect(dialog.locator("#modalCopy")).not.toContainText("unclassified");
 
@@ -197,7 +198,7 @@ test("names an unsupported file format and the concrete cause instead of interna
   await page.locator("#fileInput").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from('{\n  "roles": [1,\n}') });
   await expect(dialog.locator("#modalTitle")).toHaveText("Correct data import");
   await expect(dialog.locator(".notice.error").first()).toContainText(/The file is not valid JSON \(line \d+, column \d+\)/u);
-  await expect(dialog.locator("#importDiagnosticList")).toContainText("Code");
+  await expect(dialog.locator("#importDiagnosticList")).toContainText("code json.parse");
 });
 
 test("keeps the import review dialog the same size when the import target is switched", async ({ page }) => {

@@ -7,7 +7,7 @@ See the answer as a path you can follow, on your own machine. The workbench read
 <p align="center">
   <a href="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml"><img src="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.4.3-informational" alt="Release 0.4.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.5.0-informational" alt="Release 0.5.0"></a>
   <a href=".node-version"><img src="https://img.shields.io/badge/node-24.14.1-339933" alt="Node.js 24.14.1"></a>
 </p>
 
@@ -22,7 +22,7 @@ See the answer as a path you can follow, on your own machine. The workbench read
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/rbac-tour-dark.gif">
-    <img src="assets/rbac-tour.gif" width="900" alt="A 30-second tour of the demo model. Effective access: Anna Berger holds no role, yet she has three permissions, and the view explains them as a path from person through group and assignment to the role. Relationship graph: three roles are selected, and pointing at a role or a scope traces its path across assignments, groups, data sources and scopes. Roles × permissions: the matrix of all roles against all 35 Unified RBAC permissions.">
+    <img src="assets/rbac-tour.gif" width="900" alt="A 40-second tour of the demo model. Effective access: Anna Berger holds no role, yet she has three permissions, and the view explains them as a path from person through group and assignment to the role. Who can do this: for the permission Response, the view names the person who holds it and the way to it. Relationship graph: three roles are selected, and pointing at a role or a scope traces its path across assignments, groups, data sources and scopes. Roles × permissions: the matrix of all roles against all 35 Unified RBAC permissions.">
   </picture>
 </p>
 
@@ -39,8 +39,8 @@ flowchart LR
   P(["Person"]) -- "member of" --> G["Group"]
   G -- "target of" --> A["Assignment"]
   A -- "grants" --> R["Role"]
-  R -- "contains" --> X["Permissions<br>read · manage"]
-  A -- "limited to" --> S["Scope<br>devices · data sources"]
+  R -- "contains" --> X["Permissions<br>read or manage"]
+  A -- "limited to" --> S["Scope<br>devices and data sources"]
 ```
 
 This workbench closes that gap. It puts the pieces into one model and draws the
@@ -74,7 +74,7 @@ the application: a setup script that creates a read-only app registration.
 ## Contents
 
 - [Try it in a minute](#try-it-in-a-minute)
-- [What's new in 0.4.3](#whats-new-in-043)
+- [What's new in 0.5.0](#whats-new-in-050)
 - [Connect your tenant](#connect-your-tenant)
 - [What you can do with it](#what-you-can-do-with-it)
 - [Safe by design](#safe-by-design)
@@ -97,6 +97,9 @@ No installation, no account, no tenant.
    - **Effective access:** pick Anna Berger. She holds no role directly, yet she
      has three permissions. The view shows the group and the assignment that give
      them to her.
+   - **Who can do this?** In the same view, switch to **By permission** and pick
+     **Response**: the answer names every person with the group, assignment and
+     role that lead to it, and says what could be missing from the list.
    - **Roles × permissions:** see at a glance which role may read and which may
      manage, across all permission groups.
    - **Relationship graph:** hover over a role and follow its edges to
@@ -115,16 +118,25 @@ from disk (`file://`). Viewing works everywhere; if saving is unavailable, use
 [Run from source](#run-from-source). The **User manual** is built in, and the
 information buttons in every view open the matching chapter.
 
-## What's new in 0.4.3
+## What's new in 0.5.0
 
-A maintenance release. Files exported with 0.4.2 remain valid.
+Two questions that every review asks now have a direct answer. Files exported
+with 0.4.2 or later remain valid.
 
-- **Refresh data state** reports success only after the data state is saved, and
-  says so if saving fails.
-- **Delivery ZIP:** the quick start describes the current way to connect a tenant,
-  and all links and images work.
-- **Checksums:** `RELEASE-SHA256SUMS` is now the only checksum file of the release;
-  the second one could not be used with the downloaded files.
+- **Who can do this?** Pick a permission or a device scope under **Effective
+  access** and see every person who has the access, and through which group,
+  assignment and role. A box names what could be missing from the list.
+- **What changed?** Compare the data state with an earlier one: who gained or lost
+  access and why, and which roles, assignments, groups and device scopes changed.
+- **Numbers you can rely on.** **Permissions** and **Scopes** of a person count
+  each entry once and only if it applies now; eligible and ended assignments are
+  named separately.
+- **Checked against Microsoft Learn** on 27 December 2026: all 35 permissions, 9
+  data sources and 67 role mappings are current. The mapping of the Entra role
+  Security Operator is corrected.
+
+Version 0.4.3 reports a refreshed data state only after it is saved and repaired
+the delivery ZIP and the checksums of the release.
 
 Version 0.4.2 made the way from your tenant into the application more reliable,
 prompted by feedback on the first run against a real tenant:
@@ -301,6 +313,9 @@ The three commands above are stage 2 of three. No stage changes roles, assignmen
   indirect paths. Every statement is deliberately conservative: confirmed,
   modeled, possible, inactive or undetermined. Missing evidence is never read as
   "no access".
+- **Who can do this?** The reverse question: pick a permission or a device scope
+  and see every person with the group, assignment and role that lead to it, and
+  what could be missing from the list.
 - **Roles × permissions:** the Unified RBAC roles with the levels "R" (Read),
   "M" (Manage) and "R+M", with the Entra roles alongside.
 - **Device scopes**, **Built-in Entra roles** and **Relationship graph**, with
@@ -315,6 +330,9 @@ The three commands above are stage 2 of three. No stage changes roles, assignmen
 - **Change plan:** a protected editing mode with undo and redo, scenario
   comparison, scope of impact and a conservative restore plan as a trial run.
   Applying a change in the tenant stays with you, in the portal.
+- **What changed?** Compare the current data state with an earlier one: who gained
+  or lost access and why, and which roles, assignments, groups and device scopes
+  changed.
 - **Versions and audit log:** named local versions, a log of decisions and an
   evidence bundle that you sign and verify outside the browser.
 - **Data import and output:** project files, tenant data states, Microsoft Graph

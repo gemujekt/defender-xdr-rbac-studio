@@ -26,7 +26,7 @@ const { html, total } = buildMarkdownGuideDocument({
   script: readFileSync(scriptPath, "utf8"),
   labels: GUIDE_LABELS,
   description: "Complete guide to the Defender RBAC snapshot exporter and the local Access Assurance Workbench.",
-  eyebrow: "Complete guide · Snapshot and application",
+  eyebrow: "Complete guide: Snapshot and application",
   heroCopy: "From the verified delivery package through the read-only tenant snapshot to traceable analysis, versioning and output in the local application.",
   sourceDigest: createHash("sha256").update(markdown, "utf8").digest("hex")
 });

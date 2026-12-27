@@ -203,10 +203,10 @@ test("loads an authorized MSSP tenant through the same-origin GET-only BFF and p
   await page.locator("#modalConfirmBtn").click();
   await expect(dialog).toBeHidden();
 
-  await expect(page.locator("#contextBadge")).toHaveText("DIRECT RETRIEVAL · READ ONLY");
+  await expect(page.locator("#contextBadge")).toHaveText("DIRECT RETRIEVAL (READ ONLY)");
   await expect(page.locator("#contextBadge")).toHaveAttribute("data-context", "live");
   await expect(page.locator("#tenantName")).toHaveText("Fabrikam MDR");
-  await expect(page.locator("#tenantMode")).toHaveText("Direct retrieval · read-only");
+  await expect(page.locator("#tenantMode")).toHaveText("Direct retrieval, read-only");
   await expect(page.locator("[data-read-only-bff-card]")).toContainText("Retrieval service data state active");
 
   const downloadPromise = page.waitForEvent("download");
@@ -244,7 +244,7 @@ test("fails closed when the BFF assessment differs from the browser assessment",
   await expect(dialog).toContainText("The local data state was not changed.");
   await expect(dialog).toContainText("The browser and the retrieval service do not assess the data state identically.");
   await expect(page.locator("#tenantName")).toHaveText(baselineTenant || "");
-  await expect(page.locator("#contextBadge")).not.toHaveText("DIRECT RETRIEVAL · READ ONLY");
+  await expect(page.locator("#contextBadge")).not.toHaveText("DIRECT RETRIEVAL (READ ONLY)");
   expect(requests.every(request => request.method === "GET" && request.body === null)).toBe(true);
 });
 

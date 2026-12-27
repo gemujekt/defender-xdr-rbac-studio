@@ -17,7 +17,7 @@ const scriptPath = join(projectRoot, "src", "presentation", "user-guide.js");
 const screenshotDirectory = join(projectRoot, "src", "presentation", "manual-screenshots");
 const checkOnly = process.argv.includes("--check");
 
-const DOCUMENT_TITLE = "Defender XDR Access Assurance Workbench · Application manual";
+const DOCUMENT_TITLE = "Defender XDR Access Assurance Workbench | Application manual";
 const PRODUCT_NAME = "Defender XDR Access Assurance Workbench";
 const DOCUMENT_DESCRIPTION = `Complete manual for working with the ${PRODUCT_NAME}, identical in content to the user manual built into the application.`;
 // Dates are written day-first with the month spelled out ("7 November 2026"),
@@ -198,7 +198,7 @@ const html = applyGuideLabels(shell
   .replaceAll("{{TITLE}}", escapeHtml(DOCUMENT_TITLE))
   .replaceAll("{{DESCRIPTION}}", escapeHtml(DOCUMENT_DESCRIPTION))
   .replaceAll("{{LABEL_SEARCH_STATUS}}", GUIDE_LABELS.searchStatus(total))
-  .replaceAll("{{EYEBROW}}", "Complete manual · Working with the application")
+  .replaceAll("{{EYEBROW}}", "Complete manual: Working with the application")
   .replaceAll("{{HERO_COPY}}", `All ${totalWord} chapters of the user manual built into the application: from orientation in the working context through effective access, roles, device scopes and data import to findings, versions and operation.`)
   .replaceAll("{{STYLE}}", style)
   .replaceAll("{{SCRIPT}}", script)

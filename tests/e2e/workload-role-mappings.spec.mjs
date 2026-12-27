@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
     sessionStorage.clear();
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="entra"]').first().click();
 });
 

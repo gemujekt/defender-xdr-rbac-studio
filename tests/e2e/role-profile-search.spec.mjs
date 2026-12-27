@@ -87,7 +87,7 @@ test("searches read-only and editable Unified role profiles and tracks changed g
   await page.locator("#modalConfirmBtn").click();
   await page.locator('.matrix-shell [data-edit-role="role-tier1"]').click();
 
-  const drawer = page.getByRole("dialog", { name: /SOC analysis · Tier 1/ });
+  const drawer = page.getByRole("dialog", { name: /SOC analysis \(Tier 1\)/ });
   const editSurface = drawer.locator("[data-role-permission-search-surface]");
   const editSearch = editSurface.locator("[data-role-permission-search]");
   const authorizationRow = editSurface.locator('[data-permission-select="auth.authorization"]').locator("..");
@@ -108,6 +108,7 @@ test("searches read-only and editable Unified role profiles and tracks changed g
 
 test("makes target systems explicit per assignment and explains assignment targets without the term principal", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await page.locator('[data-view="matrix"]').click();
@@ -119,8 +120,8 @@ test("makes target systems explicit per assignment and explains assignment targe
   await drawer.getByRole("button", { name: "Assignment with data source" }).click();
 
   const dialog = page.locator("#modal");
-  await expect(dialog.getByText("Data sources (Defender) · required", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Assignment targets (users and groups) · required", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Data sources (Defender), required", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Assignment targets (users and groups), required", { exact: true })).toBeVisible();
   await expect(dialog).toContainText("An assignment target is a Microsoft Entra user or Entra security group");
   await expect(dialog.getByText(/^Principals?$/)).toHaveCount(0);
 
@@ -144,6 +145,7 @@ test("makes target systems explicit per assignment and explains assignment targe
 
 test("states the real origin of an imported custom role instead of claiming a Microsoft Graph original", async ({ page }) => {
   await page.goto(`${appUrl}#/io`);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -162,6 +164,6 @@ test("states the real origin of an imported custom role instead of claiming a Mi
   // but was never observed in Microsoft Graph by this import.
   await expect(dialog).toContainText("Unmodified original from the data import");
   await expect(dialog).not.toContainText("Unmodified original from Microsoft Graph");
-  await expect(dialog.locator(".field").filter({ hasText: "Source" }).locator(".code-block")).toHaveText("Custom Unified RBAC role · Microsoft ID present");
+  await expect(dialog.locator(".field").filter({ hasText: "Source" }).locator(".code-block")).toHaveText("Custom Unified RBAC role, Microsoft ID present");
   await expect(dialog.locator(".field").filter({ hasText: "Source" }).locator(".code-block")).not.toHaveText("Local custom role");
 });

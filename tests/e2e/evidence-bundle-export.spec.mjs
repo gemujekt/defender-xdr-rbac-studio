@@ -155,6 +155,7 @@ function expectValidBoundEvidence(files, { scenarioIncluded }) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -191,6 +192,7 @@ test("discloses the browser signing boundary and exports a source-bound evidence
 
 test("includes a canonical scenario comparison when the exported evidence package comes from an open draft", async ({ page }) => {
   await page.goto(`${appUrl}#/matrix`);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
 
@@ -227,6 +229,7 @@ test("includes a canonical scenario comparison when the exported evidence packag
 
 test("binds a persisted built-in finding review into the audit log and the evidence bundle", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
 
   const worklist = page.getByRole("region", { name: "Findings worklist" });
   const finding = worklist.locator('[data-finding-origin="built-in-analysis"]').first();
@@ -235,7 +238,7 @@ test("binds a persisted built-in finding review into the audit log and the evide
   const findingTitle = (await finding.locator(".overview-finding-title").textContent())?.trim();
   expect(findingId).toMatch(/^built-in\//u);
   expect(findingTitle).toBeTruthy();
-  await expect(finding).toContainText("Built-in analysis · rule");
+  await expect(finding).toContainText("Built-in analysis, rule");
   await expect(finding).toContainText("Affected objects: 1 object");
 
   await enterEditMode(page);
@@ -254,6 +257,7 @@ test("binds a persisted built-in finding review into the audit log and the evide
   await saveDraft(page);
 
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="audit"]').click();
   const reviewCard = page.locator("article").filter({
     has: page.getByRole("heading", { name: "Review decisions", exact: true })

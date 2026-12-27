@@ -20,7 +20,7 @@ test("uses the canonical access terminology across the core UI", async ({ browse
   await expect(overview.getByRole("heading", { name: "Findings worklist", exact: true })).toBeVisible();
   await expect(overview.getByRole("heading", { name: "Evidence quality", exact: true })).toBeVisible();
   const roleMetric = overview.locator(".overview-metric").filter({ hasText: "Unified RBAC roles and assignments" });
-  await expect(roleMetric.locator(".overview-metric-value")).toHaveText(/^\d+ roles? · \d+ assignments?$/);
+  await expect(roleMetric.locator(".overview-metric-value")).toHaveText(/^\d+ roles?, \d+ assignments?$/);
   await expect(overview.locator(".overview-metric").filter({ hasText: "Data sources" }).locator(".overview-metric-value")).toHaveText(/^\d+ of \d+$/);
   await expect(overview.locator(".overview-metric").filter({ hasText: "Device scopes without an access group" })).toBeVisible();
   await expect(overview.getByRole("heading", { level: 2, name: "Device scopes" })).toBeVisible();
@@ -111,7 +111,7 @@ test("uses the canonical access terminology across the core UI", async ({ browse
 
   await defenderConnector.getByRole("button", { name: "Show details on read-only access" }).click();
   const readOnlyContract = page.getByRole("dialog");
-  await expect(readOnlyContract.getByRole("heading", { name: "Microsoft Graph for Defender · read-only access" })).toBeVisible();
+  await expect(readOnlyContract.getByRole("heading", { name: "Microsoft Graph for Defender: read-only access" })).toBeVisible();
   const allowedReadPaths = readOnlyContract.locator(".code-block").first();
   const pathLines = await allowedReadPaths.evaluate(element => element.textContent
     .split("\n")
@@ -178,7 +178,7 @@ test("uses the canonical access terminology across the core UI", async ({ browse
   await roleEditor.locator('[data-edit-assignment="as-tier2-global"]').click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Edit assignment" })).toBeVisible();
-  await expect(dialog.getByText("Assignment targets (users and groups) · required", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Assignment targets (users and groups), required", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Device scopes and custom application scopes", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Scope and import evidence", { exact: true })).toBeVisible();
   await expect(dialog.getByPlaceholder("Exact scope ID or reference")).toBeVisible();
@@ -200,9 +200,9 @@ test("uses the canonical access terminology across the core UI", async ({ browse
 test("names the active view, tenant and application in the document title", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "The page titles are checked once, specifically in Chromium.");
   await page.goto(appUrl);
-  await expect(page).toHaveTitle("Access model · Contoso-Demo · Defender XDR");
+  await expect(page).toHaveTitle("Access model | Contoso-Demo | Defender XDR");
   for (const [route, title] of [["matrix", "Roles × permissions"], ["access", "Effective access"], ["plan", "Change plan"], ["graph", "Relationship graph"], ["scopes", "Device scopes"], ["io", "Data import and output"], ["audit", "Versions and audit log"], ["manual", "User manual"]]) {
     await page.goto(`${appUrl}#/${route}`);
-    await expect(page).toHaveTitle(`${title} · Contoso-Demo · Defender XDR`);
+    await expect(page).toHaveTitle(`${title} | Contoso-Demo | Defender XDR`);
   }
 });

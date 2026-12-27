@@ -1,7 +1,7 @@
 # Setup and deployment stages: what you need to do to get the full value from the application
 
-Updated: 24 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.4.3  
+Updated: 27 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.5.0  
 Audience: security and permission owners, internal audit, data protection, consultants and managed service providers  
 Prior knowledge: no programming skills; stages 2 and 3 require tenant administration rights  
 License: Apache-2.0
@@ -93,7 +93,7 @@ You see the complete interface with all evaluations, based on a synthetic set of
 
 A current desktop browser. Nothing else: no installation, no sign-in, no internet connection.
 
-Some browsers restrict local storage and signature verification (Web Crypto) for files opened directly (`file://`). If the header then shows **Session only · browser storage blocked** or **Session only · not saved permanently**, changes are lost when you close the tab. In that case, start the application in the `source/` directory with `npm run dev` and open `http://127.0.0.1:8765/`; this requires Node.js 24.14.1 or newer.
+Some browsers restrict local storage and signature verification (Web Crypto) for files opened directly (`file://`). If the header then shows **Session only, browser storage blocked** or **Session only, not saved permanently**, changes are lost when you close the tab. In that case, start the application in the `source/` directory with `npm run dev` and open `http://127.0.0.1:8765/`; this requires Node.js 24.14.1 or newer.
 
 ### 5.3 What you do
 
@@ -455,7 +455,7 @@ current data** fetches each new state.
 - The trial run first prints a start line following the pattern `Collection service started: tenant …, store …, sign-in by certificate, scope: …` and ends with a line following this pattern: `Run finished: status=published outcome=complete revision=1 freshness=fresh`. Below it, one line per source follows, such as `Source defender-rbac: complete · 3 pages · 0 retries`.
 - On the card **Read-only data retrieval and tenant overview**, the label **Protected read call prepared** is shown. If it says **Hosted operation only** there, the application was opened as a file instead of through the address displayed.
 - The tenant overview shows, for each tenant, the status of the latest data state, its capture time and the last collection run.
-- After the state has been applied, the header shows the context label `DIRECT RETRIEVAL · READ ONLY` together with the status and age of the data state.
+- After the state has been applied, the header shows the context label `DIRECT RETRIEVAL (READ ONLY)` together with the status and age of the data state.
 - You fetch new states later with **Retrieve current data**. If the service has no new state, the application reports **No new data state**.
 
 ### 7.6 Limits of this stage
@@ -559,7 +559,7 @@ request, attach the output of `npm run doctor -- --json`.
 | `npm run doctor` reports an `ERROR` | Node.js too old, npm missing, `npm ci` not run, `var/` not writable, or a build artifact exceeds the size budget | apply the remedy named in that line and repeat the diagnosis |
 | Instead of the application, the card **The application could not be started** appears | the browser cannot execute the runtime, or the file was transferred incompletely | reload the page; use a current browser (Chrome, Edge, Firefox or Safari); verify the file against `RELEASE-SHA256SUMS`; copy the **Diagnosis:** line into a GitHub issue |
 | The notice **Unexpected error** appears at the bottom right with a diagnosis line | an operating step aborted with an unhandled exception | repeat the step; if the message persists, reload the page and copy the diagnosis line into a GitHub issue; saved states are not affected |
-| The header shows **Session only · browser storage blocked** | the browser denies storage for this page, for example for a file opened directly or with blocked site data | open the application through `npm run dev` and `http://127.0.0.1:8765/` or allow site data for the address; until then, export states as JSON files |
+| The header shows **Session only, browser storage blocked** | the browser denies storage for this page, for example for a file opened directly or with blocked site data | open the application through `npm run dev` and `http://127.0.0.1:8765/` or allow site data for the address; until then, export states as JSON files |
 | `npm run dev` or `npm run dev:live` does not start; the message reports port `8765` as in use | another process uses the preview port | stop that process or choose another port: for `npm run dev`, `npm run build && node scripts/serve-static.mjs --port 8766 --root .`; for stage 3, `npm run build && node scripts/serve-live-readonly.mjs --port 8766 --root . --store-dir var/live-store`; then open `http://127.0.0.1:8766/` |
 | The card shows **Hosted operation only** | the application was opened as a file | use the address `http://127.0.0.1:8765/` displayed in the terminal |
 | The card reports **No retrieval service at this address** | the application was started with `npm run dev`, without the retrieval service | use `npm run dev:live` or `npm run dev:live:connected` |

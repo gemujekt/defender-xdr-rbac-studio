@@ -8,6 +8,7 @@ const appUrl = "/dist/site/";
 const demoSnapshot = fileURLToPath(new URL("../../demo-data/02-nordlicht-werke-valid-tenant-snapshot.json", import.meta.url));
 
 async function refreshDataState(page) {
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.locator('[data-view="io"]').click();
   await page.locator("#refreshInput").setInputFiles(demoSnapshot);
   const review = page.getByRole("dialog");
@@ -17,6 +18,7 @@ async function refreshDataState(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.locator("#modalConfirmBtn").click();
@@ -24,6 +26,7 @@ async function enterEditMode(page) {
 }
 
 async function renameTenant(page, name) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#tenantSettingsBtn").click();
   await page.locator("#projectTenantName").fill(name);
   await page.locator("#modalConfirmBtn").click();
@@ -50,7 +53,7 @@ test("starts an explicit session-only workbench when the browser blocks all site
   await expect(page.locator("#mainContent")).not.toContainText("protected deletion");
   await expect(page.locator("[data-remote-purge-lock]")).toHaveCount(0);
   await expect(page.locator("#tenantName")).not.toHaveText("Local data removed");
-  await expect(page.locator("#saveState")).toHaveText("Session only · browser storage blocked");
+  await expect(page.locator("#saveState")).toHaveText("Session only, browser storage blocked");
   await expect(page.locator(".sync-state use")).toHaveAttribute("href", "#i-alert");
 
   await enterEditMode(page);
@@ -85,6 +88,7 @@ test("keeps a draft rescuable when the verified save fails and reports every lat
     };
   });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#saveState")).toContainText(/Saved/u);
   await enterEditMode(page);
   await renameTenant(page, "Draft at risk");

@@ -28,8 +28,9 @@ async function download(page, action) {
 
 test("document exports show product identity, affected objects and review decisions", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   const worklist = page.getByRole("region", { name: "Findings worklist" });
-  const target = worklist.locator(".overview-finding").filter({ hasText: "Future data sources automatically included" }).filter({ hasText: "Threat hunting · Global threat hunting" });
+  const target = worklist.locator(".overview-finding").filter({ hasText: "Future data sources automatically included" }).filter({ hasText: "Threat hunting › Global threat hunting" });
   await expect(target).toHaveCount(1);
   const findingId = await target.getAttribute("data-finding-id");
   const finding = () => worklist.locator(`[data-finding-id="${findingId}"]`);
@@ -76,13 +77,13 @@ test("document exports show product identity, affected objects and review decisi
   expect(markdown.name).toMatch(new RegExp(`^defender-rbac-report-contoso-demo-${datePattern}\\.md$`, "u"));
   const md = await readFile(markdown.path, "utf8");
   expect(md).toMatch(/^# RBAC review report – Contoso-Demo$/mu);
-  expect(md).toContain("Defender XDR · Access Assurance Workbench · release 0.4.3");
+  expect(md).toContain("Defender XDR Access Assurance Workbench, release 0.5.0");
   const futureRows = md.split("\n").filter(line => line.includes("**Future data sources automatically included**"));
   expect(futureRows).toHaveLength(2);
-  expect(futureRows.some(line => line.includes("| Threat hunting · Global threat hunting |"))).toBe(true);
-  expect(futureRows.some(line => line.includes("| XDR role management · RBAC management |"))).toBe(true);
-  const decided = futureRows.find(line => line.includes("Threat hunting · Global threat hunting"));
-  expect(decided).toContain("Exception · owner E2E Report Owner · ends");
+  expect(futureRows.some(line => line.includes("| Threat hunting › Global threat hunting |"))).toBe(true);
+  expect(futureRows.some(line => line.includes("| XDR role management › RBAC management |"))).toBe(true);
+  const decided = futureRows.find(line => line.includes("Threat hunting › Global threat hunting"));
+  expect(decided).toContain("Exception, owner E2E Report Owner, ends");
   expect(decided).toContain("Hunting must see new workspaces during the migration.");
   expect(md).toMatch(/\| 6 \| 6 \| 5 \| 5 \| 1 \| 1 \|/u);
   expect(md).toContain("Review user identity in the model");
@@ -94,7 +95,7 @@ test("document exports show product identity, affected objects and review decisi
   const html = await readFile(report.path, "utf8");
   expect(html).toContain("<title>RBAC review report – Contoso-Demo</title>");
   expect(html).toContain("@page{size:A4 landscape");
-  expect(html).toContain("release 0.4.3");
+  expect(html).toContain("release 0.5.0");
   expect(html).toContain('<span class="badge medium">Exception</span>');
   expect(html).not.toContain("Data source activation state");
   expect(html).not.toMatch(/#f0ede8|#f5f5f3|#faece7;border:1px solid #d85a30/u);

@@ -1,6 +1,6 @@
 # Live tenant connection in read-only mode
 
-Updated: 24 December 2026
+Updated: 27 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -275,8 +275,8 @@ The cookie session is thus purely a host responsibility. For production, it must
 | Mode | Source | Edit | Export | Marking in the header |
 |---|---|---:|---:|---|
 | Local model | local project, also after “Read file” in editing mode | yes | yes | “LOCAL MODEL”, with an open draft “Unsaved draft” |
-| File data state | saved tenant snapshot, read in through “Update data state” | no | yes | “FILE DATA STATE”, mode “File data state · read-only” |
-| Direct retrieval | same-origin BFF, last published snapshot | no | yes | “DIRECT RETRIEVAL · READ ONLY” with status and capture age, mode “Direct retrieval · read-only” |
+| File data state | saved tenant snapshot, read in through “Update data state” | no | yes | “FILE DATA STATE”, mode “File data state, read-only” |
+| Direct retrieval | same-origin BFF, last published snapshot | no | yes | “DIRECT RETRIEVAL (READ ONLY)” with status and capture age, mode “Direct retrieval, read-only” |
 | Scenario | local copy of a data state | locally yes | yes | “SCENARIO”; the change plan shows “No changes in the tenant” |
 
 Live mode must not add demo data. Missing or unauthorized sources are shown as `unknown`, `forbidden` or `partial`.

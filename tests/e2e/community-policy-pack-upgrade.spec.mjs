@@ -36,6 +36,7 @@ function basePolicyPack() {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Activate editing mode?" })).toBeVisible();
@@ -88,6 +89,7 @@ test("installs and atomically upgrades a pack while fail-closing incompatible ca
   const base = basePolicyPack();
 
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await page.locator('[data-view="io"]').click();
 
@@ -127,7 +129,7 @@ test("installs and atomically upgrades a pack while fail-closing incompatible ca
   dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Review policy pack update" })).toBeVisible();
   await expect(dialog.locator('[data-policy-pack-upgrade-status="compatible"]')).toContainText("Automatically compatible under the community rules");
-  await expect(dialog.locator('[data-policy-pack-change-classification="metadata"]')).toHaveText("Metadata · 1");
+  await expect(dialog.locator('[data-policy-pack-change-classification="metadata"]')).toHaveText("Metadata: 1");
   await expect(dialog.locator(".detail-row").filter({ hasText: "Installed version" })).toContainText("1.0.0");
   await expect(dialog.locator(".detail-row").filter({ hasText: "New version" })).toContainText("1.0.1");
   await dialog.getByRole("button", { name: "Install update" }).click();
@@ -165,7 +167,7 @@ test("installs and atomically upgrades a pack while fail-closing incompatible ca
   await uploadPolicyPack(page, additivePatch, "community-upgrade-insufficient-patch.json");
   dialog = page.getByRole("dialog");
   await expect(dialog.locator("[data-policy-pack-rejection]")).toContainText("Version bump too small");
-  await expect(dialog.locator('[data-policy-pack-change-classification="additive"]')).toHaveText("Additive · 1");
+  await expect(dialog.locator('[data-policy-pack-change-classification="additive"]')).toHaveText("Additive: 1");
   await expect(dialog).toContainText("policy-pack-version-bump-insufficient");
   await closeDiagnosticDialog(page);
   await expect(installedPackRow(page)).toHaveAttribute("data-policy-pack-version", "1.0.1");
@@ -198,7 +200,7 @@ test("installs and atomically upgrades a pack while fail-closing incompatible ca
   dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Review policy pack update manually" })).toBeVisible();
   await expect(dialog.locator('[data-policy-pack-upgrade-status="manual-review"]')).toContainText("Not automatically compatible");
-  await expect(dialog.locator('[data-policy-pack-change-classification="breaking"]')).toHaveText("Breaking · 1");
+  await expect(dialog.locator('[data-policy-pack-change-classification="breaking"]')).toHaveText("Breaking: 1");
   const dialogBox = await dialog.boundingBox();
   expect(dialogBox).not.toBeNull();
   expect(dialogBox.x).toBeGreaterThanOrEqual(0);
@@ -224,6 +226,7 @@ test("installs and atomically upgrades a pack while fail-closing incompatible ca
   await saveDraft(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   await expect(installedPackRow(page)).toHaveCount(1);
   await expect(installedPackRow(page)).toHaveAttribute("data-policy-pack-version", "2.0.0");

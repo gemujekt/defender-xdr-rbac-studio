@@ -28,8 +28,9 @@ const TOPICS = {
   "effective-access": {
     eyebrow: "Access explanation",
     title: "How is effective access derived?",
-    description: "The view connects an assignment target with group memberships, role assignments, permissions, data sources, and scopes. Every access shown remains traceable to a concrete path.",
+    description: "The view connects an assignment target with group memberships, role assignments, permissions, data sources, and scopes. Every access shown remains traceable to a concrete path. “By permission” and “By device scope” turn the question around and list the people.",
     rows: [
+      { label: "Permissions", value: "Counts each permission once and only if it applies now; eligible or ended ones are named separately" },
       { label: "Confirmed", value: "Active path with sufficiently complete evidence" },
       { label: "Modeled", value: "Derivable from the local target model; no current tenant evidence" },
       { label: "Possible", value: "Path derivable, but source or membership evidence is incomplete" },

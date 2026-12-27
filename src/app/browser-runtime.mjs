@@ -35,7 +35,9 @@ import {
   createSignedEvidenceVerificationReceiptId,
   signedEvidenceVerificationReceiptFingerprint
 } from "../domain/signed-evidence-bundle.mjs";
-import { assessAssignmentActivity, exploreEffectiveAccess, otherDirectoryObject } from "../domain/effective-access-explorer.mjs";
+import { APP_SCOPE_DATA_SOURCES, assessAssignmentActivity, exploreEffectiveAccess, otherDirectoryObject } from "../domain/effective-access-explorer.mjs";
+import { findAccessHolders, roleReferences } from "../domain/access-holders.mjs";
+import { buildProjectChangeReport } from "../domain/project-change-report.mjs";
 import { buildScenarioDiff, compareProjectModels } from "../domain/project-scenario-diff.mjs";
 import { buildUnifiedRbacMigrationPlan } from "../domain/unified-rbac-migration-plan.mjs";
 import { validateProjectSemantics } from "../domain/project-semantics.mjs";
@@ -171,7 +173,11 @@ export const browserRuntime = Object.freeze({
   signedEvidenceVerificationReceiptFingerprint,
   validateEvidenceBundleSemantics,
   evidenceBundle: evidenceBundleWebCrypto,
+  APP_SCOPE_DATA_SOURCES,
   exploreEffectiveAccess,
+  findAccessHolders,
+  roleReferences,
+  buildProjectChangeReport,
   otherDirectoryObject,
   assessAssignmentActivity,
   buildScenarioDiff,

@@ -22,6 +22,7 @@ async function expectNoHighImpactAxeViolations(page, state) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Activate editing" }).click();

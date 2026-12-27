@@ -20,6 +20,7 @@ const fileOf = (snapshot, name = "snapshot.json") => ({
 });
 
 async function openProtectedImport(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Activate editing" }).click();
@@ -38,6 +39,7 @@ async function applyToDraftAndSave(page) {
 }
 
 async function exportProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -163,7 +165,8 @@ test("imports, marks and refreshes a partial snapshot with orphaned assignments"
   await page.locator("#effectiveAccessSearch").fill("missing object");
   await expect(page.locator("#effectivePrincipalCount")).toContainText("35 results");
   await page.locator(`[data-effective-principal="${exporterOrphanId(0)}"]`).click();
-  await expect(page.locator(".effective-identity-meta")).toContainText("Missing object Not found in Microsoft Entra ID · type assumed: Group");
+  await expect(page.locator(".effective-identity-meta")).toContainText("Missing object");
+  await expect(page.locator(".effective-identity-meta")).toContainText("Not found in Microsoft Entra ID, assumed type: Group");
   await waitForSettledUi(page);
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.filter(item => ["serious", "critical"].includes(item.impact))).toEqual([]);
@@ -260,6 +263,7 @@ test("imports, saves, reloads and refreshes a data state with 27,000 group membe
   await expect(page.locator("[data-assurance-finding-worklist] .overview-finding-index").first()).toHaveText("51");
 
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#saveState")).toContainText("Saved");
   await page.locator('[data-view="access"]').click();
   await expect(page.locator("#effectivePrincipalCount")).toContainText("19068 results");

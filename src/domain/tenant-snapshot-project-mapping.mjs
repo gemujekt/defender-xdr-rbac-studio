@@ -467,7 +467,8 @@ function collectionSources(snapshot, collection) {
   return asArray(snapshot?.sources).filter(source => asArray(source?.collections).includes(collection));
 }
 
-function collectionSourceStatus(snapshot, collection) {
+/** "complete", "partial" or "missing": how a data state states one collection. */
+export function collectionSourceStatus(snapshot, collection) {
   const sources = collectionSources(snapshot, collection);
   if (!sources.length) return "missing";
   return sources.every(source => source?.status === "complete" && asArray(source?.errors).length === 0)

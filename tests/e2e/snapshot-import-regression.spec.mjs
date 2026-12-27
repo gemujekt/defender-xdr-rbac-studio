@@ -93,6 +93,7 @@ async function noisyEntraCatalogSnapshot() {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.getByRole("button", { name: "Start editing mode" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Activate editing" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -106,6 +107,7 @@ async function saveDraft(page) {
 }
 
 async function exportProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -193,7 +195,7 @@ test("imports collective action strings without manual repair and produces usefu
   await expect(dialog).toContainText("Show Microsoft actions and catalog derivation");
   await dialog.getByText(/Show Microsoft actions and catalog derivation/).click();
   await expect(dialog).toContainText("microsoft.xdr/secops/*/read");
-  await expect(dialog).toContainText("Email & collaboration metadata · Read");
+  await expect(dialog).toContainText("Email & collaboration metadata (Read)");
   await expect(dialog).toContainText("Catalog version 3.0.0");
 });
 
@@ -209,7 +211,7 @@ test("keeps a full Entra catalog out of active analysis and retains an orphan as
 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name:"Prepare data import" })).toBeVisible();
-  await expect(dialog).toContainText("Unresolved Entra role · eb1d8c34-acf5-460d-8424-c11fa1fbb85");
+  await expect(dialog).toContainText("Unresolved Entra role: eb1d8c34-acf5-460d-8424-c11fa1fbb85");
   await expect(dialog.getByLabel("Handling")).toHaveValue("placeholder");
   await dialog.getByRole("button", { name:"Apply corrections and continue" }).click();
   await expect(dialog.getByRole("heading", { name:"Review data import" })).toBeVisible();

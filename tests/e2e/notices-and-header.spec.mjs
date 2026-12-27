@@ -10,6 +10,7 @@ const raiseUnexpectedError = (page, message) => page.evaluate(text => { setTimeo
 
 test("keeps errors until they are dismissed, lets confirmations expire and caps the stack", async ({ page }) => {
   await page.goto(`${appUrl}#/io`);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.DefenderRbacStartupGuard?.booted === true)).toBe(true);
   const region = page.locator("#toastRegion");
   // One announcer for polite notices; the region itself is not a live region
@@ -41,6 +42,7 @@ test("keeps errors until they are dismissed, lets confirmations expire and caps 
 
 test("never places notices over an open dialog", async ({ page }) => {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.DefenderRbacStartupGuard?.booted === true)).toBe(true);
   await page.locator("#tenantSettingsBtn").click();
   const dialog = page.getByRole("dialog");
@@ -58,6 +60,7 @@ test("never places notices over an open dialog", async ({ page }) => {
 test("keeps the tenant name readable in the edit-mode header at 1280 px", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.getByRole("dialog")).toBeHidden();

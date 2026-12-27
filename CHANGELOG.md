@@ -3,9 +3,67 @@
 All notable changes to this project are documented in this file. The structure
 follows [Keep a Changelog]; released versions follow [Semantic Versioning].
 
-## Unreleased
+## 0.5.0 – 2026-12-27
 
-No changes yet.
+This release answers two questions that were open before: who holds a permission,
+and what changed since the previous data state. The export format is unchanged;
+files exported with 0.4.2 or later remain valid. A complete run against a real
+tenant is still not confirmed.
+
+### Added
+
+- **Who can do this?** **Effective access** now also answers the reverse question.
+  **By permission** lists every person who holds a permission, **By device scope**
+  every person who reaches a device scope, each with the group, assignment and
+  role that lead to it. Eligible and ended assignments do not count as active.
+  A box names what can keep a person out of the list, for example an assigned
+  group without known members. The role matrix and the details of a device scope
+  open the question directly, and the address can be used as a link.
+- **What changed?** A saved version can be compared with the current state: per
+  person, who has more or less access and why, and per object, which roles,
+  assignments, group members and device scopes changed. After an update of the
+  data state, the card **Current data state** and the overview offer the
+  comparison with the previous state. Objects that are missing in a file are
+  shown as **No longer observed**, and data that only one of the two states
+  contains as **First captured** or **No longer captured**; neither counts as a
+  change of rights.
+
+### Fixed
+
+- **Effective access:** the number **Permissions** of a person or group counts
+  each permission once and only if it applies now. Before, it also included
+  permissions of eligible, ended and future assignments and counted a permission
+  once per role. Permissions that are not active are named below the number, and a
+  permission without a matching data source is marked in the path.
+- **Effective access:** **Scopes** counts every real scope once. Before, a device
+  scope from an import was listed and counted three times, as name, as reference
+  and as technical ID, and again for every assignment. The recorded values are now
+  part of the evidence of a path.
+- **Central inventory:** a person who has roles only through groups is no longer
+  shown with "no role reference". The entry names the roles through groups, and it
+  says "no known role reference" if the memberships are incomplete.
+- **Security Operator:** the security settings of this Entra role no longer count
+  for Defender for Office 365. Microsoft Learn excludes this workload.
+- **Catalog date:** the note in the navigation names the date of the built-in
+  permission catalog. Before, it showed the date stored in the project, so an older
+  project made the catalog look outdated.
+
+### Changed
+
+- **Permission catalog:** compared with Microsoft Learn on 27 December 2026; 35
+  permissions, 9 data sources and 67 workload role mappings are unchanged.
+- **Presentation:** IDs are centered in their fields and stand in line with the text
+  next to them. Facts are separated by commas, sentences or spacing instead of
+  middle dots, also in reports, exports and browser tab titles.
+
+### Project
+
+- **Tests:** an independent calculation on random tenants checks both new functions
+  and the numbers of a person in the browser. All browser tests wait until the
+  application has started before the first click, which makes them reliable on busy
+  machines.
+- **README:** the animated tour shows the current interface and the question "Who
+  can do this?".
 
 ## 0.4.3 – 2026-12-24
 

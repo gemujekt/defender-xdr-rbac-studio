@@ -46,10 +46,10 @@ test("deep-links and navigates to an honest, explainable access path for Anna", 
   await expect(annaResult).toHaveText("Anna Berger");
   const decision = page.locator(".effective-decision");
   await expect(decision).toContainText("Access path derivable, evidence incomplete");
-  await expect(decision).toContainText("Local model · Memberships incomplete");
+  await expect(decision).toContainText("Local model, memberships incomplete");
 
   const path = page.locator(".effective-path").filter({
-    hasText: "SOC analysis · Tier 1 · Operations Europe · Tier 1"
+    hasText: "SOC analysis (Tier 1) › Operations Europe (Tier 1)"
   });
   await expect(path).toHaveCount(1);
   await expect(path).toContainText("Indirect through group membership");
@@ -64,9 +64,9 @@ test("deep-links and navigates to an honest, explainable access path for Anna", 
   await expect(nodes.nth(1)).toContainText("SG-XDR-SOC-Tier1");
   await expect(nodes.nth(1)).toContainText("provenance documented");
   await expect(nodes.nth(2)).toContainText("Assignment");
-  await expect(nodes.nth(2)).toContainText("Operations Europe · Tier 1");
+  await expect(nodes.nth(2)).toContainText("Operations Europe (Tier 1)");
   await expect(nodes.nth(3)).toContainText("Role");
-  await expect(nodes.nth(3)).toContainText("SOC analysis · Tier 1");
+  await expect(nodes.nth(3)).toContainText("SOC analysis (Tier 1)");
 
   await expect(path.getByRole("heading", { name: "Permissions and unknown actions" })).toBeVisible();
   await expect(path).toContainText("Security data basics");
@@ -86,7 +86,7 @@ test("deep-links and navigates to an honest, explainable access path for Anna", 
   await activateWithKeyboard(page, openGraph);
   await expect(page).toHaveURL(/#\/graph$/);
   await expect(page.getByRole("heading", { level: 1, name: "Relationship graph" })).toBeVisible();
-  await expect(page.locator("#rbacGraphSvg")).toHaveAttribute("aria-label", /SOC analysis · Tier 1/);
+  await expect(page.locator("#rbacGraphSvg")).toHaveAttribute("aria-label", /SOC analysis \(Tier 1\)/);
 
   await activateWithKeyboard(page, page.locator('[data-view="access"]'));
   await expect(page).toHaveURL(/#\/access$/);
@@ -107,14 +107,15 @@ test("searches and switches assignment targets with the keyboard", async ({ page
 
   await expect(page.locator("#effectiveAccessResultTitle")).toBeFocused();
   await expect(page.locator("#effectiveAccessResultTitle")).toHaveText("David Klein");
-  await expect(page.locator(".effective-path")).toContainText("SOC response · Tier 2 · Global response · Tier 2");
+  await expect(page.locator(".effective-path")).toContainText("SOC response (Tier 2) › Global response (Tier 2)");
   await expect(page.locator(".effective-path")).toContainText("SG-XDR-SOC-Tier2");
-  await expect(page.locator(".effective-decision")).toContainText("Memberships incomplete");
+  await expect(page.locator(".effective-decision")).toContainText("memberships incomplete");
 });
 
 test("keeps the 320px access path semantic, keyboard-operable, and free of inner horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto(appUrl);
+  await expect(page.getByRole("heading", { level: 1, name: "Access model" })).toBeVisible();
 
   const accessNavigation = page.locator('[data-view="access"]');
   await activateWithKeyboard(page, accessNavigation);
@@ -169,7 +170,7 @@ test("pages all identity matches and keeps search results reachable by keyboard"
     project.settings.effectiveAccessPrincipalId = "audit-0";
   });
   await expect(page.locator("#effectivePrincipalResults").getByRole("option")).toHaveCount(50);
-  await expect(page.locator("#effectiveAccessPageStatus")).toHaveText("Page 1 of 3 · 1 to 50 of 123");
+  await expect(page.locator("#effectiveAccessPageStatus")).toHaveText("Page 1 of 3 (1 to 50 of 123)");
   await page.getByRole("button", { name: "Next assignment targets" }).click();
   await expect(page.locator("#effectiveAccessPageStatus")).toBeFocused();
   await expect(page.locator("#effectivePrincipalResults").getByRole("option")).toHaveCount(50);
@@ -232,18 +233,18 @@ test("pages many access paths of one identity without dropping them from the rep
     project.settings.effectiveAccessEffect = "all";
   });
   await expect(page.locator(".effective-path")).toHaveCount(25);
-  await expect(page.locator("#effectivePathPageStatus")).toHaveText("Paths 1 to 25 of 60 · Page 1 of 3");
+  await expect(page.locator("#effectivePathPageStatus")).toHaveText("Paths 1 to 25 of 60, page 1 of 3");
   await expect(page.locator(".effective-path-toolbar")).toContainText("60 of 60 paths visible");
   await page.getByRole("button", { name: "Next access paths" }).click();
   await expect(page.locator("#effectivePathPageStatus")).toBeFocused();
-  await expect(page.locator("#effectivePathPageStatus")).toHaveText("Paths 26 to 50 of 60 · Page 2 of 3");
+  await expect(page.locator("#effectivePathPageStatus")).toHaveText("Paths 26 to 50 of 60, page 2 of 3");
   await page.getByRole("button", { name: "Next access paths" }).click();
   await expect(page.locator(".effective-path")).toHaveCount(10);
   await expect(page.getByRole("button", { name: "Next access paths" })).toBeDisabled();
   await page.locator("#effectiveAccessEffect").selectOption("inactive");
   await expect(page.locator("#effectivePathPageStatus")).toHaveCount(0);
   await page.locator("#effectiveAccessEffect").selectOption("all");
-  await expect(page.locator("#effectivePathPageStatus")).toContainText("Page 1 of 3");
+  await expect(page.locator("#effectivePathPageStatus")).toContainText("page 1 of 3");
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
@@ -265,4 +266,72 @@ test("wraps the result column by its own width so no label breaks mid-word besid
   expect(await page.locator(".nav-btn .count").first().evaluate(element => getComputedStyle(element).position)).toBe("static");
   await page.setViewportSize({ width: 1600, height: 900 });
   expect(await page.locator(".effective-chain").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(4);
+});
+
+test("counts a permission once and keeps permissions that are not active out of the number", async ({ page }) => {
+  await seedProject(page, project => {
+    const template = project.roles.find(role => role.id === "role-tier1");
+    const role = (id, permissions, overrides = {}) => ({
+      ...structuredClone(template), id, name: id, permissions,
+      assignments: [{ ...structuredClone(template.assignments[0]), id: `asg-${id}`, name: `Assignment ${id}`, principalIds: ["usr-anna"], dataSources: ["endpoint"], includeFutureSources: false, deviceScopes: [], validFrom: null, validTo: null, ...overrides }]
+    });
+    project.roles = [
+      role("count-active", { "sec.data.basic": "read", "sec.alerts": "manage" }),
+      role("count-second", { "sec.alerts": "manage", "sec.response": "manage" }),
+      role("count-eligible", { "sec.alerts": "manage", "sec.live.basic": "manage", "sec.live.advanced": "manage" }, { assignmentType: "pim-eligible" }),
+      role("count-other-source", { "sec.email.quarantine": "manage" })
+    ];
+    project.importedEntraRoles = [];
+    project.settings.effectiveAccessPrincipalId = "usr-anna";
+    project.settings.effectiveAccessEffect = "all";
+  });
+  await expect(page.locator("#effectiveAccessResultTitle")).toHaveText("Anna Berger");
+  const tile = page.locator("[data-permission-count]");
+  await expect(tile.locator("strong")).toHaveText("3");
+  await expect(tile).toContainText("+2 not active now");
+  await expect(tile).toContainText("+1 without a matching data source");
+  await expect(tile).not.toContainText("undetermined");
+  await expect(page.locator(".effective-path").filter({ hasText: "count-other-source" }).locator(".effective-grant")).toContainText("No matching data source");
+  await expect(page.locator(".effective-path").filter({ hasText: "count-active" }).locator(".effective-grant").first()).not.toContainText("No matching data source");
+
+  // The number belongs to the person, not to the selected filter.
+  await page.getByLabel("Path status").selectOption("inactive");
+  await expect(tile.locator("strong")).toHaveText("3");
+
+  // The reverse question gives the same answer for each of these permissions.
+  for (const [permission, status] of [["sec.alerts", "modeled"], ["sec.live.basic", "inactive"], ["sec.email.quarantine", "not-applicable"]]) {
+    await page.goto(`${appUrl}#/access/permission/${permission}`);
+    await expect(page.locator('[data-access-holder="usr-anna"]')).toHaveAttribute("data-status", status);
+  }
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${appUrl}#/access/principal/usr-anna`);
+    await expect(tile.locator("strong")).toHaveText("3");
+    expect(await tile.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("shows and counts every scope once, whatever the data state records about it", async ({ page }) => {
+  await seedProject(page, project => {
+    const template = project.roles.find(role => role.id === "role-tier1");
+    const role = (id, overrides) => ({
+      ...structuredClone(template), id, name: id,
+      assignments: [{ ...structuredClone(template.assignments[0]), id: `asg-${id}`, name: `Assignment ${id}`, principalIds: ["usr-anna"], dataSources: ["endpoint", "vulnerability"], includeFutureSources: false, dataCollections: [], deviceScopes: [], deviceScopeRefs: [], scopeRefs: [], rawAppScopeIds: [], identityScopes: [], cloudScopes: [], scopeNotes: [], validFrom: null, validTo: null, ...overrides }]
+    });
+    const reference = { id: "/DeviceGroup/dg-tier0", kind: "device", label: "Tier 0 systems", resolved: true };
+    const recorded = { deviceScopes: ["Tier 0 systems"], deviceScopeRefs: [reference], scopeRefs: [reference], rawAppScopeIds: ["/DeviceGroup/dg-tier0"] };
+    project.roles = [role("scope-first", recorded), role("scope-second", recorded), role("scope-eligible", { dataSources: ["office"], assignmentType: "pim-eligible" })];
+    project.importedEntraRoles = [];
+    project.settings.effectiveAccessPrincipalId = "usr-anna";
+    project.settings.effectiveAccessEffect = "all";
+  });
+  await expect(page.locator("#effectiveAccessResultTitle")).toHaveText("Anna Berger");
+  const tile = page.locator("[data-scope-count]");
+  await expect(tile.locator("strong")).toHaveText("3");
+  await expect(tile).toContainText("+1 not active now");
+  const path = page.locator(".effective-path").filter({ hasText: "scope-first" });
+  await expect(path.locator(".effective-scope strong")).toHaveText(["Microsoft Defender for Endpoint", "Microsoft Defender Vulnerability Management", "Tier 0 systems"]);
+  await path.getByText("Show evidence, activity, and stable IDs").click();
+  await expect(path.locator(".effective-evidence-grid")).toContainText("/DeviceGroup/dg-tier0");
 });

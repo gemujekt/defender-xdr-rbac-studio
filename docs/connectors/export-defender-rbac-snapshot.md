@@ -1,6 +1,6 @@
 # Export a Defender RBAC snapshot
 
-Updated: 24 December 2026
+Updated: 27 December 2026
 
 Binding evidence base, assumptions, Microsoft references and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -461,7 +461,7 @@ in the respective `payload`. The content hash uses exactly the app contract:
 
 **Size in the application:** the exporter can write larger files than the application reads. The data import accepts at most 32 MB per file, 1,000,000 data values and 20,000 assignment targets and group members. Group members need the most space; `-AnalysisProfile Core` leaves them out, and `-IncludeEntraRoles` and `-IncludePim` add the other data of the default profile. After the export, the exporter warns if the file exceeds these limits or comes close to them.
 
-**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.4.3`. Up to version 0.4.1, it always contained `1.0.0`.
+**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.5.0`. Up to version 0.4.1, it always contained `1.0.0`.
 
 The six import dimensions **Schema**, **Semantics**, **Integrity**, **Completeness**, **Deletion authority** and **Freshness** can thus be assessed independently. An unsigned file import can pass schema, semantics, integrity, completeness and freshness; deletion authority stays deliberately blocked without externally verified trust.
 

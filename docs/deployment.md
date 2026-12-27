@@ -1,6 +1,6 @@
 # Build, deployment and release contract
 
-Updated: 24 December 2026 · version `0.4.3`
+Updated: 27 December 2026, version `0.5.0`
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -320,7 +320,7 @@ writing the authority marker fails, the app removes a byte-identical legacy
 LocalStorage copy and writes the marker again; otherwise persistence
 continues without a marker and the interface reports “Part of the browser storage is full”. Only a differing or non-removable
 LocalStorage copy stays fail-closed. If the browser itself denies storage access,
-the app deliberately starts in session-only operation (“Browser storage unavailable”, header “Session only · browser storage blocked”) without any
+the app deliberately starts in session-only operation (“Browser storage unavailable”, header “Session only, browser storage blocked”) without any
 storage access; a temporarily unreadable project results in “Saved
 project currently unreadable” with “Reload page”, without any data being
 written.

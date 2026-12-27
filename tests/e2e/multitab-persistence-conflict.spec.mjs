@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.locator("#modalConfirmBtn").click();
@@ -28,6 +29,7 @@ test("blocks a stale IndexedDB save across tabs and offers export plus verified 
   const secondPage = await context.newPage();
   secondPage.on("pageerror", error => secondTabErrors.push(error.message));
   await secondPage.goto(appUrl);
+  await expect(secondPage.locator("main h1").first()).toBeVisible();
   await expect(secondPage.locator("#saveState")).toContainText(/Saved/u);
   await enterEditMode(page);
   await page.locator("#tenantSettingsBtn").click();

@@ -54,6 +54,7 @@ const textFile = (name, value) => ({ name, mimeType: "application/x-pem-file", b
 
 async function openAuditAndCreateSignedArtifacts(page) {
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="audit"]').click();
   await expect(page.getByRole("heading", { level: 1, name: "Versions and audit log" })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
@@ -127,6 +128,7 @@ test("round-trips a CLI-signed browser evidence bundle, persists its receipt, an
   await expect(evidenceStep).toContainText("cryptographically confirmed");
 
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="audit"]').click();
   await expect(page.locator('[data-evidence-verification-receipt][data-receipt-subject-current="true"][data-receipt-session-verified="false"]')).toContainText("Check again");
   await page.locator('[data-view="overview"]').click();

@@ -1,6 +1,6 @@
 # Privacy and local data processing
 
-Updated: 24 December 2026 · applies to version `0.4.3`
+Updated: 27 December 2026, applies to version `0.5.0`
 
 This document describes the technically implemented behavior of the Defender XDR
 Access Assurance Workbench. It does not replace the legal privacy notice of an

@@ -29,6 +29,7 @@ test("keeps the persisted core journey portable across browser engines", async (
 
   await expect(page.locator("#contextBadge")).toHaveAttribute("data-context", "local");
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await expect(page.locator("#tenantName")).toHaveText(`${browserName} core path`);
   await expect(page.locator("#contextBadge")).toHaveAttribute("data-context", "local");
 

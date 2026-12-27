@@ -175,7 +175,7 @@ assert.equal(result.summary.pathCount, 4);
 assert.equal(result.summary.directPathCount, 2);
 assert.equal(result.summary.indirectPathCount, 2);
 assert.equal(result.summary.confirmedPathCount, 4);
-assert.equal(result.summary.grantCount, 4);
+assert.deepEqual(result.summary.permissions, { active: 4, indeterminate: 0, inactive: 0, notApplicable: 0 });
 assert.equal(result.summary.unknownActionCount, 2);
 assert.equal(result.summary.relationshipTargetCount, 3);
 assert.deepEqual(project, projectBefore, "effective access exploration must not mutate the project");
@@ -646,6 +646,77 @@ assert.ok(futureSource.paths[0].scopes.some(scope => (
   scope.kind === "future-data-source" && scope.value === "*" && scope.implicit === true
 )));
 assert.ok(futureSource.diagnostics.some(item => item.code === "future-data-sources-open-ended"));
+
+// The number of permissions counts each permission once, with its strongest
+// status, and never presents an eligible or ended assignment as access.
+const countedRole = (id, permissions, assignmentOverrides) => ({
+  id, name: id, permissions, unknownResourceActions: [],
+  assignments: [assignment(`assignment-${id}`, ["user-analyst"], assignmentOverrides)]
+});
+const countPermissions = (roles, overrides = {}) => exploreEffectiveAccess(
+  { ...observedProject(), roles, importedEntraRoles: [] },
+  { ...query, ...overrides }
+).summary.permissions;
+const activeRole = countedRole("role-active", { "sec.alerts": "read", "sec.response": "manage" });
+const secondActiveRole = countedRole("role-active-second", { "sec.alerts": "manage" });
+const eligibleRole = countedRole("role-eligible", { "sec.alerts": "manage", "sec.live.basic": "manage", "sec.live.advanced": "manage" }, { assignmentType: "pim-eligible" });
+const endedRole = countedRole("role-ended", { "sec.live.basic": "manage", "sec.file.collection": "manage" }, { validTo: "2026-07-01T00:00:00.000Z" });
+const unreadableRole = countedRole("role-unreadable", { "sec.file.collection": "manage", "sec.playbooks": "read" }, { validTo: "not a date" });
+assert.deepEqual(countPermissions([activeRole, secondActiveRole]), { active: 2, indeterminate: 0, inactive: 0, notApplicable: 0 }, "a permission from two roles is one permission");
+assert.deepEqual(countPermissions([eligibleRole]), { active: 0, indeterminate: 0, inactive: 3, notApplicable: 0 }, "an eligible assignment that is not activated is no access");
+assert.deepEqual(countPermissions([activeRole, eligibleRole, endedRole]), { active: 2, indeterminate: 0, inactive: 3, notApplicable: 0 }, "an active way outweighs an inactive one");
+{
+  const withUnreadable = countPermissions([endedRole, unreadableRole]);
+  assert.equal(withUnreadable.active, 0);
+  assert.deepEqual([withUnreadable.indeterminate, withUnreadable.inactive], [2, 1], "a way that cannot be judged outweighs an inactive one");
+}
+assert.deepEqual(countPermissions([]), { active: 0, indeterminate: 0, inactive: 0, notApplicable: 0 });
+const officeOnly = ({ permissionId, dataSources }) => permissionId === "sec.response" && dataSources.includes("office") ? "no" : "yes";
+assert.deepEqual(countPermissions([activeRole], { grantApplies: officeOnly }), { active: 1, indeterminate: 0, inactive: 0, notApplicable: 1 }, "a permission without a matching data source is no access");
+assert.throws(() => countPermissions([activeRole], { grantApplies: () => "maybe" }), /grantApplies/u);
+assert.throws(() => countPermissions([activeRole], { grantApplies: "yes" }), /grantApplies/u);
+
+// The number of scopes counts every real scope once. An import records the same
+// device scope as name, as reference and as technical application scope.
+const importedScopes = {
+  dataSources: ["endpoint", "vulnerability"],
+  deviceScopes: ["EU Workstations"],
+  deviceScopeRefs: [{ id: "/DeviceGroup/device-eu", kind: "device", label: "EU Workstations" }],
+  scopeRefs: [{ id: "/DeviceGroup/device-eu", kind: "device", label: "EU Workstations" }],
+  rawAppScopeIds: ["/DeviceGroup/device-eu"]
+};
+const scopeReport = roles => exploreEffectiveAccess({ ...observedProject(), roles, importedEntraRoles: [] }, query);
+const scopeNames = path => path.distinctScopes.map(scope => [scope.kind, scope.id ?? scope.name ?? null]);
+{
+  const once = scopeReport([countedRole("role-scoped", { alerts: "read" }, importedScopes)]);
+  assert.deepEqual(scopeNames(once.paths[0]), [["data-source", "endpoint"], ["data-source", "vulnerability"], ["device", "device-eu"]]);
+  assert.equal(once.paths[0].distinctScopes[2].name, "EU Workstations");
+  assert.deepEqual(once.paths[0].distinctScopes[2].recorded, ["EU Workstations", "/DeviceGroup/device-eu"], "the recorded values stay available as evidence");
+  assert.deepEqual(once.summary.scopes, { active: 3, indeterminate: 0, inactive: 0 });
+  const twice = scopeReport([countedRole("role-scoped", { alerts: "read" }, importedScopes), countedRole("role-scoped-second", { alerts: "read" }, importedScopes)]);
+  assert.deepEqual(twice.summary.scopes, { active: 3, indeterminate: 0, inactive: 0 }, "two assignments with the same scopes have three scopes, not six");
+}
+{
+  // Without a matching device scope in the inventory, the reference still names the technical ID.
+  const unknown = scopeReport([countedRole("role-unknown-scope", { alerts: "read" }, {
+    dataSources: ["endpoint"], deviceScopes: ["Kiosk"], deviceScopeRefs: [{ id: "/DeviceGroup/77", kind: "device", label: "Kiosk" }], rawAppScopeIds: ["/DeviceGroup/77"],
+    identityScopes: ["corp.example"], scopeRefs: [{ id: "/DeviceGroup/77", kind: "device", label: "Kiosk" }, { id: "/AdDomain/9", kind: "identity", label: "corp.example" }]
+  })]);
+  assert.deepEqual(scopeNames(unknown.paths[0]), [["data-source", "endpoint"], ["device", "Kiosk"], ["identity", "corp.example"]]);
+}
+{
+  // Application scopes of the whole tenant and of a workload are not counted next to their data sources.
+  const workload = scopeReport([countedRole("role-workload", { alerts: "read" }, { dataSources: ["endpoint", "vulnerability", "office"], rawAppScopeIds: ["Mde", "Mdo"], scopeRefs: [{ id: "Mde", kind: "workload", label: "Mde" }, { id: "Mdo", kind: "workload", label: "Mdo" }] })]);
+  assert.deepEqual(scopeNames(workload.paths[0]).map(([, id]) => id), ["endpoint", "vulnerability", "office"].sort());
+  const tenant = scopeReport([countedRole("role-tenant", { alerts: "read" }, { dataSources: ["endpoint"], includeFutureSources: true, rawAppScopeIds: ["/"], scopeRefs: [{ id: "/", kind: "all", label: "/" }] })]);
+  assert.deepEqual(scopeNames(tenant.paths[0]), [["data-source", "endpoint"], ["future-data-source", null], ["tenant", null]]);
+}
+{
+  const eligible = countedRole("role-eligible-scope", { alerts: "read" }, { dataSources: ["office", "identity"], assignmentType: "pim-eligible" });
+  const active = countedRole("role-active-scope", { alerts: "read" }, { dataSources: ["office"] });
+  assert.deepEqual(scopeReport([eligible]).summary.scopes, { active: 0, indeterminate: 0, inactive: 2 });
+  assert.deepEqual(scopeReport([eligible, active]).summary.scopes, { active: 1, indeterminate: 0, inactive: 1 }, "scopes of an eligible assignment are no active scopes");
+}
 
 assert.throws(
   () => exploreEffectiveAccess(null, { principalId: "p" }),

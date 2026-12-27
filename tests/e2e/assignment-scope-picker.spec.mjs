@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 
 async function downloadProject(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="io"]').click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator('[data-action="export-json"]').click();
@@ -25,12 +26,14 @@ async function downloadProject(page) {
 }
 
 async function enterEditMode(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator("#editModeBtn").click();
   await page.locator("#modalConfirmBtn").click();
   await expect(page.getByRole("dialog")).toBeHidden();
 }
 
 async function openTierOneAssignment(page) {
+  await expect(page.locator("main h1").first()).toBeVisible();
   await page.locator('[data-view="matrix"]').click();
   await page.locator('.matrix-shell [data-edit-role="role-tier1"]').click();
   await page.locator("[data-edit-assignment]").first().click();
@@ -82,6 +85,7 @@ test("keeps 2,000 assignment device scopes bounded, searchable, selectable, and 
     localStorage.setItem("defender-rbac-studio-v1", JSON.stringify(seed));
   }, project);
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   await enterEditMode(page);
   await openTierOneAssignment(page);
 
@@ -123,6 +127,7 @@ test("keeps 2,000 assignment device scopes bounded, searchable, selectable, and 
   await expect(dialog).toBeHidden({ timeout: 20_000 });
 
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   const persisted = await downloadProject(page);
   const persistedAssignment = persisted.roles.find(role => role.id === targetRole.id).assignments.find(assignment => assignment.id === targetAssignment.id);
   expect(persistedAssignment.dataSources).toEqual(["community-unknown-source"]);
@@ -146,6 +151,7 @@ test("persists an exact custom assignment scope through the IndexedDB A/B reposi
   test.setTimeout(60_000);
   const customScope = "/DeviceGroup/indexeddb-e2e-scope";
   await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
   const baseline = await downloadProject(page);
   const targetRole = baseline.roles.find(role => role.id === "role-tier1");
   const targetAssignment = targetRole.assignments[0];
@@ -168,6 +174,7 @@ test("persists an exact custom assignment scope through the IndexedDB A/B reposi
   await expect(dialog).toBeHidden({ timeout: 20_000 });
 
   await page.reload();
+  await expect(page.locator("main h1").first()).toBeVisible();
   const exported = await downloadProject(page);
   const exportedAssignment = exported.roles.find(role => role.id === targetRole.id).assignments.find(assignment => assignment.id === targetAssignment.id);
   expect(exportedAssignment.deviceScopes).toContain(customScope);

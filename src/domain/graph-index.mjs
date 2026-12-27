@@ -25,7 +25,7 @@ export function buildGraphIndex(model, roleNames = new Map()) {
     scope:["Scopes", "Scope"]
   };
   return nodes.map(node => {
-    const option = `${labels[node.type] || node.type} · ${node.label}${node.refId ? ` · ${node.refId}` : ""}`;
+    const option = `${labels[node.type] || node.type}: ${node.label}${node.refId ? ` (${node.refId})` : ""}`;
     const related = (neighbors.get(node.id) || []).flatMap(item => [item.type, item.label, item.meta, item.refId]);
     const owners = (node.roleIds || []).map(id => roleNames.get(id) || id);
     return {nodeId:node.id, node, option, search:normalizeSearchText([option, ...(searchAliases[node.type] || []), node.meta, node.detail, ...owners, ...related].filter(Boolean).join(" "))};
