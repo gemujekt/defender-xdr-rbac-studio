@@ -512,6 +512,20 @@ export function applyFindingReviewAction(value, commandValue) {
   };
 }
 
+/**
+ * The one rule for open and decided findings, for the worklist, the overview,
+ * the work steps and every report. A decision counts only while it is valid:
+ * after the end of an exception ("exception-expired") or a missed review date
+ * ("review-overdue") the finding is open again.
+ */
+export function findingDecisionState(review, now = Date.now()) {
+  const isFuture = value => Date.parse(value ?? "") > now;
+  if (!review || !["accepted-risk", "exception", "remediated"].includes(review.status)) return { decided: false, lapsed: null };
+  if (review.status === "exception" && !isFuture(review.exception?.expiresAt)) return { decided: false, lapsed: "exception-expired" };
+  if (review.status !== "remediated" && !isFuture(review.reReview?.dueAt)) return { decided: false, lapsed: "review-overdue" };
+  return { decided: true, lapsed: null };
+}
+
 export function assessFindingReReview(value, options = {}) {
   const validation = validateFindingReview(value);
   if (!validation.valid) {

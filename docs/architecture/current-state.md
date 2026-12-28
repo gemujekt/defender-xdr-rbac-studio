@@ -1,6 +1,6 @@
 # Current state and technical assessment
 
-Updated: 27 December 2026, version `0.5.0`
+Updated: 28 December 2026, version `0.5.1`
 
 Authoritative evidence baseline, assumptions, and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -22,7 +22,7 @@ The current maturity level is "trustworthy local product foundation", not "produ
 | `src/presentation/index.template.html` | Production browser source for shell, CSS, views, dialogs, exports, and use cases that have not yet been extracted | feature-rich, still the largest coupling point |
 | `src/app/browser-runtime.mjs` | Stable browser facade for import, fixed read-only BFF client, graph, effective access, evidence quality, scenario diff, policy packs, finding reviews, signed evidence verification, guided migration, and persistence | bundled for production and used in E2E tests |
 | `src/app/node-import-trust.mjs` | Node composition of the same import assessment logic for CLI and tests | used in production |
-| `src/application/` | Import assessment, import plan application, snapshot sync orchestration, authorized read-only BFF queries, and a closed same-origin browser client | partly extracted; BFF query, HTTP, and browser client boundaries are unit-tested |
+| `src/application/` | Import assessment, CSV reading (`csv-import.mjs`), import plan application, joining of review decisions and evidence (`import-merge.mjs`), the rows of all exports and reports (`export-rows.mjs`), snapshot sync orchestration, authorized read-only BFF queries, and a closed same-origin browser client | partly extracted; BFF query, HTTP, and browser client boundaries are unit-tested |
 | `src/domain/` | Pure, deterministic domain modules for semantics, drift, graph, effective access, evidence quality, scenarios, policies, reviews, evidence signature contracts, and Unified RBAC migration and restore planning | broadly unit-tested |
 | `src/infrastructure/` | Import adapters, canonical integrity/signatures including fail-closed Ed25519 WebCrypto verification, authoritative IndexedDB selection, asynchronous A/B browser repository, bounded Microsoft read transport, app-only token provider, Graph collector, lease lock, and a file store protected by fencing and durability guarantees | local read-only composition implemented and tested without network access; production OIDC, hosting, and multi-tenant isolation are not part of the project (scope frozen) |
 | `schemas/` and `fixtures/` | Versioned project, snapshot, signature, policy, and review contracts with positive and negative test data | executable contract baseline |
@@ -77,10 +77,10 @@ The result always contains exactly six mutually independent trust dimensions:
 |---|---|---|
 | Schema | structural contract and version | invalid blocks the import |
 | Semantics | IDs, references, provenance, and domain invariants | invalid blocks the import |
-| Integrity | content hash and, where applicable, external authenticity | unknown is not verified |
+| Integrity | content hash and, where applicable, external authenticity | unknown is not verified; a matching checksum of an unsigned file is shown as origin not verified |
 | Completeness | required collections and declared run status | `partial` stays partial |
 | Authority | suitability for baseline and deletion decisions | only external trust + explicit request + semantic suitability |
-| Freshness | collection time against an explicit age/skew policy | stale, future-dated, or unsupported stays visible |
+| Freshness | collection time against an explicit age/skew policy | stale, future-dated, or unsupported stays visible; a project file keeps the capture time of its data state, a CSV has none |
 
 Raw graph bundles, normal project files, and manually loaded snapshots receive no deletion authority. A signed snapshot envelope is not upgraded to authentic in the browser without an external verifier. A transport or UI path therefore cannot delete missing records merely on the basis of apparent completeness.
 
@@ -92,7 +92,7 @@ The domain import plan remains the source for all object decisions; the browser 
 
 Large embedded sets are not written to the DOM in full. Read-only summaries show at most twelve values plus an exact `+n more` counter; complete role assignments, matrix evidence, and device group ACL details remain reachable through whole-set search, pagination, and at most 50 simultaneously rendered records. The work context, assignment target, and ACL pickers use the same lossless 50-item contract for up to 20,000 principals. Searching or changing pages alters neither off-page selections nor unknown IDs or metadata.
 
-The relationship graph keeps the complete index but limits its visible node set to twelve assignment targets per assignment and twelve scopes per assignment and data source. A semantic overflow node names the remainder and leads to the complete searchable assignment or device scope view; the project model and exports are not truncated.
+The relationship graph keeps the complete index but limits its visible node set to twelve assignment targets per assignment and twelve scopes per assignment and data source. A semantic overflow node names the remainder and leads to the complete searchable assignment or device scope view; the project model, the JSON project file, and the XLSX file are not truncated. SVG, PNG, and draw.io contain only the drawn nodes.
 
 The assignment device scope picker handles 2,000 device groups with at most 50 DOM options, full search, pagination, and preserved off-page selection. Its typed `group:`/`exact:` identities separate device groups from identically named exact custom scope values. The browser round trip preserves `deviceScopes`, `deviceScopeRefs`, `scopeRefs`, and `rawAppScopeIds` losslessly through editing, authoritative IndexedDB storage, reload, and export.
 
@@ -262,9 +262,9 @@ Device groups are correlated exclusively through explicit device scopes or trace
 
 ### Reverse access search and data state comparison
 
-`findAccessHolders` answers the reverse question: who holds a permission or reaches a device scope. It starts at the matching assignments and follows the memberships down, so that people without a matching assignment are never evaluated. `prepareAccessModel` supplies both directions with the same indexes and rules; a test compares every path and status with `exploreEffectiveAccess`. Assigned groups without known members, roles with unmapped actions, and incomplete memberships are part of the result, because they can hide people. Access to a device scope is a correlation by scope or access list, as in the identity view; Entra roles are listed as not limited by device scopes.
+`findAccessHolders` answers the reverse question: who holds a permission or reaches a device scope. It starts at the matching assignments and follows the memberships down, so that people without a matching assignment are never evaluated. `prepareAccessModel` supplies both directions with the same indexes and rules; a test compares every path and status with `exploreEffectiveAccess`. Assigned groups without known members, roles with unmapped actions, and incomplete memberships are part of the result, because they can hide people. Access to a device scope is a correlation by scope or access list, as in the identity view; only Global and Security Administrators are listed as reaching every device, other Entra roles are at most possible. Roles with an unknown effect, unknown members of access groups, unresolved scopes, and data sources that are switched off are part of the result as well. The documented rules (effect of Entra roles, included permissions) are in `src/domain/defender-access-rules.mjs`.
 
-`buildProjectChangeReport` compares two states of one tenant. It evaluates each state at its own capture time and reports per person what was gained or lost and through which membership, assignment, role, or scope. Provider IDs decide whether two objects are the same. An object that a source without deletion authority does not contain is `unobserved`, and data that only one state contains is `first-captured` or `no-longer-captured`; neither counts as a change of rights. A randomized test uses `exploreEffectiveAccess` as an independent reference. The comparison is a review aid in the local application and does not replace the command-line comparison of two signed snapshots.
+`buildProjectChangeReport` compares two states of one tenant. It evaluates each state at its own capture time and reports per person what was gained or lost and through which membership, assignment, role, or scope. It uses the same evaluation per permission as effective access, so that a role with an unknown effect appears as not certain instead of no change. Provider IDs decide whether two objects are the same. An object that a source without deletion authority does not contain is `unobserved`, and data that only one state contains is `first-captured` or `no-longer-captured`; neither counts as a change of rights. A randomized test uses `exploreEffectiveAccess` as an independent reference. The comparison is a review aid in the local application and does not replace the command-line comparison of two signed snapshots.
 
 ### Evidence quality (technically: Evidence Health)
 
@@ -360,7 +360,7 @@ The application and domain layer has a testable polling core with a distributed 
 ## Architecture decisions that should be retained
 
 1. Modularize evolutionarily; no framework rewrite on account of file size alone.
-2. Keep Microsoft payloads at the adapter edge and preserve unknown additive fields in `raw`/`extensions`.
+2. Keep Microsoft payloads at the adapter edge and preserve unknown additive fields in `raw`/`extensions`, except for service principals, which keep a fixed field list.
 3. Show missing evidence as `unknown` or `partial`, never as empty or healthy.
 4. Treat design, read-only snapshot, read-only live, and scenario as explicit capabilities.
 5. Check collection authority and cryptographic authenticity separately.

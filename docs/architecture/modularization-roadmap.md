@@ -1,6 +1,6 @@
 # Modularization plan
 
-Updated: 27 December 2026
+Updated: 28 December 2026
 
 Binding evidence base and current open work:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -42,7 +42,7 @@ Infrastructure
 - No DOM, storage, network, or implicit time dependency.
 - Time is passed explicitly as a clock or `now`.
 - Diagnostics and findings are sorted deterministically and have stable codes/paths.
-- Unknown source fields are preserved in `raw` or `extensions`.
+- Unknown source fields are preserved in `raw` or `extensions`. Exception: service principals keep a fixed field list.
 - Permissions keep `functionId + level + source + provenance`.
 
 ### Application

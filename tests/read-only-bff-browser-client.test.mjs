@@ -428,6 +428,36 @@ async function expectClientFailure({
 assert.equal(containsSensitiveMaterial({ safe: ["evidence", { value: 1 }] }), false);
 assert.equal(containsSensitiveMaterial({ client_secret: "hidden" }), true);
 assert.equal(containsSensitiveMaterial("Bearer abcdefghijklmnop"), true);
+// Microsoft Graph returns both credential lists of a service principal without
+// any key or password. Files that already contain them must stay readable.
+{
+  const password = { customKeyIdentifier: null, displayName: "ci", endDateTime: "2027-01-01T00:00:00Z", hint: "q8X", keyId: "f0b0b335-1d71-4883-8f98-567911bfdca6", secretText: null, startDateTime: "2026-01-01T00:00:00Z" };
+  const key = { customKeyIdentifier: "52ED9B5038A47B9E2E2190715CC238359D4F8F73", displayName: "CN=app", endDateTime: "2027-01-01T00:00:00Z", key: null, keyId: "f0b0b335-1d71-4883-8f98-567911bfdca6", startDateTime: "2026-01-01T00:00:00Z", type: "AsymmetricX509Cert", usage: "Verify" };
+  const sensitive = value => containsSensitiveMaterial({ principals: [{ payload: { id: "sp-1", ...value } }] });
+  assert.equal(sensitive({ keyCredentials: [], passwordCredentials: [] }), false);
+  assert.equal(sensitive({ keyCredentials: [key], passwordCredentials: [password] }), false);
+  const { secretText, ...withoutSecret } = password;
+  assert.equal(sensitive({ passwordCredentials: [withoutSecret, { ...password, secretText: "" }] }), false);
+  // Every real value still blocks, and so does every other credential field.
+  assert.equal(sensitive({ passwordCredentials: [{ ...password, secretText: "q8X~real" }] }), true);
+  assert.equal(sensitive({ passwordCredentials: [password, { ...password, SecretText: "q8X~real" }] }), true);
+  assert.equal(sensitive({ keyCredentials: [{ ...key, key: "MIIDADCCAeigAwIBAgIQ" }] }), true);
+  assert.equal(sensitive({ keyCredentials: ["MIIDADCCAeigAwIBAgIQ"] }), true);
+  // Only the fields that Microsoft Graph documents are known to carry no credential.
+  assert.equal(sensitive({ passwordCredentials: [{ ...password, value: "8Q~abcdefghijklmnop" }] }), true);
+  assert.equal(sensitive({ keyCredentials: [{ ...key, data: { key: "MIIDADCCAeigAwIBAgIQ" } }] }), true);
+  assert.equal(sensitive({ passwordCredentials: [{ ...password, displayName: { text: "8Q~abcdefghijklmnop" } }] }), true);
+  assert.equal(sensitive({ passwordCredentials: "q8X~real" }), true);
+  assert.equal(sensitive({ passwordCredentials: { value: [] } }), true);
+  assert.equal(sensitive({ passwordCredentials: [{ ...password, password: "" }] }), true, "the key rule keeps running inside an entry");
+  assert.equal(sensitive({ passwordCredentials: [{ ...password, displayName: "Bearer abcdefghijklmnop" }] }), true, "the value patterns keep running inside an entry");
+  assert.equal(sensitive({ credentials: [] }), true);
+  assert.equal(sensitive({ PasswordCredentials: [] }), true);
+  assert.equal(sensitive({ federatedIdentityCredentials: [] }), true);
+  const hidden = { ...password };
+  Object.defineProperty(hidden, "secretText", { enumerable: true, get: () => null });
+  assert.equal(sensitive({ passwordCredentials: [hidden] }), true, "an accessor is never evaluated");
+}
 const accessor = {};
 Object.defineProperty(accessor, "value", { enumerable: true, get: () => "do-not-evaluate" });
 assert.equal(containsSensitiveMaterial(accessor), true);

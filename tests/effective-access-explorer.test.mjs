@@ -15,7 +15,8 @@ assert.deepEqual(EFFECTIVE_ACCESS_EFFECTS, [
   "modeled",
   "possible",
   "inactive",
-  "indeterminate"
+  "indeterminate",
+  "not-applicable"
 ]);
 assert.deepEqual(EFFECTIVE_ACCESS_RELATIONSHIPS, ["direct", "indirect"]);
 assert.ok(compareEffectiveAccessEffects("confirmed", "possible") < 0);
@@ -671,10 +672,26 @@ assert.deepEqual(countPermissions([activeRole, eligibleRole, endedRole]), { acti
   assert.deepEqual([withUnreadable.indeterminate, withUnreadable.inactive], [2, 1], "a way that cannot be judged outweighs an inactive one");
 }
 assert.deepEqual(countPermissions([]), { active: 0, indeterminate: 0, inactive: 0, notApplicable: 0 });
-const officeOnly = ({ permissionId, dataSources }) => permissionId === "sec.response" && dataSources.includes("office") ? "no" : "yes";
-assert.deepEqual(countPermissions([activeRole], { grantApplies: officeOnly }), { active: 1, indeterminate: 0, inactive: 0, notApplicable: 1 }, "a permission without a matching data source is no access");
-assert.throws(() => countPermissions([activeRole], { grantApplies: () => "maybe" }), /grantApplies/u);
-assert.throws(() => countPermissions([activeRole], { grantApplies: "yes" }), /grantApplies/u);
+const catalog = { permissionSources: id => ({ "sec.alerts": ["office"], "sec.response": ["endpoint"] })[id] ?? null, entraMapping: () => null };
+assert.deepEqual(countPermissions([activeRole], { catalog }), { active: 1, indeterminate: 0, inactive: 0, notApplicable: 1 }, "a permission without a matching data source is no access");
+assert.throws(() => countPermissions([activeRole], { catalog: {} }), /catalog/u);
+assert.throws(() => countPermissions([activeRole], { catalog: "yes" }), /catalog/u);
+
+// A role without any permission in its data source is no access path.
+{
+  const report = exploreEffectiveAccess({ ...observedProject(), roles: [countedRole("role-elsewhere", { "sec.response": "manage" })], importedEntraRoles: [] }, { ...query, catalog });
+  assert.deepEqual([report.paths[0].effect, report.decision.status, report.summary.notApplicablePathCount], ["not-applicable", "none", 1]);
+}
+
+// Only what concerns this identity can question that it has no access.
+{
+  const others = observedProject();
+  others.principals.push({ id: "user-idle", type: "user", displayName: "Ida Idle" });
+  assert.ok(exploreEffectiveAccess(others, { ...query, principalId: "user-idle" }).diagnostics.some(item => item.severity === "warning"));
+  assert.deepEqual(exploreEffectiveAccess(others, { ...query, principalId: "user-idle" }).decision, { status: "none", absenceProven: true });
+  assert.equal(exploreEffectiveAccess(others, { ...query, principalId: "user-idle", capturedGroupIds: ["group-soc"] }).decision.status, "indeterminate", "an assigned group with unknown members may contain the person");
+  assert.equal(exploreEffectiveAccess(others, { ...query, principalId: "user-idle", capturedGroupIds: ["group-soc", "group-response"] }).decision.status, "none");
+}
 
 // The number of scopes counts every real scope once. An import records the same
 // device scope as name, as reference and as technical application scope.

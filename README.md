@@ -7,7 +7,7 @@ See the answer as a path you can follow, on your own machine. The workbench read
 <p align="center">
   <a href="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml"><img src="https://github.com/gemujekt/defender-xdr-rbac-studio/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.5.0-informational" alt="Release 0.5.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-0.5.1-informational" alt="Release 0.5.1"></a>
   <a href=".node-version"><img src="https://img.shields.io/badge/node-24.14.1-339933" alt="Node.js 24.14.1"></a>
 </p>
 
@@ -74,7 +74,7 @@ the application: a setup script that creates a read-only app registration.
 ## Contents
 
 - [Try it in a minute](#try-it-in-a-minute)
-- [What's new in 0.5.0](#whats-new-in-050)
+- [What's new in 0.5.1](#whats-new-in-051)
 - [Connect your tenant](#connect-your-tenant)
 - [What you can do with it](#what-you-can-do-with-it)
 - [Safe by design](#safe-by-design)
@@ -118,10 +118,29 @@ from disk (`file://`). Viewing works everywhere; if saving is unavailable, use
 [Run from source](#run-from-source). The **User manual** is built in, and the
 information buttons in every view open the matching chapter.
 
-## What's new in 0.5.0
+## What's new in 0.5.1
 
-Two questions that every review asks now have a direct answer. Files exported
-with 0.4.2 or later remain valid.
+This release corrects statements that claimed more than the data show. Projects
+and exported files of earlier versions remain readable.
+
+- **Real tenants:** the live view no longer rejects a data state because it
+  contains a service principal, access groups from the portal CSV no longer stop
+  the import, and object IDs and scopes are recognized in every documented
+  spelling.
+- **Honest answers:** **Who can do this?** names the roles, groups and scopes that
+  can keep a person out of the list, and shows where a permission applies, for
+  example only in Defender for Office 365.
+- **Age and origin:** an old data state stays old after a project file is passed
+  on. A matching checksum is no longer presented as a confirmed origin.
+- **CSV import:** nothing is lost silently. Unknown permissions, unreadable dates
+  and ambiguous names are listed with their line and wait for your decision.
+- **Reports, exports and graph** name the scopes of every assignment, the holders of
+  Entra roles and the age of the data. The graph follows only the assignments of
+  the selected object.
+
+The [changelog](CHANGELOG.md) lists every change.
+
+Version 0.5.0 gave two questions that every review asks a direct answer:
 
 - **Who can do this?** Pick a permission or a device scope under **Effective
   access** and see every person who has the access, and through which group,
@@ -415,7 +434,9 @@ acceptance run described in the status document.
 - **Microsoft's documentation contradicts itself on custom app scopes:** the
   example response shows `description` and `customAttributes` as a list, the
   formal interface description declares no `description` and an object. The
-  application accepts both; which one the service returns is unconfirmed.
+  application accepts both; which one the service returns is unconfirmed. The
+  examples also write the scope type in the plural in `customAppScopes` and in
+  the singular in assignments; both are recognized.
 - **Effective access** is only as complete as the captured group memberships.
   PIM covers Entra directory roles only: eligible members of a PIM-enabled group
   are not read and appear only while their membership is active. Microsoft Graph
@@ -432,7 +453,9 @@ acceptance run described in the status document.
 - **Microsoft Sentinel** keeps honoring Azure roles, so Sentinel access can be
   broader than the application shows.
 - **Portal CSV has no stable IDs.** Importing a CSV back into the same project
-  reports conflicts by design; use the project JSON for a lossless round trip.
+  reports conflicts by design; use the project JSON for a round trip. It keeps
+  the model, the capture time, review decisions and the audit log, but no
+  checksum result and no deletion authority.
 - **PDF print view** opens a new window; if the browser blocks it, export the
   HTML report instead.
 - **Opened as a file (`file://`)**, some browsers restrict storage and Web

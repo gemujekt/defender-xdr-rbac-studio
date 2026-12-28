@@ -1,3 +1,6 @@
+import { createAppScopeResolver } from "./app-scope.mjs";
+import { objectIdKey as normalizedId } from "./object-id.mjs";
+
 export const TENANT_SNAPSHOT_SEMANTICS_API_VERSION = "1.1.0";
 
 export const TENANT_SNAPSHOT_SOURCE_CONTRACT_VERSION = "1.0.0";
@@ -179,19 +182,6 @@ const COLLECTION_SET_ARRAY_KEYS = Object.freeze({
   groupMemberships: ["memberIds", "principalIds", "groupIds"],
   deviceGroupObservations: ["accessGroupIds", "deviceIds"]
 });
-
-const DEFAULT_WORKLOAD_APP_SCOPE_IDS = new Set([
-  "/",
-  "Mde",
-  "Mdo",
-  "Mdi",
-  "Mda",
-  "Mdc",
-  "SecureScoreExternal"
-]);
-
-const STRUCTURED_APP_SCOPE_PATTERN = /^\/(?:(?:MicrosoftDefenderForEndpoint|Mde)\/)?(?:DeviceGroups?|UserGroupIds?|AdDomain|Domain|OrganizationalUnit|CloudSet|DataCollection|Workspace|SentinelWorkspace)\//i;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const asRecord = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 const pointerToken = value => String(value).replaceAll("~", "~0").replaceAll("/", "~1");
@@ -471,11 +461,6 @@ const isAuthorityCapableSource = (source, attestation = validateTenantSnapshotSo
   && AUTHORITY_CAPABLE_SOURCE_KINDS.has(source?.kind)
   && attestation.valid
   && attestation.authorityCapable;
-
-function normalizedId(value) {
-  const id = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-  return UUID_PATTERN.test(id) ? id.toLowerCase() : id;
-}
 
 function stableValue(value) {
   if (Array.isArray(value)) return `[${value.map(stableValue).join(",")}]`;
@@ -832,12 +817,11 @@ function validateReferences(snapshot, data, add, options) {
   const defenderRoles = indexCollection(data, "defenderRoleDefinitions");
   const entraRoles = indexCollection(data, "entraRoleDefinitions", ["templateId"]);
   const principals = indexCollection(data, "principals", ["userPrincipalName"]);
-  const customScopes = indexCollection(data, "defenderCustomAppScopes", ["appScopeId", "scopeId"]);
+  const resolveAppScope = createAppScopeResolver((Array.isArray(data?.defenderCustomAppScopes) ? data.defenderCustomAppScopes : [])
+    .filter(asRecord)
+    .map(entity => ({ ...entityBody(entity), externalId: entityBody(entity).externalId ?? entity.sourceId })));
   const deviceGroups = indexCollection(data, "deviceGroupObservations", ["rbacGroupId", "groupId"]);
-  const knownWorkloadScopes = new Set([
-    ...DEFAULT_WORKLOAD_APP_SCOPE_IDS,
-    ...(Array.isArray(options.knownWorkloadAppScopeIds) ? options.knownWorkloadAppScopeIds.map(String) : [])
-  ]);
+  const knownWorkloadScopes = new Set(Array.isArray(options.knownWorkloadAppScopeIds) ? options.knownWorkloadAppScopeIds.map(String) : []);
 
   const validateOne = ({ value, path, target, relation, required = true, severity = referenceSeverity }) => {
     const id = normalizedId(value);
@@ -905,8 +889,9 @@ function validateReferences(snapshot, data, add, options) {
     body.appScopeIds.forEach((value, index) => {
       const id = normalizedId(value);
       const path = childPath(childPath(bodyPath, "appScopeIds"), index);
-      if (!id || customScopes.has(id) || knownWorkloadScopes.has(id)) return;
-      if (STRUCTURED_APP_SCOPE_PATTERN.test(id)) {
+      const scope = resolveAppScope(id);
+      if (!id || scope.definition || knownWorkloadScopes.has(id) || ["all", "workload"].includes(scope.kind)) return;
+      if (scope.kind !== "unknown") {
         add(referenceSeverity, "unresolved-reference", path, `defenderRoleAssignment.appScope refers to the unknown ID ${id}.`, {
           relation: "defenderRoleAssignment.appScope",
           referencedId: id

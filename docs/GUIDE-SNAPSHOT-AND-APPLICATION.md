@@ -1,7 +1,7 @@
 # Guide: Create a Defender RBAC snapshot and work with it in the assurance workbench
 
-Updated: 27 December 2026  
-Valid for: Defender XDR Access Assurance Workbench 0.5.0  
+Updated: 28 December 2026  
+Valid for: Defender XDR Access Assurance Workbench 0.5.1  
 Export script: `Export-DefenderRbacSnapshot.ps1`  
 Collection service: `scripts/run-tenant-snapshot-sync.mjs`  
 License: Apache-2.0
@@ -99,20 +99,20 @@ actual delivered package name, for example `20260927`.
 macOS or Linux:
 
 ```bash
-shasum -a 256 -c defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip.sha256
+shasum -a 256 -c defender-xdr-rbac-studio-0.5.1-delivery-YYYYMMDD.zip.sha256
 ```
 
 Expected output:
 
 ```text
-defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip: OK
+defender-xdr-rbac-studio-0.5.1-delivery-YYYYMMDD.zip: OK
 ```
 
 Windows PowerShell:
 
 ```powershell
-$expected = (Get-Content .\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
-$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+$expected = (Get-Content .\defender-xdr-rbac-studio-0.5.1-delivery-YYYYMMDD.zip.sha256).Split(' ')[0]
+$actual = (Get-FileHash .\defender-xdr-rbac-studio-0.5.1-delivery-YYYYMMDD.zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $actual -eq $expected
 ```
 
@@ -219,7 +219,7 @@ Set-Location '<path-to-unpacked-package>\source'
 Example on Windows:
 
 ```powershell
-Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.5.0-delivery-YYYYMMDD\source'
+Set-Location 'C:\RBAC-Review\defender-xdr-rbac-studio-0.5.1-delivery-YYYYMMDD\source'
 ```
 
 Record the Application (client) ID of your operator-owned public-client app. It
@@ -520,8 +520,11 @@ for `EffectiveAccess` or `Full`, which already include PIM. `-ExcludePim` and
   descriptions;
 - shortens personal display names;
 - replaces the names of devices with a pseudonym and removes their IP and MAC
-  addresses and the details of virtual machines; the free text in `machineTags`
-  is kept, so check it before you share the file;
+  addresses and the details of virtual machines;
+- replaces the names of managed identities in the same way, because the managed
+  identity of an Azure virtual machine has the name of the machine, and removes
+  the tags of service principals;
+- replaces the mail address of a group and removes its mail nickname;
 - treats organizational contacts like persons;
 - preserves the structure of every list, including empty and single-item
   lists;
@@ -555,6 +558,21 @@ tenant access.
 Minimized files from versions 0.4.0 and 0.4.1 can still contain readable guest
 names in free text. Check such files if you have shared them, and create them
 again.
+
+**Free text stays readable.** Check it before you share the file. This concerns
+the names and descriptions of groups, roles, assignments, scopes and
+applications, the device tags (`machineTags`) and all columns of the device
+group CSV. A group name such as “Anna Mueller Team” still contains the name of
+the person.
+
+Minimized files from version 0.5.0 and earlier can also contain the names of
+Azure virtual machines, notes and tags of service principals, and the mail
+nicknames of groups.
+
+With and without this option, the exporter keeps only a fixed list of fields of
+a service principal: type, ID, application ID, name, service principal type,
+status, owner organization and tags. Microsoft Graph also returns credential
+metadata and notes, which no analysis needs.
 
 The option is recommended for controlled sharing. Even so, review the
 recipients, the storage location and the retention period.
@@ -671,8 +689,9 @@ completely. Three findings about the tenant itself are not read failures. The fi
 is written without `-AllowPartial`, with `status:"partial"`:
 
 - assignments whose assignment target has no directory object, usually because
-  the account or group was deleted (`graph.principal-not-found`; the console
-  lists them, chapter 13);
+  the account or group was deleted, and access groups of the device group CSV
+  without a directory object (`graph.principal-not-found`; the console lists
+  them, chapter 13);
 - groups with hidden membership for which Microsoft Graph returned no members
   (`graph.group-members-hidden`; the console lists them, chapter 13);
 - the implicit PIM part of the default profile in a tenant without a suitable
@@ -783,6 +802,12 @@ dg-tier0,Tier 0 systems,1,Semi - approval required for all folders,DeviceTag Equ
   in one cell with a vertical bar (`|`). Semicolon, comma and space are also
   recognized as list separators, but they must be quoted if they are also the
   column delimiter. Every entry in `accessGroupIds` must be a GUID.
+- **Access groups:** the exporter looks up every group in `accessGroupIds` in
+  the directory and, if the profile reads group members, reads its members. A
+  group that the directory does not know stays in the access list and is
+  reported (`graph.principal-not-found`). In the application it appears as an
+  assignment target to resolve. A user, contact, device or service principal
+  in this column makes the CSV invalid.
 - **All or nothing:** one invalid row discards the entire CSV file. The source
   `defender-device-groups-portal` then receives the error code
   `portal.csv-invalid`; without `-AllowPartial`, no file is written. The
@@ -854,7 +879,7 @@ close to them, a warning names the limit; see “The file is too large or contai
 too many entries” in chapter 24.
 
 **Version of the scripts.** The field `producer.release` of the file names the
-version of the scripts that created it, for example `0.5.0`. Up to version 0.4.1,
+version of the scripts that created it, for example `0.5.1`. Up to version 0.4.1,
 it always contained `1.0.0`. Mention the value when you report a problem.
 
 Exit codes: `0` when the snapshot was written or `-WhatIfPermissions` passed;
@@ -1342,8 +1367,8 @@ Data minimization: tenant-wide listings of users, groups or service identities
 are not retrieved. Only assignment targets that actually appear in assignments,
 PIM schedules or group memberships are carried over into the stored data state.
 Group memberships contain only the type and ID of each member. From the
-devices, the service keeps only the fields required for the analysis, no IP
-addresses and no VM metadata.
+devices and the service principals, the service keeps only the fields required
+for the analysis, no IP addresses, no VM metadata and no credential metadata.
 
 Robustness:
 
@@ -1484,7 +1509,9 @@ trace:
     unknown technical actions and unresolved application scopes.
 11. For each unresolved assignment target, choose a group placeholder, a user
     placeholder, a mapping to an existing local target or the exclusion of the
-    affected assignments. All entries are preselected as placeholders, so you
+    affected assignments. Access groups of a device scope without a directory
+    object appear in the same list. For them, only a group placeholder or an
+    existing group is offered, and the access list keeps its entry. All entries are preselected as placeholders, so you
     can accept them in one step. Later, they carry the label **Missing object**
     in the views.
 12. Keep assignments without a role definition in a placeholder role, map them
@@ -1501,12 +1528,21 @@ trace:
     import target: **Create new local project from this file** completely replaces the previous local
     object inventory. **Add file to the existing local project** merges the data and keeps
     objects that are not included. It is not available for a file of another tenant.
-17. Check all six trust dimensions and diagnostics. The indicators **With repairs** and **Original confirmed** mean that the hash of the original was verified successfully and
+    Adding a file never removes review decisions or policy packs. Fewer group
+    members replace the stored ones only after a confirmation.
+    If the project and the file decided differently on a finding, the newer
+    decision is kept, and the dialog names it. If a project file uses its own
+    names for permissions or data sources, the dialog lists them next to the
+    Microsoft names.
+17. Check all six trust dimensions and diagnostics. The indicators **With repairs** and **Original checksum matches, not signed** mean that the hash of the original matches and
     that only the working copy was changed in a controlled way.
 18. For a local data recovery, schema, integrity, completeness and deletion
     authority must remain visibly unconfirmed. Use this state only as a local
     recovery project.
-19. Decide open import conflicts on a per-object basis. While conflicts remain
+19. Decide open import conflicts on a per-object basis. If several existing
+    assignment targets fit the one in the file, choose the target that is meant
+    (**Use existing target: …**). **Keep existing state, the target stays
+    unresolved** keeps the assignment with a placeholder. While conflicts remain
     open, the dialog footer states “… still open – please decide”; selecting it jumps to the first open conflict.
 20. Select **Apply to draft**.
 21. Review the imported draft in the specialist views.
@@ -1533,14 +1569,17 @@ grants no deletion authority for the Microsoft tenant.
 | --- | --- | --- |
 | Schema | Does the file match the supported data format? | Confirmed |
 | Semantics | Are references, statuses and source relationships consistent? | Confirmed |
-| Authenticity and integrity | Does the content hash match the content? | Integrity confirmed; external publisher identity not confirmed automatically |
+| Authenticity and integrity | Does the content hash match the content? | Checksum matches, not signed: the content is unchanged since the checksum was calculated, the origin is not verified |
 | Completeness | Are the mandatory collections complete according to the source status? | Confirmed for `complete`, limited for `partial` |
 | Deletion authority | May the absence of an object count as a confirmed deletion? | Deliberately not confirmed for a normal file import |
 | Freshness | Does the capture fall within the permitted time window? | Confirmed if the snapshot is less than 24 hours old |
 
 The line “Freshness: As of <date>, age …, maximum allowed …” in the review
 dialog
-names the capture time, the age and the maximum permitted age.
+names the capture time, the age and the maximum permitted age. A project file
+keeps the capture time of its data state; the time at which the file was saved
+follows as “File saved on …”. A CSV and a local model state no capture time. The
+line then says “Capture time not in this file”, and freshness is **Unchecked**.
 
 Important rules:
 
@@ -1563,7 +1602,9 @@ Check:
 - tenant name and tenant ID;
 - the context label, for example `FILE DATA STATE` or `LOCAL MODEL`;
 - the save status and freshness in the header; a stale or incomplete data
-  state appears there as “Data state stale” or “Data state incomplete”;
+  state appears there as “Data state stale” or “Data state incomplete”.
+  “Not confirmed” means a complete project file, which carries no checksum, and
+  “Completeness unknown” a CSV, which does not say whether it is complete;
 - data trust and the card **Evidence quality**;
 - the metrics, for example **Unified RBAC roles and assignments**, **Data sources** and
   **Device scopes without an access group**;
@@ -1575,7 +1616,10 @@ the demo model or the previous tenant completely; the dialog then shows **Tenant
 switch without data mixing**. Data of the same tenant is updated instead, and
 objects that a partial data state does not contain are kept and marked. If the
 file lacks PIM, Entra assignment or membership data that the current data state
-has, the dialog names it and asks for a confirmation.
+has, the dialog names it and asks for a confirmation. The same applies to a file
+that is older than the current data state: the dialog names both capture times.
+Before you confirm, the dialog also shows **Groups with changed members** and how
+many people gain or lose access.
 
 After an update with a newer data state of the same tenant, **What changed?** on
 the card **Current data state** compares the new state with the previous one. It
@@ -1585,6 +1629,8 @@ members and device scopes changed. The overview offers the same comparison with
 saved version. An object that is missing in the file is **No longer observed**,
 not removed. **First captured** and **No longer captured** mean that only one of
 the two states contains this kind of data; this is no change of rights.
+**Undetermined** names a role that a person gained or lost without the data
+stating what it allows, for example a role with unknown actions.
 
 The list of findings is divided into pages of 50. The finding “Review user
 identity in the model” appears only for users with a direct assignment, not for
@@ -1665,11 +1711,25 @@ The number **Active** counts only access that applies at the evaluation time.
 Assignments that are only eligible in PIM, have ended or start later are listed
 as **Not active**. **No matching data source** means that the role contains the
 permission but is assigned only for data sources where it has no effect.
+**Only in** names the data sources if the permission applies in fewer of them
+than usual: Security Reader, for example, has “Response” only in Microsoft
+Defender for Office 365. **Documented for** says the same for Entra roles that
+also have built-in access in Defender for Cloud Apps, which the documented
+mapping does not describe. **Included in** names the stronger permission that
+contains this one.
+
+Global Administrators and Security Administrators reach every device. Every
+other Entra role counts at most as **Possible** for a device scope, because
+Microsoft requires more configuration for access to device data.
 
 Always read the box above the list. It names what can keep a person out of it:
-an assigned group without known members, a role with actions that are not mapped
-to a permission, or a data state that is partial or stale. **Assigned groups**
-shows the groups whose members all have the access.
+an assigned group without known members, a group on an access list whose members
+are not known, a role with actions that are not mapped to a permission, a role
+of which it is not known what it allows in Defender, or a data state that is
+partial or stale. **Not assessed** names Entra roles whose built-in access in
+Defender for Cloud Apps is outside the documented mapping, for example Security
+Operator; the answer stays complete for Unified RBAC. **Assigned groups** shows
+the groups whose members all have the access.
 
 ### Step 4: Device scopes
 
@@ -1728,7 +1788,9 @@ The graph helps you navigate between roles, assignments, assignment targets,
 data sources and scopes. Point at an object to trace its complete path; the
 graph opens fitted to the window, and **Fit** or the F key fits it again. Large data volumes are summarized; the navigation
 takes you to the complete, searchable specialist view. The visual limit
-shortens neither the project nor the output.
+shortens neither the project nor the JSON and XLSX files; SVG, PNG and draw.io
+contain only the drawn objects. An object shows only the scopes of its own
+assignments, even where several assignments share a data source.
 
 ### Step 7: Change plan
 
@@ -1811,6 +1873,11 @@ Under **Data import and output**, the section
 - SVG, PNG and draw.io for visualizations;
 - a local ZIP package that the application consistently labels as
   **Evidence bundle**.
+
+The Markdown, HTML and print reports begin with the source, age and status of
+the data, name the scopes of every assignment, and list the holders of Entra
+roles with active and eligible assignments apart. The XLSX file additionally
+contains every assignment target and all source notices (sheet **Data state**).
 
 The evidence bundle created in the browser contains bound project and trust
 sources, but is deliberately unsigned at first. An external Ed25519 signature
@@ -1964,8 +2031,9 @@ partial state. The exporter does not support the device path there.
 
 ### Device group CSV is rejected (`portal.csv-invalid`)
 
-The message names the data row, column and value. Common causes are a group
-name instead of a GUID in `accessGroupIds`, a file not saved as UTF-8, or a list
+The message names the column and value and, if known, the data row. Common
+causes are a group name instead of a GUID in `accessGroupIds`, the ID of a user
+instead of a group, a file not saved as UTF-8, or a list
 separator that is also the column delimiter and is not quoted. Separate
 multiple groups with `|` and, in Excel, save as “CSV UTF-8 (Comma delimited)
 (*.csv)” (chapter 12). If the file is missing, the message reads “The
@@ -2125,6 +2193,12 @@ source is partial, the effective access analysis remains limited.
 
 ### `appScopeId` or `appScopeIds` cannot be resolved
 
+The application knows the scope formats that Microsoft documents, for example
+`/DeviceGroup/10`, `/DeviceGroups/10` and `/UserGroupId/00123`, also with the
+prefix `/MicrosoftDefenderForEndpoint` or `/Mde`. It reads the name of the scope
+from `customAppScopes`. The assistant opens if this list does not contain the
+scope or if the scope type is unknown. No data source is guessed.
+
 The technical reference remains visible. In the assistant, choose whether to
 keep it as raw evidence, additionally map it to a local data source, or exclude
 it from the working copy. A mapping does not replace the raw data; it adds a
@@ -2135,7 +2209,52 @@ recorded local interpretation step.
 Open the CSV correction editor and compare the delimiter and column headings
 with the built-in CSV template (**Role and assignment template** under
 **Data import and output**). At least one data row needs a recognizable role
-name. Then select **Check changed file again**.
+name. The file also needs a column for permissions, assignments, assignment
+targets or data sources. Then select **Check changed file again**.
+
+### CSV is rejected with a line number
+
+A quotation mark is not closed, or the line has more values than the header has
+columns. Select **Show location in correction editor**, correct the line and
+select **Check changed file again**. Nothing is imported before that. A line with
+fewer columns is read, because spreadsheet programs can omit empty cells at the
+end. The review names it. If a validity or scope column is among the missing
+ones, the assignment is marked **Review required**.
+
+### CSV values were not understood
+
+The review shows them under **… points to check in this file**, with the line and
+the value. The application does not guess:
+
+- **Dates** are read as `YYYY-MM-DD`, with or without a time, or as `DD.MM.YYYY`
+  with an optional `HH:MM`. A value such as `01/02/2026` can mean two days and is
+  not used. A day without a time counts from its first to its last minute in the
+  time zone of the browser.
+- **Permissions** that are not known, or a level that a permission does not have,
+  stay at the role as unmapped actions and grant nothing.
+- **Assignments** with a value that was not understood are marked **Review
+  required**. Access views show them as **Undetermined**. Open and confirm each of
+  them; the draft cannot be saved before.
+- **Names without an ID** are matched to an existing assignment target only if
+  exactly one has this name. Otherwise, choose the target in the review. The same
+  applies to a role name that several existing roles have. If the file itself has
+  several roles with the name and an ID, a line without an ID becomes a separate
+  role, for example “SOC (without ID, line 6)”.
+- **Permission names** can be your own names. If the file has the column
+  “Permission IDs”, as the roles CSV of the application does, the IDs decide.
+  Without IDs, a name that is your own name for one permission and the Microsoft
+  name of another one is not used.
+
+A CSV does not say whether Unified RBAC is activated for a data source. Access
+views therefore show its ways as **Possible** and name the data sources. To
+record what you know, select the tenant name in the header in editing mode and
+open the tab **Data sources**.
+
+In a list, separate entries with `;`. Put an entry that contains a `;` in double
+quotes.
+
+A file that is not UTF-8 is read as Windows-1252, and the review says so. Check
+names with special characters then, or save the file as “CSV UTF-8”.
 
 ### Freshness is rejected
 

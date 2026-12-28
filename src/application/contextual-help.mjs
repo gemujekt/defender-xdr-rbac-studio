@@ -88,7 +88,7 @@ const TOPICS = {
     rows: [
       { label: "Schema", value: "Required fields, data types, and fixed size limits" },
       { label: "Semantics", value: "References, uniqueness, and consistency of content" },
-      { label: "Authenticity and integrity", value: "Cryptographic checksum (hash) and, where applicable, a signature checked against an external trust source" },
+      { label: "Authenticity and integrity", value: "Cryptographic checksum (hash) and, where applicable, a signature checked against an external trust source. A matching checksum alone does not prove who created the file" },
       { label: "Completeness", value: "Required collections and declared source status" },
       { label: "Deletion authority", value: "Whether missing objects may be treated as removed at all" },
       { label: "Timeliness", value: "Time basis, maximum age, and invalid future timestamps" }

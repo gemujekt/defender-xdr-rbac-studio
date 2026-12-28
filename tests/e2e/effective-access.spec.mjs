@@ -218,8 +218,8 @@ test("evaluates PIM at the current clock and never promotes stale or activation-
   await expect(page.locator("#dataFreshness")).toHaveAttribute("data-status", "stale");
   await expect(page.locator("#dataFreshness")).toContainText("Stale");
   await page.locator('[data-nav="graph"]').click();
-  await expect(page.locator(".graph-detail").filter({ hasText: "Permissions in the path" })).toContainText("No time-active assignment in the captured model");
-  await expect(page.locator(".graph-detail").filter({ hasText: "time-active in the model" })).toHaveCount(0);
+  await expect(page.locator(".graph-detail").filter({ hasText: "Permissions in the path" })).toContainText("No active assignment on this path in the model");
+  await expect(page.locator(".graph-detail").filter({ hasText: /\d+ (?:paths? (?:is|are) )?active in the model/u })).toHaveCount(0);
 });
 
 test("pages many access paths of one identity without dropping them from the report", async ({ page }) => {

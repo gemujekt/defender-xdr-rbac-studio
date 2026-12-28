@@ -40,6 +40,21 @@
       "retries": 0,
       "requestIds": ["request-docs-shapes-001"],
       "errors": []
+    },
+    {
+      "id": "entra-directory-docs-shapes",
+      "kind": "graph-entra",
+      "collections": ["principals"],
+      "apiVersion": "v1.0",
+      "endpoint": "/directoryObjects/getByIds",
+      "readOnly": true,
+      "status": "complete",
+      "startedAt": "2026-07-17T12:59:55.000Z",
+      "completedAt": "2026-07-17T13:00:04.000Z",
+      "pages": 1,
+      "retries": 0,
+      "requestIds": ["request-docs-shapes-002"],
+      "errors": []
     }
   ],
   "data": {
@@ -64,7 +79,50 @@
         }
       }
     ],
-    "defenderRoleAssignments": [],
+    "defenderRoleAssignments": [
+      {
+        "sourceId": "dbe9d288-fd87-41f4-b33d-b498ed207096",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "dbe9d288-fd87-41f4-b33d-b498ed207096",
+          "displayName": "Example role assignment scoped to specific domain identity",
+          "roleDefinitionId": "02cd625a-f26c-426d-8c81-931fc075205f",
+          "principalIds": [
+            "8e811502-ebda-4782-8f81-071d17f0f892",
+            "30e3492f-964c-4d73-88c6-986a53c6e2a0"
+          ],
+          "appScopeIds": ["Mdi", "/UserGroupId/00123"]
+        }
+      },
+      {
+        "sourceId": "3d8e564b-761a-4b32-8f50-63d555f7bc00",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "3d8e564b-761a-4b32-8f50-63d555f7bc00",
+          "displayName": "Example role assignment scoped to a device group",
+          "roleDefinitionId": "02cd625a-f26c-426d-8c81-931fc075205f",
+          "principalIds": ["8e811502-ebda-4782-8f81-071d17f0f892"],
+          "appScopeIds": ["/DeviceGroup/00567"]
+        }
+      },
+      {
+        "sourceId": "fad74173-3fe3-4e64-9a80-297bdad2b36e",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "fad74173-3fe3-4e64-9a80-297bdad2b36e",
+          "displayName": "Example role assignment not scoped to any workload nor scope",
+          "roleDefinitionId": "02cd625a-f26c-426d-8c81-931fc075205f",
+          "principalIds": ["8e811502-ebda-4782-8f81-071d17f0f892"],
+          "appScopeIds": ["/"]
+        }
+      }
+    ],
     "defenderCustomAppScopes": [
       {
         "sourceId": "00567",
@@ -78,13 +136,50 @@
           "description": "Example device group scope",
           "customAttributes": []
         }
+      },
+      {
+        "sourceId": "00123",
+        "sourceKind": "graph-defender",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "id": "00123",
+          "type": "UserGroupIds",
+          "displayName": "NHS.local",
+          "description": "Example identity scope",
+          "customAttributes": []
+        }
       }
     ],
     "entraRoleDefinitions": [],
     "entraRoleAssignments": [],
     "pimActiveInstances": [],
     "pimEligibleInstances": [],
-    "principals": [],
+    "principals": [
+      {
+        "sourceId": "8e811502-ebda-4782-8f81-071d17f0f892",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "@odata.type": "#microsoft.graph.group",
+          "id": "8e811502-ebda-4782-8f81-071d17f0f892",
+          "displayName": "SG-XDR-Example"
+        }
+      },
+      {
+        "sourceId": "30e3492f-964c-4d73-88c6-986a53c6e2a0",
+        "sourceKind": "graph-entra",
+        "capturedAt": "2026-07-17T13:00:00.000Z",
+        "rawRef": null,
+        "payload": {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "30e3492f-964c-4d73-88c6-986a53c6e2a0",
+          "displayName": "Example Analyst",
+          "userPrincipalName": "analyst@docs-shape.example"
+        }
+      }
+    ],
     "groupMemberships": [],
     "devices": [],
     "deviceGroupObservations": []

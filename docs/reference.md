@@ -81,7 +81,8 @@ Important variants:
   Comma, semicolon and tab are recognized as delimiters; separate multiple
   `accessGroupIds` with `|`.
 - **Sharing:** `-MinimizePersonalData` pseudonymizes user principal names, email
-  addresses and device names and shortens personal display names.
+  addresses and the names of devices and managed identities, and shortens
+  personal display names. Free text such as group names stays readable.
   `-PseudonymizationSalt` with at least 16 secret bytes produces reproducible HMAC
   pseudonyms; without a salt, the pseudonyms remain linkable across exports.
 - **Assignments without a directory object:** They do not stop the export. The

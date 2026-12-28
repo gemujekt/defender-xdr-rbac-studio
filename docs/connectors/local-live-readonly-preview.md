@@ -1,6 +1,6 @@
 # Local live read-only preview
 
-Updated: 27 December 2026
+Updated: 28 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)

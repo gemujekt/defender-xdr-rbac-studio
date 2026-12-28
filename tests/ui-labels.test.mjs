@@ -101,6 +101,13 @@ console.log("UI label tests ok");
     "The file contains more than 1,000,000 data values. That is the limit of the data import."
   );
 
+  // The correction editor is a text area, which counts a Windows line break as one character.
+  assert.deepEqual(
+    importDiagnosticPresentation({ code: "csv.column-count", phase: "file", message: "Line 3 has 1 column.", details: { line: 3 } }, { text: "a;b\r\n1;2\r\n3\r\n" }),
+    { message: "Line 3 has 1 column.", location: { line: 3, column: 1, offset: 8 } }
+  );
+  assert.equal(importDiagnosticPresentation({ code: "csv.no-rows", phase: "file", message: "The file contains no data rows." }, { text: "a" }), null);
+
   assert.equal(isUnsupportedImportDocument({ hello: "world" }), true);
   assert.equal(isUnsupportedImportDocument({ roles: [] }), false);
   assert.equal(isUnsupportedImportDocument({ kind: "defender-rbac-project" }), false);

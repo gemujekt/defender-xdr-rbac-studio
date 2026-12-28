@@ -24,6 +24,10 @@ const DIMENSION_LABELS = Object.freeze({
   freshness: "Freshness"
 });
 
+// One statement for every place that shows an unsigned file with a matching checksum.
+export const CHECKSUM_ONLY_LABEL = "Checksum matches, not signed";
+export const CHECKSUM_ONLY_SUMMARY = "The imported data are unchanged since their checksum was calculated. The origin is not verified because they are not signed.";
+
 const DIMENSION_INDEX = new Map(EVIDENCE_HEALTH_DIMENSIONS.map((dimension, index) => [dimension, index]));
 const SEVERITY_ORDER = Object.freeze({ error: 0, warning: 1, info: 2 });
 const STATUS_ORDER = Object.freeze({ pass: 0, warning: 1, unknown: 2, fail: 3 });
@@ -170,8 +174,12 @@ function assessValidationDimension(id, value) {
 function assessAuthenticity(value) {
   const signal = asSignal(value);
   const findings = normalizeFindings("authenticity", signal);
-  const verified = explicitBoolean(signal, ["verified", "authenticated", "authentic", "valid"]);
-  let status = verified === true ? "pass" : verified === false ? "fail" : "unknown";
+  const stated = explicitBoolean(signal, ["verified", "authenticated", "authentic"]);
+  // `valid` alone can mean no more than a matching checksum. Whoever changes an
+  // unsigned file can calculate the checksum again, so it proves no origin.
+  const checksumOnly = stated === null && signal?.valid === true && signal.trusted === false;
+  const verified = stated ?? (checksumOnly ? null : explicitBoolean(signal, ["valid"]));
+  let status = verified === true ? "pass" : verified === false ? "fail" : checksumOnly ? "warning" : "unknown";
 
   if (verified === false && !findings.some(finding => finding.severity === "error")) {
     findings.push(generatedFinding(
@@ -180,6 +188,8 @@ function assessAuthenticity(value) {
       "authenticity-verification-failed",
       "The origin or integrity of the evidence could not be confirmed."
     ));
+  } else if (checksumOnly) {
+    findings.push(generatedFinding("authenticity", "warning", "origin-not-verified", CHECKSUM_ONLY_SUMMARY));
   } else if (verified === null && !findings.length) {
     findings.push(generatedFinding(
       "authenticity",
@@ -189,16 +199,16 @@ function assessAuthenticity(value) {
     ));
   }
 
-  if (verified === null) status = "unknown";
   return finishDimension(
     "authenticity",
     status,
-    verified === true ? "Authenticity and integrity of the evidence are confirmed."
+    checksumOnly ? CHECKSUM_ONLY_SUMMARY : verified === true ? "Authenticity and integrity of the evidence are confirmed."
       : verified === false ? "Authenticity or integrity of the evidence is not confirmed."
         : "Authenticity and integrity of the evidence are not documented.",
     findings,
     {
       verified,
+      ...(checksumOnly ? { checksumMatches: true } : {}),
       signer: signal?.signer ?? signal?.keyId ?? null,
       algorithm: signal?.algorithm ?? null
     }

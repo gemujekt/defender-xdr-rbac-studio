@@ -3,6 +3,104 @@
 All notable changes to this project are documented in this file. The structure
 follows [Keep a Changelog]; released versions follow [Semantic Versioning].
 
+## 0.5.1 – 2026-12-28
+
+This release corrects statements that claimed more than the data show, closes
+silent data loss in the CSV import, and removes obstacles that a data state from a
+real tenant would have met. It comes from a systematic review of 0.5.0. Projects,
+versions and exported files of earlier versions remain readable. A complete run
+against a real tenant is still not confirmed.
+
+### Fixed: data from a real tenant
+
+- **Service principals:** the live view rejected a whole data state as soon as it
+  contained a service principal, because Microsoft Graph returns the empty lists
+  `keyCredentials` and `passwordCredentials` with it. Both collectors now store a
+  fixed list of eight fields for service principals, and data states that already
+  exist can be read. Real secrets are still rejected.
+- **Portal CSV of the device groups:** a data state could not be imported if an access
+  group had no exported role assignment. The exporter now reads these groups and
+  their members, and the application keeps an unknown group as a placeholder.
+- **Scopes and IDs:** application scopes are recognized in every documented
+  spelling (singular, plural, with product prefix), and object IDs are compared
+  without case and braces. Before, such objects counted as missing.
+- **`-MinimizePersonalData`** also replaces the names of managed identities and
+  removes tags and group mail nicknames. **Files that were minimized with 0.5.0 or
+  earlier can still contain names of virtual machines, notes and mail nicknames.**
+
+### Fixed: statements about access
+
+- **Who can do this?** The answer is complete only if nobody can be missing. Roles
+  whose effect in Defender is not known, access groups with unknown members,
+  unresolved scopes and data sources that are switched off are named.
+- **Where a permission applies:** both directions show the data sources in which a
+  permission has an effect. Security Reader, for example, holds **Response** only in
+  Defender for Office 365.
+- **Included permissions:** **Execute hard actions** includes the soft and query
+  actions, and **Approve hard actions** the soft approval. Views and matrix show this
+  as included.
+- **Entra roles and devices:** only Global Administrator and Security Administrator
+  reach every device. Other Entra roles are shown as possible, and so are roles that
+  are assigned for only a part of the directory.
+- **What changed?** follows the same rules. A role with an unknown effect appears as
+  not certain instead of "no change".
+- **Relationship graph:** selecting a group or assignment highlights only its own
+  scopes. Before, scopes of other assignments with the same data source were shown
+  as well. Active permissions are no longer described as inactive in time.
+
+### Fixed: age and origin of the data
+
+- **Capture time:** a project file keeps the capture time, the notices and the audit
+  log of its data state. Before, an old data state looked new after it was passed on.
+  A CSV has no capture time, and the application says so.
+- **Partial data states** say why: data are missing, the file has no checksum, or it does
+  not say whether it is complete.
+- **Origin:** a matching checksum of an unsigned file is shown as "Checksum matches,
+  not signed" and no longer as confirmed origin.
+- **Changed tenant data** always become a scenario, also after a saved version is
+  restored.
+- **Updating a data state** warns if the file is older than the current state, and
+  shows changed group memberships and the affected people before you confirm. Before,
+  it could report "0 changes".
+
+### Fixed: import
+
+- **CSV:** unknown permissions, levels, dates and columns are listed with their line
+  and kept for review instead of being dropped. Dates are read as `2026-12-31` or
+  `31.12.2026`; a date without a time now means the local day instead of midnight
+  UTC. Files with an open quotation mark are rejected with the line, files in
+  Windows-1252 are recognized.
+- **Same names:** people and roles with the same name are kept apart, and you choose
+  which existing person is meant.
+- **Merging** keeps review decisions, policy packs and group memberships.
+- **New project from a CSV** contains only the objects of the file. It no longer
+  claims that Unified RBAC is not activated; a CSV does not contain this.
+- **Assignments marked for review** can be opened and confirmed if their role comes
+  from an import. Before, such a draft could not be saved.
+- **Own names** that a project file gives to permissions are listed next to the
+  Microsoft names before the import, in the views and in the reports.
+
+### Fixed: reports and exports
+
+- **Reports** name the scopes of every assignment, the holders of Entra roles, the
+  source, age and status of the data, and objects that are no longer observed.
+- **XLSX** has the new sheets "Assignment targets", "Entra assignments" and "Data
+  state". The role CSV has the new columns "Identity scopes", "Cloud scopes", "Data
+  collections", "Observation", "Principal IDs" and "Permission IDs" at the end. The
+  import reads them, so that the CSV of a project can be read back without loss of
+  permissions, periods and scopes. Entries that contain a semicolon are quoted.
+- **Included permissions** are marked in the matrix sheet, the reports and the graph;
+  the counts still contain granted permissions only.
+- **draw.io:** crossing lines no longer stop the export.
+- **Single-file application:** a large project no longer opens with the demo data.
+- **Findings:** an expired exception counts as open again, in the overview, the work
+  list and the report.
+
+### Project
+
+- **Tests:** the content of every export is compared with the model, and the
+  independent calculation of access covers the new rules.
+
 ## 0.5.0 – 2026-12-27
 
 This release answers two questions that were open before: who holds a permission,

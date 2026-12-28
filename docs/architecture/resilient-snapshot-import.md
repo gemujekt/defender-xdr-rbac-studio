@@ -120,7 +120,8 @@ warnings and prevents them from creating deletion authority.
 
 The trust display then distinguishes:
 
-- **Original confirmed**: The content hash of the unchanged original matches.
+- **Original checksum matches, not signed**: The content hash of the unchanged
+  original matches. The origin is not verified, because the file is not signed.
 - **With repairs**: The derived working copy is semantically valid after the
   logged corrections.
 

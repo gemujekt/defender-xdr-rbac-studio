@@ -1,3 +1,6 @@
+import { APP_SCOPE_DATA_SOURCES, parseAppScope } from "./app-scope.mjs";
+import { objectIdKey } from "./object-id.mjs";
+import { entraRoleEffect, hasCloudAppsAccess, includedPermissions } from "./defender-access-rules.mjs";
 import { unknownDeviceGroupFields } from "./tenant-snapshot-project-mapping.mjs";
 
 export const EFFECTIVE_ACCESS_API_VERSION = "1.0.0";
@@ -7,7 +10,8 @@ export const EFFECTIVE_ACCESS_EFFECTS = Object.freeze([
   "modeled",
   "possible",
   "inactive",
-  "indeterminate"
+  "indeterminate",
+  "not-applicable"
 ]);
 
 export const EFFECTIVE_ACCESS_RELATIONSHIPS = Object.freeze([
@@ -20,7 +24,7 @@ const KNOWN_ACCESS_LEVELS = new Set(["read", "manage", "read-manage"]);
 const OBSERVED_PROJECT_MODES = new Set(["actual", "snapshot-readonly", "live-readonly"]);
 const DEVICE_DATA_SOURCES = new Set(["endpoint", "vulnerability"]);
 const SEVERITY_ORDER = Object.freeze({ error: 0, warning: 1, info: 2 });
-const EFFECT_ORDER = Object.freeze({ confirmed: 0, modeled: 1, possible: 2, inactive: 3, indeterminate: 4 });
+const EFFECT_ORDER = Object.freeze({ confirmed: 0, modeled: 1, possible: 2, inactive: 3, indeterminate: 4, "not-applicable": 5 });
 const DEFAULT_MAX_MEMBERSHIP_DEPTH = 32;
 const MAX_MEMBERSHIP_DEPTH = 100;
 
@@ -41,22 +45,7 @@ const SCOPE_FIELDS = Object.freeze([
 
 const EXPLICIT_DEVICE_SCOPE_FIELDS = new Set(["deviceScopes", "deviceScopeRefs"]);
 
-// Application scopes of Microsoft Graph that stand for whole data sources, and
-// the pattern of those that name a single object.
-export const APP_SCOPE_DATA_SOURCES = Object.freeze({
-  Mde: Object.freeze(["endpoint", "vulnerability"]),
-  Mdo: Object.freeze(["office"]),
-  Mdi: Object.freeze(["identity"]),
-  Mda: Object.freeze(["cloudApps"]),
-  Mdc: Object.freeze(["cloud"]),
-  SecureScoreExternal: Object.freeze(["exposure"])
-});
-const STRUCTURED_APP_SCOPES = Object.freeze([
-  [/^\/(?:(?:MicrosoftDefenderForEndpoint|Mde)\/)?DeviceGroups?\/(.+)$/iu, "device"],
-  [/^\/(?:UserGroupIds?|AdDomain|Domain|OrganizationalUnit)\/(.+)$/iu, "identity"],
-  [/^\/CloudSet\/(.+)$/iu, "cloud"],
-  [/^\/(?:DataCollection|Workspace|SentinelWorkspace)\/(.+)$/iu, "data-collection"]
-]);
+export { APP_SCOPE_DATA_SOURCES };
 
 const asRecord = value => value && typeof value === "object" && !Array.isArray(value) ? value : null;
 const identifier = value => ["string", "number"].includes(typeof value) ? String(value).trim() : "";
@@ -475,6 +464,36 @@ function membershipAdjacency(edges) {
   return adjacency;
 }
 
+/**
+ * Tells whether the data state states all members of a group. `capturedGroupIds`
+ * lists the groups whose members were captured, even if there are none. It
+ * decides for each group, whatever else is missing in the data state. Without
+ * this list, `membershipComplete` answers for every group. A direct membership
+ * of a nested group says nothing about the members of that nested group.
+ */
+function membershipKnowledge(query, principals, edges) {
+  const captured = Array.isArray(query.capturedGroupIds) ? new Set(query.capturedGroupIds.map(identifier)) : null;
+  if (!captured && query.membershipComplete !== true) return () => false;
+  const nested = new Map();
+  if (captured) {
+    const isGroup = id => principals.get(id)?.entity.type === "group" && principalDescriptor(principals.get(id)).type === "group";
+    for (const edge of edges) {
+      if (edge.relationship === "direct" && isGroup(edge.memberId)) nested.set(edge.groupId, [...(nested.get(edge.groupId) || []), edge.memberId]);
+    }
+  }
+  const known = (id, visited = new Set()) => {
+    if (visited.has(id)) return true;
+    visited.add(id);
+    const entry = principals.get(id);
+    return Boolean(entry) && entry.entity.unresolved !== true && (!captured || captured.has(id)) && (nested.get(id) || []).every(child => known(child, visited));
+  };
+  const answers = new Map();
+  return id => {
+    if (!answers.has(id)) answers.set(id, known(id));
+    return answers.get(id);
+  };
+}
+
 function resolveMemberships(selectedId, adjacency, maxDepth, add) {
   const reachable = new Map([[
     selectedId,
@@ -725,18 +744,41 @@ function assessProjectEvidence(project, asOf, add) {
   };
 }
 
+const isEntraAssignment = assignment => assignment.role.collection === "importedEntraRoles" || assignment.role.entity.source === "entra";
+
+// Whether Unified RBAC is switched on for a data source, as far as the project says so.
+function sourceActivation(project, id) {
+  const state = project.workloads?.[id];
+  if (!state || ["unknown", "unverified"].includes(state.status) || ["assignment-reference", "not-observed"].includes(state.evidence) || typeof state.active !== "boolean") return "unknown";
+  return state.active ? "active" : "inactive";
+}
+
+// A data source that is switched off takes nothing away from the other ones.
+function combineActivation(states) {
+  if (!states.length) return "unknown";
+  if (states.every(state => state === "inactive")) return "inactive";
+  return states.includes("unknown") ? "unknown" : "active";
+}
+
+// One statement for a whole way; Entra roles do not depend on the activation.
+function wayActivation(assignment, activation) {
+  return activation.size ? combineActivation([...activation.values()]) : isEntraAssignment(assignment) ? "not-applicable" : "unknown";
+}
+
 function workloadActivity(assignment, project, add) {
-  if (assignment.role.collection === "importedEntraRoles" || assignment.role.entity.source === "entra") return "not-applicable";
-  const sources = uniqueSortedStrings(Array.isArray(assignment.entity.dataSources) ? assignment.entity.dataSources : []);
-  const states = sources.map(id => project.workloads?.[id]);
-  const known = states.length > 0 && states.every(state => state && !["unknown", "unverified"].includes(state.status)
-    && !["assignment-reference", "not-observed"].includes(state.evidence) && typeof state.active === "boolean");
-  if (!known || states.some(state => !state.active)) {
+  if (isEntraAssignment(assignment)) return new Map();
+  const activation = new Map(assignmentDataSources(assignment).map(id => [id, sourceActivation(project, id)]));
+  if (!activation.size || [...activation.values()].some(state => state !== "active")) {
     add("warning", "workload-activation-unproven", `${assignment.path}/dataSources`,
       "At least one data source is not demonstrably activated. The Unified RBAC assignment alone does not prove an effect; other permission models may still grant access.");
   }
-  if (known && states.every(state => state.active === false)) return "inactive";
-  return known && states.every(state => state.active) ? "active" : "unknown";
+  return activation;
+}
+
+// A role of the catalog without permissions in this project says nothing.
+function unmappedEntraEffect(entity) {
+  const effect = entraRoleEffect(entity);
+  return effect.status === "mapped" ? { status: "unmapped", dataSources: null } : effect;
 }
 
 function actionRecords(role, add) {
@@ -790,6 +832,22 @@ function actionRecords(role, add) {
     }
   }
 
+  // Permissions that another one includes keep their origin. An Entra role has
+  // its own mapping, which already lists everything it gives.
+  if (role.collection !== "importedEntraRoles" && entity.source !== "entra") {
+    for (const item of includedPermissions(asRecord(permissions) || {})) {
+      grants.push({
+        id: stableId("grant", role.collection, role.id, item.permissionId, "included"),
+        action: item.permissionId,
+        classification: "included",
+        level: item.level,
+        impliedBy: { ...item.impliedBy },
+        onlyDataSources: item.dataSources,
+        provenance: provenance(role.collection, role.id, ["permissions", item.impliedBy.permissionId])
+      });
+    }
+  }
+
   if (entity.unknownResourceActions !== undefined && !Array.isArray(entity.unknownResourceActions)) {
     add(
       "error",
@@ -836,7 +894,11 @@ function actionRecords(role, add) {
     });
   }
 
-  if (!grants.length && !unknownActions.length) {
+  const effect = grants.length ? { status: "known", dataSources: null }
+    : unknownActions.length ? { status: "unknown-actions", dataSources: null }
+      : role.collection === "importedEntraRoles" || entity.source === "entra" ? unmappedEntraEffect(entity)
+        : { status: entity.unresolvedDefinition === true ? "unresolved" : "empty", dataSources: null };
+  if (!["known", "unknown-actions", "none"].includes(effect.status)) {
     add(
       "warning",
       "role-actions-empty",
@@ -846,7 +908,8 @@ function actionRecords(role, add) {
   }
 
   return {
-    grants: grants.sort((left, right) => compareText(left.id, right.id)),
+    effect,
+    grants: grants.sort((left, right) => compareText(left.action, right.action) || compareText(left.id, right.id)),
     unknownActions: unknownActions.sort((left, right) => compareText(left.id, right.id))
   };
 }
@@ -963,7 +1026,7 @@ function assignmentScopes(assignment, add) {
       "The Unified RBAC assignment has no explicitly named data source; an effect on target systems is not assumed."
     );
   }
-  if (!hasDataSources && assignment.role.collection === "importedEntraRoles") {
+  if (!hasDataSources && assignment.role.collection === "importedEntraRoles" && !["mapped", "none"].includes(entraRoleEffect(assignment.role.entity).status)) {
     add(
       "warning",
       "entra-workload-mapping-unresolved",
@@ -992,24 +1055,29 @@ function explicitDeviceGroupMatch(scope, deviceGroups) {
   const value = scope.value;
   const exactIds = new Set();
   const names = new Set();
+  // An application scope such as “/DeviceGroups/10” names the device group 10.
+  const addId = id => {
+    if (!id) return;
+    exactIds.add(objectIdKey(id));
+    const appScope = parseAppScope(id);
+    if (appScope.kind === "device") exactIds.add(objectIdKey(appScope.id));
+  };
   if (asRecord(value)) {
     for (const field of ["id", "scopeId", "refId", "appScopeId"]) {
-      const id = identifier(value[field]);
-      if (id) exactIds.add(id);
+      addId(identifier(value[field]));
     }
     for (const field of ["name", "label"]) {
       const name = normalizedName(value[field]);
       if (name) names.add(name);
     }
   } else {
-    const id = identifier(value);
-    if (id) exactIds.add(id);
+    addId(identifier(value));
     const name = normalizedName(value);
     if (name) names.add(name);
   }
 
   const exact = [...deviceGroups.values()].filter(entry => (
-    exactIds.has(entry.id) || exactIds.has(identifier(entry.entity.externalId))
+    exactIds.has(objectIdKey(entry.id)) || exactIds.has(objectIdKey(entry.entity.externalId))
   ));
   if (exact.length) return { matches: exact, matchedBy: "stable-id" };
   const byName = [...deviceGroups.values()].filter(entry => names.has(normalizedName(entry.entity.name)));
@@ -1022,15 +1090,16 @@ function scopeSubjects(scope, names, deviceGroups) {
   const raw = scopeIdentity(scope.value);
   if (scope.field === "includeFutureSources") return [{ key: "future-data-source", kind: "future-data-source" }];
   if (scope.field === "dataSources") return [{ key: `data-source\u0000${raw}`, kind: "data-source", id: raw }];
-  if (raw === "/") return [{ key: "tenant", kind: "tenant" }];
-  if (Object.hasOwn(APP_SCOPE_DATA_SOURCES, raw) && ["app", "scope", "workload"].includes(scope.kind)) {
-    return APP_SCOPE_DATA_SOURCES[raw].map(id => ({ key: `data-source\u0000${id}`, kind: "data-source", id }));
+  const appScope = parseAppScope(raw);
+  if (appScope.kind === "all") return [{ key: "tenant", kind: "tenant" }];
+  if (appScope.kind === "workload" && ["app", "scope", "workload"].includes(scope.kind)) {
+    return appScope.dataSources.map(id => ({ key: `data-source\u0000${id}`, kind: "data-source", id }));
   }
-  const structured = STRUCTURED_APP_SCOPES.map(([pattern, kind]) => ({ kind, id: pattern.exec(raw)?.[1] })).find(item => item.id);
-  const kind = structured?.kind ?? ({ sentinel: "data-collection", workload: "app" }[scope.kind] ?? scope.kind);
+  const recordedKind = appScope.id && appScope.kind !== "workload" ? appScope.kind : scope.kind;
+  const kind = { sentinel: "data-collection", workload: "app" }[recordedKind] ?? recordedKind;
   const name = names.get(raw) ?? raw;
   if (kind === "device") {
-    const { matches } = explicitDeviceGroupMatch({ value: { id: structured?.id ?? raw, refId: raw, label: name } }, deviceGroups);
+    const { matches } = explicitDeviceGroupMatch({ value: { id: raw, label: name } }, deviceGroups);
     if (matches.length === 1) return [{ key: `device\u0000${matches[0].id}`, kind, id: matches[0].id, name: identifier(matches[0].entity.name) || matches[0].id }];
   }
   return [{ key: `${kind}\u0000${normalizedName(name)}`, kind, name }];
@@ -1057,6 +1126,30 @@ function distinctScopes(scopes, deviceGroups) {
     }
   }
   return [...distinct.values()].sort((left, right) => compareText(left.key, right.key));
+}
+
+// Device scopes for which the data state does not say who is on the access list,
+// or who belongs to the groups in `groupIds` on it. The same for every way.
+function unclearDeviceGroups(deviceGroups, membershipKnown) {
+  const result = [];
+  for (const entry of deviceGroups.values()) {
+    const list = deviceAccessList(entry.entity), groupIds = (list || []).filter(id => !membershipKnown(id));
+    if (!list || groupIds.length) result.push({ view: { id: entry.id, name: deviceGroupDescriptor(entry).name, reason: list ? "access-members-unknown" : "access-list-unknown" }, groupIds });
+  }
+  return result.sort((left, right) => left.view.name.localeCompare(right.view.name, "en") || compareText(left.view.id, right.view.id));
+}
+
+// Those of them that an assignment without a named device scope may reach.
+function undeterminedDeviceGroups(assignment, scopes, unclear, links) {
+  if (!unclear.length || isEntraAssignment(assignment) || scopes.some(scope => EXPLICIT_DEVICE_SCOPE_FIELDS.has(scope.field))
+      || !assignmentDataSources(assignment).some(id => DEVICE_DATA_SOURCES.has(id))) return [];
+  const linked = new Set(links.map(link => link.deviceGroup.id));
+  return unclear.filter(({ view }) => view.reason === "access-list-unknown" || !linked.has(view.id));
+}
+
+// The groups on the access list of a device scope, or null if the data state does not contain the list.
+function deviceAccessList(entity) {
+  return Array.isArray(entity.accessGroupIds) && !unknownDeviceGroupFields(entity).includes("accessGroupIds") ? uniqueSortedStrings(entity.accessGroupIds) : null;
 }
 
 function pathDeviceGroups({ assignment, scopes, selectedPrincipal, reachable, deviceGroups, pathIdentity, membershipComplete, add }) {
@@ -1177,15 +1270,24 @@ function pathDeviceGroups({ assignment, scopes, selectedPrincipal, reachable, de
   return unique;
 }
 
-function effectForPath(activity, projectEvidence, relationship, hasActions, activation) {
-  if (!hasActions || activity.status === "unknown") return "indeterminate";
+// `limited` is true for an Entra role that is assigned for a part of the
+// directory only. Microsoft does not document what that means in Defender.
+function effectForPath(activity, projectEvidence, relationship, activation, limited = false) {
+  if (activity.status === "unknown") return "indeterminate";
   if (activity.status === "inactive") return "inactive";
   if (activation === "inactive") return "inactive";
-  if (projectEvidence.level === "partial") return "possible";
+  if (projectEvidence.level === "partial" || limited) return "possible";
   if (projectEvidence.level === "modeled") return "modeled";
   if (activation === "unknown") return "possible";
   if (!relationship.provenanceKnown) return "possible";
   return "confirmed";
+}
+
+// The parts of the directory for which an Entra role is assigned; none means all of it.
+function limitedDirectoryScopes(assignment) {
+  if (!isEntraAssignment(assignment)) return [];
+  const { directoryScopeId, directoryScopeIds, appScopeId } = assignment.entity;
+  return uniqueSortedStrings([directoryScopeId, ...(Array.isArray(directoryScopeIds) ? directoryScopeIds : []), appScopeId]).filter(id => id !== "/");
 }
 
 // Strongest statement first. "Undetermined" comes before "inactive" because it
@@ -1193,23 +1295,71 @@ function effectForPath(activity, projectEvidence, relationship, hasActions, acti
 const ACCESS_STATUSES = Object.freeze(["confirmed", "modeled", "possible", "indeterminate", "inactive", "not-applicable"]);
 const ACCESS_STATUS_ORDER = new Map(ACCESS_STATUSES.map((status, index) => [status, index]));
 const ACTIVE_ACCESS_STATUSES = new Set(["confirmed", "modeled", "possible"]);
-const APPLICABILITY = new Set(["yes", "no", "unknown"]);
 
 // Entra roles have no list of data sources.
 const assignmentDataSources = ({ entity }) => uniqueSortedStrings(Array.isArray(entity.dataSources) ? entity.dataSources : []);
 
-/** Asks the caller whether a permission has an effect where the role is assigned. */
-function grantApplicability(callback, assignment, dataSources, permissionId) {
-  if (!callback) return "yes";
-  const value = callback({
-    permissionId,
-    role: assignment.role.entity,
-    entraRole: assignment.role.collection === "importedEntraRoles",
-    dataSources,
-    includeFutureSources: assignment.entity.includeFutureSources === true
+const CLOUD_APPS = "cloudApps";
+const LEVEL_PARTS = Object.freeze({ read: ["read"], manage: ["manage"], "read-manage": ["read", "manage"] });
+const includesManage = level => level === "manage" || level === "read-manage";
+
+/** Combines access levels: read on one way and manage on another is both. */
+export function combineAccessLevels(levels) {
+  if (levels.every(level => level === levels[0])) return LEVEL_PARTS[levels[0]] ? levels[0] : null;
+  const values = new Set(levels.flatMap(level => LEVEL_PARTS[level] || []));
+  if (values.size > 1) return "read-manage";
+  return [...values][0] ?? null;
+}
+
+/** The catalog of a query: { permissionSources(id): string[]|null, entraMapping(role): { [permissionId]: { [dataSource]: level } }|null } */
+function catalogOf(query) {
+  if (query.catalog === undefined) return null;
+  if (typeof query.catalog?.permissionSources !== "function" || typeof query.catalog?.entraMapping !== "function") throw new TypeError("catalog must have the functions permissionSources and entraMapping.");
+  return query.catalog;
+}
+
+/**
+ * Where a permission of a role really applies for one assignment: the data
+ * sources that both the permission and the assignment (or the mapping of the
+ * Entra role) name, without those that are switched off. `applies` is "no" if
+ * the assignment covers none of them and "unknown" if it does not say so.
+ *
+ * `onlySources` narrows the question, for example to the data sources with
+ * devices, and `level` "manage" leaves out data sources with read access only.
+ */
+function grantReach(grant, assignment, activation, { catalog = null, onlySources = null, level = "any" } = {}) {
+  const wanted = id => (!onlySources || onlySources.has(id)) && (!grant.onlyDataSources || grant.onlyDataSources.includes(id));
+  const own = catalog ? catalog.permissionSources(grant.action) : null, applicable = own?.filter(wanted);
+  // `available` counts the data sources in which the permission can apply at all.
+  const available = own ? own.filter(id => !onlySources || onlySources.has(id)).length : null;
+  const result = (applies, sources, { levels = {}, inactiveSources = [], state = "not-applicable" } = {}) => ({
+    applies, activation: state, level: combineAccessLevels(Object.values(levels)) ?? grant.level,
+    reach: { sources, builtInSources: [], available: applies === "yes" ? available : null, limited: applies === "yes" && sources.length > 0 && sources.length < available, inactiveSources, levels }
   });
-  if (!APPLICABILITY.has(value)) throw new TypeError("grantApplies must return “yes”, “no” or “unknown”.");
-  return value;
+  if (own && !applicable.length) return result("no", []);
+  if (isEntraAssignment(assignment)) {
+    if (!catalog) return result("yes", []);
+    const mapping = catalog.entraMapping(assignment.role.entity);
+    if (!own || !mapping) return result("unknown", []);
+    const levels = mapping[grant.action] || {}, sources = applicable.filter(id => LEVEL_PARTS[levels[id]] && (level !== "manage" || includesManage(levels[id]))).sort(compareText);
+    const answer = result(sources.length ? "yes" : "no", sources, { levels: Object.fromEntries(sources.map(id => [id, levels[id]])) });
+    // Built-in access that Microsoft documents outside the mapping. It says
+    // nothing about this permission, but “only in the mapped ones” would be false.
+    if (sources.length && applicable.includes(CLOUD_APPS) && !sources.includes(CLOUD_APPS) && hasCloudAppsAccess(assignment.role.entity, { manage: includesManage(answer.level) })) answer.reach.builtInSources = [CLOUD_APPS];
+    return answer;
+  }
+  const covered = [...activation.keys()], everywhere = combineActivation([...activation.values()]);
+  const candidates = covered.filter(id => own ? applicable.includes(id) : wanted(id));
+  if (catalog && !own) return result("unknown", [], { state: everywhere });
+  if (!candidates.length && (catalog || grant.onlyDataSources)) return result(covered.length && assignment.entity.includeFutureSources !== true ? "no" : "unknown", [], { state: everywhere });
+  const sources = candidates.filter(id => activation.get(id) !== "inactive");
+  return result("yes", sources, { levels: Object.fromEntries(sources.map(id => [id, grant.level])), inactiveSources: candidates.filter(id => activation.get(id) === "inactive"), state: combineActivation(candidates.map(id => activation.get(id))) });
+}
+
+/** All permissions of an assignment with their reach. An inclusion without effect is left out. */
+function assignmentGrants(assignment, actions, activation, options) {
+  return actions.grants.map(grant => ({ ...grant, ...grantReach(grant, assignment, activation, options) }))
+    .filter(grant => !grant.impliedBy || grant.applies !== "no");
 }
 
 function accessStatus(effect, applies) {
@@ -1237,8 +1387,10 @@ function countByStrongestStatus(entries) {
 
 const countPermissions = paths => countByStrongestStatus(paths.flatMap(path => path.grants.map(grant => [grant.action, accessStatus(grant.effect, grant.applies)])));
 
+const strongestStatus = statuses => statuses.reduce((best, status) => ACCESS_STATUS_ORDER.get(status) < ACCESS_STATUS_ORDER.get(best) ? status : best, "not-applicable");
+
 function countScopes(paths) {
-  const { notApplicable, ...counts } = countByStrongestStatus(paths.flatMap(path => path.distinctScopes.map(scope => [scope.key, path.effect])));
+  const { notApplicable, ...counts } = countByStrongestStatus(paths.flatMap(path => path.distinctScopes.map(scope => [scope.key, scope.status])));
   return counts;
 }
 
@@ -1289,14 +1441,13 @@ function conclusion(paths, evidence, membershipComplete, valid, warnings) {
  * membershipEdges use the normalized shape
  * { memberId, groupId, relationship?: "direct"|"transitive", provenance?: object|string }.
  *
- * `grantApplies` has the same meaning as for `findAccessHolders`, so that both
- * directions count the same permissions as access.
+ * `catalog` and `capturedGroupIds` have the same meaning as for
+ * `findAccessHolders`, so that both directions count the same as access.
  */
 export function exploreEffectiveAccess(project, query = {}) {
   if (!asRecord(project)) throw new TypeError("A project object is required to evaluate effective access.");
   if (!asRecord(query)) throw new TypeError("The effective access evaluation query must be an object.");
-  const { grantApplies } = query;
-  if (grantApplies !== undefined && typeof grantApplies !== "function") throw new TypeError("grantApplies must be a function.");
+  const catalog = catalogOf(query);
   const principalId = identifier(query.principalId);
   if (!principalId) throw new TypeError("The technical source field “principalId” is required to evaluate effective access.");
 
@@ -1394,7 +1545,14 @@ export function exploreEffectiveAccess(project, query = {}) {
       }
     }
   }
-  if (selectedEntry && membershipComplete !== true
+  const membershipKnown = membershipKnowledge(query, principals, membershipEdges);
+  const namedGroups = ids => [...ids].map(id => ({ id, name: principals.has(id) ? principalDescriptor(principals.get(id)).displayName : id }))
+    .sort((left, right) => left.name.localeCompare(right.name, "en") || compareText(left.id, right.id));
+  const groupsWithoutMembers = namedGroups([...groupAssignmentTargets].filter(targetId => targetId !== principalId && !membershipKnown(targetId)));
+  // Groups on access lists that decide which device scopes this identity reaches.
+  const unclear = unclearDeviceGroups(deviceGroups, membershipKnown), reachedUnclear = new Set();
+  const membershipSufficient = membershipComplete && !groupsWithoutMembers.length;
+  if (selectedEntry && !membershipSufficient
       && [...groupAssignmentTargets].some(targetId => targetId !== principalId)) {
     add(
       "warning",
@@ -1404,18 +1562,25 @@ export function exploreEffectiveAccess(project, query = {}) {
     );
   }
 
+  // What is unclear about the assignments of other identities says nothing about
+  // this one. It stays in the diagnostics, but does not question an absence.
+  const elsewhere = new Set();
+  const addElsewhere = (...values) => { const item = diagnostic(...values); rawDiagnostics.push(item); elsewhere.add(item); };
+  const targetsOf = assignment => Array.isArray(assignment.entity.principalIds) ? uniqueSortedStrings(assignment.entity.principalIds) : [];
+  const reaches = assignment => targetsOf(assignment).some(id => reachable.has(id));
+  const roleKeyOf = assignment => `${assignment.role.collection}/${assignment.role.id}`;
+  const ownRoles = new Set(assignments.filter(reaches).map(roleKeyOf));
   const actionsByRole = new Map();
   const paths = [];
   for (const assignment of assignments) {
     if (!Array.isArray(assignment.entity.principalIds)) continue;
-    const roleKey = `${assignment.role.collection}/${assignment.role.id}`;
-    if (!actionsByRole.has(roleKey)) actionsByRole.set(roleKey, actionRecords(assignment.role, add));
+    const roleKey = roleKeyOf(assignment), report = reaches(assignment) ? add : addElsewhere;
+    if (!actionsByRole.has(roleKey)) actionsByRole.set(roleKey, actionRecords(assignment.role, ownRoles.has(roleKey) ? add : addElsewhere));
     const actions = actionsByRole.get(roleKey);
-    const scopes = assignmentScopes(assignment, add);
-    const realScopes = distinctScopes(scopes, deviceGroups);
-    const activity = assignmentActivity(assignment, asOf, assignment.path, add);
-    const activation = workloadActivity(assignment, project, add);
-    for (const targetId of uniqueSortedStrings(assignment.entity.principalIds)) {
+    const scopes = assignmentScopes(assignment, report);
+    const activity = assignmentActivity(assignment, asOf, assignment.path, report);
+    const activation = workloadActivity(assignment, project, report);
+    for (const targetId of targetsOf(assignment)) {
       const proof = reachable.get(targetId);
       const targetEntry = principals.get(targetId);
       if (!proof || !targetEntry) continue;
@@ -1441,23 +1606,32 @@ export function exploreEffectiveAccess(project, query = {}) {
         membershipComplete,
         add
       });
-      const hasActions = actions.grants.length > 0;
-      const effect = effectForPath(activity, projectEvidence, relationship, hasActions, activation);
+      const undetermined = undeterminedDeviceGroups(assignment, scopes, unclear, deviceGroupLinks);
+      undetermined.forEach(entry => reachedUnclear.add(entry));
+      const directoryScopes = limitedDirectoryScopes(assignment);
+      const wayEffect = effectForPath(activity, projectEvidence, relationship, wayActivation(assignment, activation), directoryScopes.length > 0);
+      const grants = assignmentGrants(assignment, actions, activation, { catalog }).map(({ onlyDataSources, activation: grantActivation, ...grant }) => ({
+        ...grant,
+        effect: effectForPath(activity, projectEvidence, relationship, grantActivation, directoryScopes.length > 0)
+      }));
+      const effect = grants.length ? strongestStatus(grants.map(grant => accessStatus(grant.effect, grant.applies)))
+        : actions.effect.status === "none" ? "not-applicable" : wayEffect === "inactive" ? "inactive" : "indeterminate";
+      const scopeStatus = grants.length ? wayEffect : effect;
       paths.push({
         id,
         principal: selectedPrincipal,
         relationship,
         assignment: assignmentDescriptor(assignment),
         role: roleDescriptor(assignment.role),
-        grants: actions.grants.map(item => ({
-          ...item,
-          effect,
-          ...(grantApplies ? { applies: grantApplicability(grantApplies, assignment, assignmentDataSources(assignment), item.action) } : {})
-        })),
+        roleEffect: cloneValue(actions.effect),
+        dataSources: [...activation.keys()],
+        grants,
         unknownActions: actions.unknownActions.map(item => ({ ...item, effect: "indeterminate" })),
         scopes: scopes.map(cloneValue),
-        distinctScopes: realScopes.map(cloneValue),
+        distinctScopes: distinctScopes(scopes, deviceGroups).map(scope => ({ ...cloneValue(scope), status: scope.kind === "data-source" && activation.get(scope.id) === "inactive" && scopeStatus !== "not-applicable" ? "inactive" : scopeStatus })),
+        directoryScopes,
         deviceGroups: deviceGroupLinks,
+        undeterminedDeviceGroups: undetermined.map(entry => entry.view),
         activity,
         evidence: cloneValue(projectEvidence),
         effect
@@ -1470,13 +1644,10 @@ export function exploreEffectiveAccess(project, query = {}) {
   const preliminary = finishDiagnostics(rawDiagnostics);
   const valid = preliminary.counts.error === 0;
   if (!valid) {
-    for (const path of paths) {
-      if (path.effect !== "confirmed") continue;
-      path.effect = "indeterminate";
-      path.grants.forEach(grant => { grant.effect = "indeterminate"; });
-    }
+    const unconfirmed = item => { for (const field of ["effect", "status"]) if (item[field] === "confirmed") item[field] = "indeterminate"; };
+    for (const path of paths) [path, ...path.grants, ...path.distinctScopes].forEach(unconfirmed);
   }
-  const decision = conclusion(paths, projectEvidence, membershipComplete, valid, preliminary.counts.warning);
+  const decision = conclusion(paths, projectEvidence, membershipSufficient, valid, rawDiagnostics.filter(item => item.severity === "warning" && !elsewhere.has(item)).length);
   const summary = {
     pathCount: paths.length,
     directPathCount: paths.filter(path => path.relationship.kind === "direct").length,
@@ -1486,6 +1657,7 @@ export function exploreEffectiveAccess(project, query = {}) {
     possiblePathCount: paths.filter(path => path.effect === "possible").length,
     inactivePathCount: paths.filter(path => path.effect === "inactive").length,
     indeterminatePathCount: paths.filter(path => path.effect === "indeterminate").length,
+    notApplicablePathCount: paths.filter(path => path.effect === "not-applicable").length,
     permissions: countPermissions(paths),
     unknownActionCount: unknownActions.length,
     scopes: countScopes(paths),
@@ -1505,6 +1677,7 @@ export function exploreEffectiveAccess(project, query = {}) {
     },
     principal: selectedPrincipal,
     evidence: projectEvidence,
+    memberships: { complete: membershipSufficient, groupsWithoutMembers, accessGroupsWithoutMembers: namedGroups(new Set([...reachedUnclear].flatMap(entry => entry.groupIds))) },
     decision,
     summary,
     paths,
@@ -1571,6 +1744,9 @@ export function prepareAccessModel(project, query, add) {
     asOf,
     evidence,
     membershipComplete: query.membershipComplete === true,
+    membershipKnown: membershipKnowledge(query, principals, membershipEdges),
+    // Whether the data state contains members of groups at all.
+    membershipStated: query.membershipComplete === true || (query.capturedGroupIds?.length ?? 0) > 0,
     membershipEdges,
     adjacency: membershipAdjacency(membershipEdges),
     maxDepth: DEFAULT_MAX_MEMBERSHIP_DEPTH
@@ -1584,19 +1760,30 @@ export {
   accessStatus,
   ACTIVE_ACCESS_STATUSES,
   assignmentDataSources,
+  assignmentGrants,
+  catalogOf,
+  combineActivation,
   compareText,
   DEFAULT_MAX_MEMBERSHIP_DEPTH,
+  deviceAccessList,
   diagnostic,
   DEVICE_DATA_SOURCES,
+  distinctScopes,
   effectForPath,
   EXPLICIT_DEVICE_SCOPE_FIELDS,
   finishDiagnostics,
-  grantApplicability,
   identifier,
+  includesManage,
+  isEntraAssignment,
+  limitedDirectoryScopes,
+  membershipKnowledge,
   membershipProof,
   pathDeviceGroups,
   principalDescriptor,
   resolveMemberships,
   scopeIdentity,
-  stableId
+  sourceActivation,
+  stableId,
+  strongestStatus,
+  wayActivation
 };

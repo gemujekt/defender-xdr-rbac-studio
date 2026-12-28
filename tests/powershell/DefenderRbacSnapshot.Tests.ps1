@@ -1557,6 +1557,36 @@ Describe 'Personal-data minimization' {
         ConvertTo-CanonicalJson @($contact, $device) | Should -Not -Match 'petra|partner|consultant|berlin|5550100'
     }
 
+    It 'names no server, person or secret of a managed identity' {
+        $servicePrincipal = @((Read-Fixture 'fixtures/graph/directory-principals.json').value | Where-Object { $_.'@odata.type' -eq '#microsoft.graph.servicePrincipal' })[0]
+        $servicePrincipal['servicePrincipalType'] = 'ManagedIdentity'
+        $servicePrincipal['displayName'] = 'SRV-HR-MUELLER01'
+        $servicePrincipal['alternativeNames'] = @('isExplicit=False', '/subscriptions/1/resourcegroups/hr/providers/Microsoft.Compute/virtualMachines/SRV-HR-MUELLER01')
+        $servicePrincipal['notes'] = 'Contact Anna Mueller, phone +49 170 5550199'
+        $servicePrincipal['tags'] = @('Owner Anna Mueller')
+        $servicePrincipal['passwordCredentials'] = @(@{ hint = 'q8X'; secretText = $null })
+        $protected = (Protect-SnapshotPersonalData -InputObject @{ value = @($servicePrincipal) }).value[0]
+
+        @($protected.get_Keys() | Sort-Object) | Should -Be @('@odata.type', 'accountEnabled', 'appId', 'appOwnerOrganizationId', 'displayName', 'id', 'servicePrincipalType')
+        $protected.displayName | Should -Match '^device-[a-f0-9]{24}$'
+        $protected.id | Should -BeExactly '00af5dfb-85da-4b41-a677-0c6b86dd34f8'
+        (Protect-SnapshotPersonalData -InputObject $protected).displayName | Should -BeExactly $protected.displayName
+        ConvertTo-CanonicalJson $protected | Should -Not -Match '(?i)mueller|q8X|5550199'
+
+        # An application keeps its name; it is not the name of a machine.
+        $servicePrincipal['servicePrincipalType'] = 'Application'
+        (Protect-SnapshotPersonalData -InputObject $servicePrincipal).displayName | Should -BeExactly 'SRV-HR-MUELLER01'
+    }
+
+    It 'removes the mail nickname of a group together with its address' {
+        $group = @{ '@odata.type' = '#microsoft.graph.group'; id = '1'; displayName = 'HR'; mail = 'anna.mueller.team@contoso.example'; mailNickname = 'anna.mueller.team' }
+        $protected = Protect-SnapshotPersonalData -InputObject $group
+        $protected.mail | Should -Match '^person-[a-f0-9]{24}$'
+        $protected.mailNickname | Should -BeNullOrEmpty
+        { Assert-SnapshotPersonalDataMinimized -Snapshot $protected } | Should -Not -Throw
+        { Assert-SnapshotPersonalDataMinimized -Snapshot @{ mailNickname = 'anna.mueller.team' } } | Should -Throw '*direct personal-data field*'
+    }
+
     It 'replaces an address field completely: <value>' -ForEach @(
         @{ value = "o'neil@contoso.example" }
         @{ value = 'SMTP:ada.analyst@contoso.example' }
@@ -2539,11 +2569,14 @@ Describe 'Exporter end-to-end against the offline tenant double' {
         $relativeLocation = Join-Path $work 'relative-location'
         [System.IO.Directory]::CreateDirectory($relativeLocation) | Out-Null
         $commaCsv = Join-Path $work 'device-groups.csv'
-        [System.IO.File]::WriteAllText($commaCsv, "id,name,rank,remediation,rules,accessGroupIds,notes`ndg-tier0,Tier-0-Systeme,1,Semi - approval required for all folders,DeviceTag Equals Tier0,44444444-4444-4444-8444-444444444444;55555555-5555-4555-8555-555555555555,Manuell im Portal geprüft`n", [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::WriteAllText($commaCsv, "id,name,rank,remediation,rules,accessGroupIds,notes`ndg-tier0,Tier-0-Systeme,1,Semi - approval required for all folders,DeviceTag Equals Tier0,44444444-4444-4444-8444-444444444444;e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1,Manuell im Portal geprüft`n", [System.Text.UTF8Encoding]::new($false))
         $semicolonCsv = Join-Path $work 'device-groups-excel.csv'
         [System.IO.File]::WriteAllText($semicolonCsv, "id;name;rank;accessGroupIds`r`ndg-tier1;Tier-1-Server;2;44444444-4444-4444-8444-444444444444`r`n", [System.Text.UTF8Encoding]::new($true))
         $invalidCsv = Join-Path $work 'device-groups-invalid.csv'
         [System.IO.File]::WriteAllText($invalidCsv, "id,name,accessGroupIds`ndg-tier0,Tier 0,group-guid`n", [System.Text.UTF8Encoding]::new($false))
+
+        # The second access group of the CSV has no role assignment.
+        $addAccessGroup = @{ 'directory-principals.json' = @{ '"value": [' = '"value": [ { "id": "e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1", "displayName": "SG-Tier0-Access", "@odata.type": "#microsoft.graph.group" },' } }
 
         $existingFile = Join-Path $work 'existing.json'
         [System.IO.File]::WriteAllText($existingFile, 'previous data state')
@@ -2555,8 +2588,8 @@ Describe 'Exporter end-to-end against the offline tenant double' {
             @{ Name = 'effective'; OutFile = (Get-OfflineOutFile 'effective') },
             @{ Name = 'full-byot'; AnalysisProfile = 'Full'; MdeAuthentication = 'byot'; OutFile = (Get-OfflineOutFile 'full-byot') },
             @{ Name = 'full-device-code'; AnalysisProfile = 'Full'; GraphAuthentication = 'device-code'; GraphTokenScope = $extraGraphScopes; OutFile = (Get-OfflineOutFile 'full-device-code') },
-            @{ Name = 'full-minimized'; AnalysisProfile = 'Full'; MdeAuthentication = 'byot'; MinimizePersonalData = $true; PseudonymizationSalt = @(1..32); DeviceGroupCsv = $commaCsv; OutFile = (Get-OfflineOutFile 'full-minimized') },
-            @{ Name = 'csv'; AnalysisProfile = 'Core'; DeviceGroupCsv = $commaCsv; OutFile = (Get-OfflineOutFile 'csv') },
+            @{ Name = 'full-minimized'; AnalysisProfile = 'Full'; MdeAuthentication = 'byot'; MinimizePersonalData = $true; PseudonymizationSalt = @(1..32); DeviceGroupCsv = $commaCsv; FixtureReplacements = $addAccessGroup; GroupMembers = @{ 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1' = @() }; OutFile = (Get-OfflineOutFile 'full-minimized') },
+            @{ Name = 'csv'; AnalysisProfile = 'Core'; DeviceGroupCsv = $commaCsv; FixtureReplacements = $addAccessGroup; OutFile = (Get-OfflineOutFile 'csv') },
             @{ Name = 'csv-semicolon'; AnalysisProfile = 'Core'; DeviceGroupCsv = $semicolonCsv; OutFile = (Get-OfflineOutFile 'csv-semicolon') },
             @{ Name = 'csv-invalid'; AnalysisProfile = 'Core'; DeviceGroupCsv = $invalidCsv; OutFile = (Get-OfflineOutFile 'csv-invalid') },
             @{ Name = 'pim-unlicensed'; PimLicenseMissing = $true; OutFile = (Get-OfflineOutFile 'pim-unlicensed') },
@@ -2691,7 +2724,7 @@ Describe 'Exporter end-to-end against the offline tenant double' {
         $portal.rawRef | Should -BeExactly 'device-groups.csv'
         $portal.payload.name | Should -BeExactly 'Tier-0-Systeme'
         $portal.payload.remediation | Should -BeExactly 'Semi - approval required for all folders'
-        @($portal.payload.accessGroupIds) | Should -Be @('44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555')
+        @($portal.payload.accessGroupIds) | Should -Be @('44444444-4444-4444-8444-444444444444', 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1')
         (Get-OfflineOutput 'csv') | Should -Match 'Portal device groups: 1'
         @((Get-OfflineSnapshot 'csv-semicolon').data.deviceGroupObservations)[0].payload.name | Should -BeExactly 'Tier-1-Server'
     }

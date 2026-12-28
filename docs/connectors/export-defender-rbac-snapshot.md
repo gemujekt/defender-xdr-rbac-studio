@@ -1,6 +1,6 @@
 # Export a Defender RBAC snapshot
 
-Updated: 27 December 2026
+Updated: 28 December 2026
 
 Binding evidence base, assumptions, Microsoft references and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -281,6 +281,10 @@ dg-tier0,Tier 0 systems,1,Semi - approval required for all folders,DeviceTag Equ
   also recognized as list separators, but must be in quotation marks
   if they are at the same time the column delimiter. Each entry in
   `accessGroupIds` must be a GUID.
+- **Access groups:** the exporter looks up the groups in `accessGroupIds` like
+  assignment targets, and reads their members if the profile reads group members.
+  A group without a directory object is the finding `graph.principal-not-found`. A user,
+  contact, device or service principal makes the CSV invalid.
 - **All or nothing:** One invalid row discards the entire CSV. The
   source `defender-device-groups-portal` then receives the error code
   `portal.csv-invalid`; without `-AllowPartial`, no file is written.
@@ -322,14 +326,15 @@ snapshot with `status:"partial"` is produced.
 tenant and not a failed read, and need no `-AllowPartial`. The snapshot is then written with
 `status:"partial"`, without deletion authority:
 
-- `graph.principal-not-found` and `graph.principal-id-invalid`: an assignment refers to an ID for
-  which Microsoft Graph returned no directory object, or to a value that is no object ID. The
-  assignment stays in the snapshot.
+- `graph.principal-not-found` and `graph.principal-id-invalid`: an assignment, or an access list
+  from `-DeviceGroupCsv`, refers to an ID for which Microsoft Graph returned no directory object,
+  or an assignment refers to a value that is no object ID. The assignment and the access list stay
+  in the snapshot.
 - `graph.pim-license-required` in the implicit PIM part of the default profile and `Full`.
 - `graph.group-members-hidden`: Microsoft Graph returned no members for a group with hidden
   membership. The members are recorded as unknown; `Member.Read.Hidden` can make them readable.
 
-After the summary, the console lists the affected IDs with their assignments and roles, at most 50 IDs with 10 assignments each:
+After the summary, the console lists the affected IDs with their assignments, roles and device groups, at most 50 IDs with 10 entries each:
 
 ```text
 [Snapshot] 1 assigned principal has no directory object. Every assignment stays in the snapshot for review.
@@ -338,6 +343,8 @@ After the summary, the console lists the affected IDs with their assignments and
   Usually the object was deleted while its assignment stayed; it is also possible that the account used for this export cannot see it.
   Such an assignment is a typical cleanup candidate. Verify it in the Microsoft Defender portal or the Microsoft Entra admin center before you remove it.
 ```
+
+If an access list of the CSV is affected as well, the first line reads “1 referenced principal has no directory object. Every assignment and access list stays in the snapshot for review.”
 
 If other errors prevent the file, the console first prints `These errors prevent the export:` with
 source, code and message, and then the final error with the same codes.
@@ -411,7 +418,7 @@ organizational structures can still be confidential.
 | `defenderRoleDefinitions` | `GET /beta/roleManagement/defender/roleDefinitions` |
 | `defenderRoleAssignments` | `GET /beta/roleManagement/defender/roleAssignments` |
 | `defenderCustomAppScopes` | `GET /beta/roleManagement/defender/customAppScopes` (according to Microsoft only in the global service) |
-| `principals` | `POST /v1.0/directoryObjects/getByIds`, batches of up to 1,000 IDs; missing IDs are additionally queried typed for users, groups and service identities, and IDs still not found once more as `directoryObjectPartnerReference` (objects of a partner organization, CSP/GDAP); objects in the response that were not requested are discarded (`graph.principal-unrequested`); also contains principals from Entra/PIM assignments |
+| `principals` | `POST /v1.0/directoryObjects/getByIds`, batches of up to 1,000 IDs; missing IDs are additionally queried typed for users, groups and service identities, and IDs still not found once more as `directoryObjectPartnerReference` (objects of a partner organization, CSP/GDAP); objects in the response that were not requested are discarded (`graph.principal-unrequested`); also contains principals from Entra/PIM assignments and the access groups from `-DeviceGroupCsv` |
 | `groupMemberships` | optional `GET /v1.0/groups/{id}/transitiveMembers` |
 | `entraRoleDefinitions` | optional (`-IncludeEntraRoles`/`-IncludePim`) `GET /v1.0/roleManagement/directory/roleDefinitions` |
 | `entraRoleAssignments` | optional (`-IncludeEntraRoles`) `GET /v1.0/roleManagement/directory/roleAssignments?$expand=roleDefinition` |
@@ -424,7 +431,9 @@ In the app's attestation contract, the Entra and PIM collections share no common
 
 The `roleDefinition` expansion is an additional safeguard. It returns the definition belonging to an assignment directly, in case the general definition list does not contain it or contains it under a different tenant-specific ID. On import, `id` and `templateId` are checked as equal stable references. The general Entra role catalog is kept in the snapshot as a source record. The application activates from it only roles with a direct, active or eligible assignment. Unassigned catalog roles therefore produce neither nodes in the production effect model nor migration tasks.
 
-`-MinimizePersonalData` additionally records `computerDnsName` for MDE devices (deterministic `device-…` pseudonym) and removes `ipAddresses`, `macAddress`, `lastIpAddress`, `lastExternalIpAddress` and `vmMetadata`. Names of directory devices become the same kind of pseudonym, and organizational contacts are treated like persons. Further device-related fields are kept, including the free text in `machineTags`; even when minimized, the device inventory remains a record that must be handled in a controlled way.
+`-MinimizePersonalData` additionally records `computerDnsName` for MDE devices (deterministic `device-…` pseudonym) and removes `ipAddresses`, `macAddress`, `lastIpAddress`, `lastExternalIpAddress` and `vmMetadata`. Names of directory devices and of managed identities become the same kind of pseudonym, because the managed identity of an Azure virtual machine has the name of the machine. Organizational contacts are treated like persons. The `tags` of service principals and the `mailNickname` of groups are removed. Further device-related fields are kept, including the free text in `machineTags`. Other free text is kept as well: names and descriptions of groups, roles, assignments, scopes and applications, and all columns of the portal CSV. A group name such as “Anna Mueller Team” therefore stays readable. Even when minimized, the snapshot remains a record that must be handled in a controlled way.
+
+**Service principals keep a fixed field list**, with and without `-MinimizePersonalData`: `@odata.type`, `id`, `appId`, `displayName`, `servicePrincipalType`, `accountEnabled`, `appOwnerOrganizationId` and `tags`. This applies to assignment targets and to group members, and it is the documented exception to the rule that unknown source fields are preserved. Microsoft Graph also returns credential metadata, Azure resource paths and free text with a service principal, which no analysis needs. The collection service keeps the same fields. The first snapshot after an update from version 0.5.0 or older therefore shows changed raw data for service principals.
 
 All collection responses follow `@odata.nextLink` without changing the cloud origin,
 the API version or the endpoint path. `request-id` is logged
@@ -461,7 +470,7 @@ in the respective `payload`. The content hash uses exactly the app contract:
 
 **Size in the application:** the exporter can write larger files than the application reads. The data import accepts at most 32 MB per file, 1,000,000 data values and 20,000 assignment targets and group members. Group members need the most space; `-AnalysisProfile Core` leaves them out, and `-IncludeEntraRoles` and `-IncludePim` add the other data of the default profile. After the export, the exporter warns if the file exceeds these limits or comes close to them.
 
-**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.5.0`. Up to version 0.4.1, it always contained `1.0.0`.
+**Version of the scripts:** `producer.release` names the version of the scripts that created the file, for example `0.5.1`. Up to version 0.4.1, it always contained `1.0.0`.
 
 The six import dimensions **Schema**, **Semantics**, **Integrity**, **Completeness**, **Deletion authority** and **Freshness** can thus be assessed independently. An unsigned file import can pass schema, semantics, integrity, completeness and freshness; deletion authority stays deliberately blocked without externally verified trust.
 
@@ -596,7 +605,7 @@ The automated counterpart is in `tests/e2e/import-trust-and-scope-pagination.spe
 
 ## Limits
 
-- `/beta/roleManagement/defender` is a changeable beta contract. The collector preserves unknown fields and technical actions, but cannot prevent API removal or permission changes.
+- `/beta/roleManagement/defender` is a changeable beta contract. The collector preserves unknown fields and technical actions, except for service principals, whose fields are limited to a fixed list. It cannot prevent API removal or permission changes.
 - There is no public API path for Defender for Endpoint device group rules and ranks. CSV data is manual portal evidence and not API authority. Without it, the application shows these values as **Not in this data state**.
 - Eligible members of a group managed with PIM for Groups are not read; they appear only while their membership is active.
 - For lack of `customAppScopes`, national clouds deliver only incomplete snapshots; the MDE path is restricted to the global commercial cloud.

@@ -214,4 +214,20 @@ const unknown = evaluateEvidenceHealth();
 assert.equal(unknown.status, "unknown");
 assert.deepEqual(unknown.counts, { pass: 0, warning: 0, fail: 0, unknown: 6 });
 
+// A matching checksum of an unsigned file is no confirmed origin.
+{
+  const authenticity = value => evaluateEvidenceHealth({ ...healthyEvidence, authenticity: value }, { now }).dimensions.find(dimension => dimension.id === "authenticity");
+  const unsigned = authenticity({ status: "pass", valid: true, trusted: false, authenticity: "unverified", verified: undefined });
+  assert.equal(unsigned.status, "warning");
+  assert.equal(unsigned.summary, "The imported data are unchanged since their checksum was calculated. The origin is not verified because they are not signed.");
+  assert.deepEqual([unsigned.metrics.verified, unsigned.metrics.checksumMatches], [null, true]);
+  assert.deepEqual(unsigned.findings.map(finding => finding.code), ["origin-not-verified"]);
+  assert.equal(evaluateEvidenceHealth({ ...healthyEvidence, authenticity: { valid: true, trusted: false } }, { now }).readyForAuthoritativeUse, false);
+
+  const signed = authenticity({ status: "pass", valid: true, trusted: true, verified: true });
+  assert.deepEqual([signed.status, Object.hasOwn(signed.metrics, "checksumMatches")], ["pass", false]);
+  assert.equal(authenticity({ valid: false, trusted: false, verified: false }).status, "fail");
+  assert.equal(authenticity(true).status, "pass", "a caller that states only the result keeps its meaning");
+}
+
 console.log("evidence health domain tests ok");

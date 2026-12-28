@@ -260,4 +260,44 @@ const canonicalSnapshot = withNodeContentHash(
   assert.equal(result.diagnostics.filter(item => item.code === "schema.type").length, manyErrors, "one error per record must not exceed the call stack");
 }
 
+// The time at which a file was saved says nothing about the age of the tenant data.
+{
+  const now = Date.parse("2026-12-28T10:31:00.000Z"), options = { maxAgeMs: 24 * 60 * 60 * 1000, now };
+  const envelope = (project, extra = {}) => ({ kind: "defender-rbac-project", envelopeVersion: 2, exportedAt: new Date(now).toISOString(), producer: { name: "Studio", release: "0.5.0", schemaVersion: "1.1.0" }, ...extra, project: { ...structuredClone(validProject), ...project } });
+  const sync = {
+    mode: "file", status: "stale", lastUpdatedAt: "2026-07-20T09:30:00.000Z", sourceName: "tenant.json",
+    trust: { integrity: { status: "pass" }, completeness: { status: "pass", complete: true, declaredStatus: "complete" }, freshness: { status: "fail", timestamp: "2026-07-20T09:31:00.000Z" } }
+  };
+  const old = await assessment.assessImportDocument(envelope({ sync }), options);
+  assert.equal(old.valid, true);
+  assert.equal(old.trust.freshness.status, "fail");
+  assert.equal(old.trust.freshness.timestamp, "2026-07-20T09:30:00.000Z");
+  assert.deepEqual(old.trust.completeness, sync.trust.completeness, "the source states whether the data are complete");
+
+  const partial = await assessment.assessImportDocument(envelope({ sync: { ...sync, trust: { ...sync.trust, completeness: { status: "fail", complete: false, declaredStatus: "partial" } } } }), options);
+  assert.equal(partial.trust.completeness.status, "fail");
+
+  for (const document of [envelope({}), envelope({ sync: { mode: "local", status: "complete", lastUpdatedAt: new Date(now).toISOString() } }), structuredClone(validProject)]) {
+    const local = await assessment.assessImportDocument(document, options);
+    assert.equal(local.trust.freshness.status, "unverified", "a local model has no capture time");
+    assert.equal(local.trust.freshness.timestamp, null);
+    assert.equal(local.trust.completeness.status, "pass");
+  }
+
+  const csv = await assessment.assessImportDocument(envelope({}, { sourceFormat: "text/csv" }), options);
+  assert.equal(csv.trust.freshness.status, "unverified");
+  assert.equal(csv.trust.freshness.timestamp, null);
+  assert.equal(csv.trust.completeness.status, "unverified", "a CSV does not say whether it is complete");
+  const again = await assessment.assessImportDocument(envelope({ sync: { mode: "local", status: "partial", lastUpdatedAt: new Date(now).toISOString(), trust: csv.trust } }), options);
+  assert.deepEqual([again.trust.freshness.status, again.trust.completeness.status], ["unverified", "unverified"], "unknown stays unknown when the project is passed on");
+  assert.equal(Object.hasOwn(again.trust.completeness, "requiredCollections"), false);
+
+  // Projects saved by 0.5.0 after a CSV or project import carry the import time.
+  const legacy = await assessment.assessImportDocument(envelope({ sync: { mode: "local", status: "partial", lastUpdatedAt: new Date(now).toISOString(), trust: { integrity: { status: "not-applicable" }, completeness: { status: "pass", complete: true, requiredCollections: ["roles"], presentCollections: ["roles"] }, freshness: { status: "pass", timestamp: new Date(now).toISOString() } } } }), options);
+  assert.deepEqual([legacy.trust.freshness.status, legacy.trust.completeness.status], ["unverified", "unverified"]);
+
+  const bundle = await assessment.assessImportDocument({ kind: "defender-rbac-graph-bundle", schemaVersion: "1.1.0", importedAt: new Date(now).toISOString(), defender: { roleDefinitions: { value: [] } } }, options);
+  assert.equal(bundle.trust.freshness.timestamp, null, "the import time of a Graph bundle is no capture time");
+}
+
 console.log("import text assessment tests ok");

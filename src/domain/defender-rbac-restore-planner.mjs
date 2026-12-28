@@ -1,3 +1,5 @@
+import { createAppScopeResolver, parseAppScope } from "./app-scope.mjs";
+
 export const DEFENDER_RBAC_RESTORE_PLANNER_API_VERSION = "1.0.0";
 
 export const DEFENDER_RBAC_RESTORE_COLLECTIONS = Object.freeze([
@@ -28,16 +30,6 @@ export const DEFENDER_RBAC_RESTORE_WRITE_CONTRACT = Object.freeze({
     payloadFields: Object.freeze(["id", "displayName", "description", "roleDefinitionId", "principalIds", "appScopeIds"])
   })
 });
-
-const KNOWN_WORKLOAD_APP_SCOPE_IDS = new Set([
-  "/",
-  "mde",
-  "mdo",
-  "mdi",
-  "mda",
-  "mdc",
-  "securescoreexternal"
-]);
 
 const RISK_RANK = Object.freeze({ none: 0, low: 1, medium: 2, high: 3, critical: 4 });
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -105,8 +97,15 @@ function assignmentPayload(entity) {
   });
 }
 
-function customScopePayload(entity) {
-  return canonical(bodyOf(entity));
+// Two assignments with the same scopes are equal, however the scopes are written.
+function sameAssignment(left, right) {
+  const comparable = payload => ({ ...payload, appScopeIds: payload.appScopeIds.map(id => parseAppScope(id).key).sort(compareText) });
+  return sameValue(comparable(left), comparable(right));
+}
+
+function appScopeResolver(snapshot) {
+  return createAppScopeResolver([...indexEntities(snapshot, "defenderCustomAppScopes")]
+    .map(([id, entity]) => ({ ...bodyOf(entity), id: bodyOf(entity).id ?? id })));
 }
 
 function unknownWriteContractFields(entity, resourceType, side) {
@@ -332,8 +331,8 @@ function planAssignmentOperations({
   backupRoles,
   currentRoles,
   roleOperations,
-  backupScopes,
-  currentScopes,
+  resolveBackupScope,
+  resolveCurrentScope,
   currentPrincipals,
   blockers
 }) {
@@ -347,7 +346,7 @@ function planAssignmentOperations({
     const desired = desiredEntity ? assignmentPayload(desiredEntity) : null;
     const desiredRoleState = roleStateForAssignment(desiredEntity, backupRoles);
     const currentRoleState = roleStateForAssignment(currentEntity, currentRoles);
-    const equal = Boolean(desiredEntity && currentEntity && sameValue(before, desired));
+    const equal = Boolean(desiredEntity && currentEntity && sameAssignment(before, desired));
     const desiredRoleId = normalizedId(desired?.roleDefinitionId);
     const roleOperation = roleOperationById.get(desiredRoleId);
     const dependencyRecreated = Boolean(equal && roleOperation && ["create", "recreate"].includes(roleOperation.action));
@@ -429,10 +428,9 @@ function planAssignmentOperations({
       }
 
       for (const appScopeId of desired?.appScopeIds || []) {
-        if (KNOWN_WORKLOAD_APP_SCOPE_IDS.has(String(appScopeId).toLocaleLowerCase("en"))) continue;
-        const normalizedScopeId = normalizedId(appScopeId);
-        const backupScope = backupScopes.get(normalizedScopeId);
-        const currentScope = currentScopes.get(normalizedScopeId);
+        if (["all", "workload"].includes(parseAppScope(appScopeId).kind)) continue;
+        const backupScope = resolveBackupScope(appScopeId).definition;
+        const currentScope = resolveCurrentScope(appScopeId).definition;
         if (!backupScope) {
           const item = createBlocker(
             "custom-app-scope-backup-evidence-missing",
@@ -464,7 +462,7 @@ function planAssignmentOperations({
           continue;
         }
         if (!backupScope) continue;
-        if (!sameValue(customScopePayload(backupScope), customScopePayload(currentScope))) {
+        if (!sameValue(backupScope, currentScope)) {
           const item = createBlocker(
             "custom-app-scope-update-unsupported",
             `The custom app scope ${appScopeId} differs from the backup; Defender documents no update writeback for it.`,
@@ -903,8 +901,6 @@ export function planDefenderRbacRestore(input = {}) {
   const currentRoles = indexEntities(currentSnapshot, "defenderRoleDefinitions");
   const backupAssignments = indexEntities(backupSnapshot, "defenderRoleAssignments");
   const currentAssignments = indexEntities(currentSnapshot, "defenderRoleAssignments");
-  const backupScopes = indexEntities(backupSnapshot, "defenderCustomAppScopes");
-  const currentScopes = indexEntities(currentSnapshot, "defenderCustomAppScopes");
   const currentPrincipals = indexEntities(currentSnapshot, "principals");
 
   const roleOperations = planRoleOperations(backupRoles, currentRoles, blockers);
@@ -914,8 +910,8 @@ export function planDefenderRbacRestore(input = {}) {
     backupRoles,
     currentRoles,
     roleOperations,
-    backupScopes,
-    currentScopes,
+    resolveBackupScope: appScopeResolver(backupSnapshot),
+    resolveCurrentScope: appScopeResolver(currentSnapshot),
     currentPrincipals,
     blockers
   });

@@ -678,4 +678,22 @@ assert.equal(tamperedCurrentPlan.restorable, false);
 assert.deepEqual(tamperedCurrentPlan.operations, []);
 assert.ok(tamperedCurrentPlan.blockers.some(blocker => blocker.code === "current-content-hash-invalid"));
 
+// Microsoft Graph documents a custom scope by type and ID and names it in the
+// assignment with the type in the singular or in the plural.
+{
+  const documentedScope = () => wrap("graph-defender", "00567", { id: "00567", type: "DeviceGroups", displayName: "TLV1" });
+  const plan = (backupSpelling, currentSpelling, currentScopes = [documentedScope()]) => verifiedPlan(
+    snapshot({ assignments: [assignment([backupSpelling])], scopes: [documentedScope()] }),
+    snapshot({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2", assignments: [assignment([currentSpelling])], scopes: currentScopes })
+  );
+  const actionOf = result => result.operations.find(operation => operation.resourceType === "role-assignment").action;
+  for (const spelling of ["/DeviceGroup/00567", "/DeviceGroups/00567", "/Mde/DeviceGroup/00567"]) {
+    const sameScope = plan("/DeviceGroup/00567", spelling);
+    assert.equal(sameScope.blockers.some(blocker => blocker.code.startsWith("custom-app-scope")), false, spelling);
+    assert.equal(actionOf(sameScope), "noop", `${spelling} names the same scope and is no drift`);
+  }
+  const otherScope = wrap("graph-defender", "00568", { id: "00568", type: "DeviceGroups", displayName: "TLV2" });
+  assert.equal(actionOf(plan("/DeviceGroup/00567", "/DeviceGroup/00568", [documentedScope(), otherScope])), "recreate");
+}
+
 console.log("Defender RBAC restore planner tests ok");

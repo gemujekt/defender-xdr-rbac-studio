@@ -58,3 +58,72 @@ export function graphRoleIntersections(model) {
   }
   return [...pairs.values()].sort((left, right) => right.nodes.length - left.nodes.length);
 }
+
+// Paths through the combined graph.
+//
+// Data sources and scopes are shared nodes, so a walk over plain edges would
+// lead from one assignment into the scopes of another one. Every edge therefore
+// lists the assignments it belongs to: `assignments: [{ id, targets? }]`. `id`
+// is the assignment node. `targets` names the assignment targets a scope from an
+// access list applies to; without it, the edge applies to every target.
+
+/** Combines two assignment lists of the same edge. An entry for all targets wins. */
+export function mergeGraphEdgeAssignments(left, right) {
+  const merged = new Map();
+  for (const { id, targets } of [...left, ...right]) {
+    const known = merged.get(id);
+    merged.set(id, !targets || (known && !known.targets) ? { id } : { id, targets: [...new Set([...(known?.targets || []), ...targets])] });
+  }
+  return [...merged.values()];
+}
+
+export const graphEdgeKey = ({ from, to }) => `${from}\u0000${to}`;
+
+// Models without the list: an edge of an assignment belongs to it, an edge
+// behind a data source to every assignment that uses the data source.
+function pathEdges(model) {
+  const nodes = new Map((model?.nodes || []).map(node => [node.id, node]));
+  const edges = (model?.edges || []).filter(edge => nodes.has(edge.from) && nodes.has(edge.to));
+  const isAssignment = id => nodes.get(id).type === "assignment";
+  return {
+    nodes,
+    edges: edges.map(edge => ({
+      ...edge,
+      assignments: edge.assignments
+        ?? (isAssignment(edge.to) ? [{ id: edge.to }]
+          : isAssignment(edge.from) ? [{ id: edge.from }]
+            : edges.filter(item => item.to === edge.from && isAssignment(item.from)).map(item => ({ id: item.from })))
+    }))
+  };
+}
+
+/**
+ * The complete path of an object: every edge of the assignments it belongs to,
+ * and no edge of another assignment. A selected assignment target, or a scope
+ * that an access list gives to single targets, limits the path to these targets.
+ */
+export function graphPath(model, nodeId) {
+  const { nodes, edges } = pathEdges(model);
+  const nodeIds = new Set([nodeId]), edgeKeys = new Set(), selected = nodes.get(nodeId);
+  if (!selected) return { nodeIds, edgeKeys, assignmentIds: new Set() };
+  let through = selected.type === "assignment" ? [{ id: nodeId }] : [];
+  for (const edge of edges) {
+    if (selected.type === "assignment" || (edge.from !== nodeId && edge.to !== nodeId)) continue;
+    through = mergeGraphEdgeAssignments(through, selected.type === "principal" ? edge.assignments.map(({ id }) => ({ id, targets: [nodeId] })) : edge.assignments);
+  }
+  const targetsOf = new Map(through.map(({ id, targets }) => [id, targets]));
+  for (const edge of edges) {
+    const onPath = edge.assignments.some(({ id, targets }) => {
+      if (!targetsOf.has(id)) return false;
+      const wanted = targetsOf.get(id);
+      if (!wanted) return true;
+      if (nodes.get(edge.to).type === "principal") return wanted.includes(edge.to);
+      return !targets || targets.some(target => wanted.includes(target));
+    });
+    if (!onPath) continue;
+    edgeKeys.add(graphEdgeKey(edge));
+    nodeIds.add(edge.from);
+    nodeIds.add(edge.to);
+  }
+  return { nodeIds, edgeKeys, assignmentIds: new Set(targetsOf.keys()) };
+}

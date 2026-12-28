@@ -81,7 +81,7 @@ test("offers diagnostics, search, download, and an in-app retry for malformed JS
 
 test("repairs an unusable CSV directly in the same self-service flow", async ({ page }) => {
   const invalidCsv = "Role Name,Permissions\n";
-  const correctedCsv = "Role Name,Permissions\nSelf Service Analyst,Read security data\n";
+  const correctedCsv = "Role Name,Permissions\nSelf Service Analyst,Security data basics (read)\n";
   await page.locator("#fileInput").setInputFiles({
     name: "role-export.csv",
     mimeType: "text/csv",

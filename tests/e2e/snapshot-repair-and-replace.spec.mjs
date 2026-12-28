@@ -86,7 +86,7 @@ test("repairs duplicate actions, resolves principal gaps in the wizard, and repl
   await expect(dialog.getByRole("heading", { name: "Review data import" })).toBeVisible();
   await expect(dialog.getByLabel("Create new local project from this file")).toBeChecked();
   await expect(dialog.getByText("With repairs", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Original confirmed", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Original checksum matches, not signed", { exact: true })).toBeVisible();
   await expect(dialog).toContainText("Local project replacement is selected");
   await expectNoHighImpactAxeViolations(page, "snapshot replacement review");
   await dialog.getByRole("button", { name: "Apply to draft" }).click();

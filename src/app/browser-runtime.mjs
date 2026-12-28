@@ -1,12 +1,15 @@
 import browserImportTrust from "./browser-import-trust.mjs";
 import { IMPORT_FILE_MAX_BYTES } from "../application/import-text-assessment.mjs";
-import { applyImportPlan } from "../application/apply-import-plan.mjs";
+import { applyImportPlan, matchResolution } from "../application/apply-import-plan.mjs";
+import { CSV_NOTE_PREFIX, csvProjectName, decodeCsvBytes, groupCsvNotices, linkCsvImport, readRoleCsv } from "../application/csv-import.mjs";
+import { joinAuditLogs, joinEvidenceVerifications, mergeFindingReviews, mergeImportEvidence, mergePolicyPacks } from "../application/import-merge.mjs";
 import { recoverTenantSnapshotAssessment } from "../application/snapshot-import-recovery.mjs";
 import {
   browserRecoveryActionAllowed,
   classifyBrowserStorageFailure,
   createBrowserRecoveryMode
 } from "../application/browser-recovery-mode.mjs";
+import { createExportRows, dataStateFacts, rowsToCsv, safeSpreadsheet } from "../application/export-rows.mjs";
 import { CONTEXTUAL_HELP_TOPICS, contextualHelpById } from "../application/contextual-help.mjs";
 import { applyEditHistoryPatch, createEditHistoryPatch, editHistoryPatchIsEmpty } from "./edit-history.mjs";
 import {
@@ -26,22 +29,29 @@ import {
 } from "../application/manual-guide.mjs";
 import { createReadOnlyBffBrowserClient } from "../application/read-only-bff-browser-client.mjs";
 import { assessSchemaCompatibility, buildImportPlan } from "../domain/import-review.mjs";
-import { buildGraphIndex, graphRelations, graphRoleIntersections, normalizeSearchText } from "../domain/graph-index.mjs";
+import { buildGraphIndex, graphEdgeKey, graphPath, graphRelations, graphRoleIntersections, mergeGraphEdgeAssignments, normalizeSearchText } from "../domain/graph-index.mjs";
+import { graphAssignmentStatus } from "../domain/graph-assignment-status.mjs";
 import { DEFENDER_GRAPH_ACTION_MAPPING, mapGraphActions } from "../domain/graph-action-mapping.mjs";
-import { evaluateEvidenceHealth } from "../domain/evidence-health.mjs";
+import { CHECKSUM_ONLY_LABEL, CHECKSUM_ONLY_SUMMARY, evaluateEvidenceHealth } from "../domain/evidence-health.mjs";
+import { hasSourceStatement, joinSourceIssues, mergeSourceStatement, sourceCaptureTime, statesOnlySaveTime } from "../domain/source-statement.mjs";
 import { evaluateNorthStarMetrics } from "../domain/north-star-metrics.mjs";
 import { validateEvidenceBundleSemantics } from "../domain/evidence-bundle.mjs";
 import {
   createSignedEvidenceVerificationReceiptId,
   signedEvidenceVerificationReceiptFingerprint
 } from "../domain/signed-evidence-bundle.mjs";
-import { APP_SCOPE_DATA_SOURCES, assessAssignmentActivity, exploreEffectiveAccess, otherDirectoryObject } from "../domain/effective-access-explorer.mjs";
+import { createAppScopeResolver, mapAssignmentAppScopes, parseAppScope } from "../domain/app-scope.mjs";
+import { objectIdKey } from "../domain/object-id.mjs";
+import { assessAssignmentActivity, exploreEffectiveAccess, otherDirectoryObject, sourceActivation } from "../domain/effective-access-explorer.mjs";
 import { findAccessHolders, roleReferences } from "../domain/access-holders.mjs";
+import { includedPermissions, includedRolePermissions } from "../domain/defender-access-rules.mjs";
 import { buildProjectChangeReport } from "../domain/project-change-report.mjs";
 import { buildScenarioDiff, compareProjectModels } from "../domain/project-scenario-diff.mjs";
 import { buildUnifiedRbacMigrationPlan } from "../domain/unified-rbac-migration-plan.mjs";
 import { validateProjectSemantics } from "../domain/project-semantics.mjs";
 import {
+  alignDirectoryReferences,
+  collectionSourceStatus,
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
   joinActiveEntraAssignments,
@@ -63,6 +73,7 @@ import {
   applyFindingReviewAction,
   assessFindingReReview,
   createFindingReview,
+  findingDecisionState,
   FindingReviewTransitionError,
   validateFindingReview
 } from "../domain/finding-review.mjs";
@@ -135,6 +146,18 @@ export const browserRuntime = Object.freeze({
   importTrust: browserImportTrust,
   importFileMaxBytes: IMPORT_FILE_MAX_BYTES,
   applyImportPlan,
+  CSV_NOTE_PREFIX,
+  csvProjectName,
+  decodeCsvBytes,
+  groupCsvNotices,
+  linkCsvImport,
+  readRoleCsv,
+  matchResolution,
+  joinAuditLogs,
+  joinEvidenceVerifications,
+  mergeFindingReviews,
+  mergeImportEvidence,
+  mergePolicyPacks,
   recoverTenantSnapshotAssessment,
   browserRecoveryActionAllowed,
   classifyBrowserStorageFailure,
@@ -142,6 +165,10 @@ export const browserRuntime = Object.freeze({
   createEditHistoryPatch,
   applyEditHistoryPatch,
   editHistoryPatchIsEmpty,
+  createExportRows,
+  dataStateFacts,
+  rowsToCsv,
+  safeSpreadsheet,
   contextualHelpTopics: CONTEXTUAL_HELP_TOPICS,
   contextualHelpById,
   uiLabels: UI_LABELS,
@@ -158,12 +185,23 @@ export const browserRuntime = Object.freeze({
   assessSchemaCompatibility,
   buildImportPlan,
   buildGraphIndex,
+  graphAssignmentStatus,
+  graphEdgeKey,
+  graphPath,
   graphRelations,
   graphRoleIntersections,
+  mergeGraphEdgeAssignments,
   graphActionMapping: DEFENDER_GRAPH_ACTION_MAPPING,
   mapGraphActions,
   normalizeSearchText,
   evaluateEvidenceHealth,
+  checksumOnlyLabel: CHECKSUM_ONLY_LABEL,
+  checksumOnlySummary: CHECKSUM_ONLY_SUMMARY,
+  hasSourceStatement,
+  joinSourceIssues,
+  mergeSourceStatement,
+  sourceCaptureTime,
+  statesOnlySaveTime,
   evaluateNorthStarMetrics,
   createEvidenceBundle: createEvidenceBundleWebCrypto,
   verifySignedEvidenceBundle,
@@ -173,16 +211,24 @@ export const browserRuntime = Object.freeze({
   signedEvidenceVerificationReceiptFingerprint,
   validateEvidenceBundleSemantics,
   evidenceBundle: evidenceBundleWebCrypto,
-  APP_SCOPE_DATA_SOURCES,
+  createAppScopeResolver,
+  mapAssignmentAppScopes,
+  parseAppScope,
+  objectIdKey,
   exploreEffectiveAccess,
   findAccessHolders,
+  includedPermissions,
+  includedRolePermissions,
   roleReferences,
   buildProjectChangeReport,
   otherDirectoryObject,
   assessAssignmentActivity,
+  sourceActivation,
   buildScenarioDiff,
   compareProjectModels,
   buildUnifiedRbacMigrationPlan,
+  alignDirectoryReferences,
+  collectionSourceStatus,
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
   joinActiveEntraAssignments,
@@ -205,6 +251,7 @@ export const browserRuntime = Object.freeze({
   validateFindingReview,
   applyFindingReviewAction,
   assessFindingReReview,
+  findingDecisionState,
   FindingReviewTransitionError,
   parseJsonRejectingDuplicateKeys,
   createReadOnlyBffClient,

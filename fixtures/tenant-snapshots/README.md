@@ -81,16 +81,21 @@ state. A semantic canonicalizer must sort set-like arrays such as
 the same semantic state hash. Raw/wire hashes may differ.
 
 Unknown properties inside a provider `payload` must be preserved in raw evidence.
+The only exception are service principals, which both collectors reduce to a fixed
+field list.
 An additive field is not a reason to discard an otherwise valid snapshot. Unknown
 resource actions are likewise preserved and surfaced for review rather than
 silently removed.
 
 `valid/microsoft-docs-defender-shapes.json` adapts the documented Defender list
-response for role definitions and the documented custom-app-scope response into
-the snapshot envelope. In particular, the Defender role example does not contain
+responses for role definitions, role assignments and custom app scopes into
+the snapshot envelope. The custom scopes carry type and ID separately
+(`"type": "DeviceGroups", "id": "00567"`), while the assignments name them as
+`/DeviceGroup/00567` and `/UserGroupId/00123`. In particular, the Defender role example does not contain
 `isBuiltIn`, so the contract treats that field as typed when present but not as a
 required wire property. The fixture contains no tenant export or production data.
 Source shapes: [Defender role definitions](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roledefinitions?view=graph-rest-beta),
+[Defender role assignments](https://learn.microsoft.com/en-us/graph/api/rbacapplicationmultiple-list-roleassignments?view=graph-rest-beta),
 [Defender custom app scopes](https://learn.microsoft.com/en-us/graph/api/unifiedrbacapplicationmultiple-list-customappscopes?view=graph-rest-beta).
 
 Every current-contract fixture contains a syntactically valid `contentHash` value.

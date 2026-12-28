@@ -195,6 +195,11 @@ export function importDiagnosticPresentation(diagnostic, { text = null } = {}) {
       location
     });
   }
+  const csvLine = code.startsWith("csv.") ? diagnostic?.details?.line : null;
+  if (Number.isSafeInteger(csvLine) && typeof text === "string") {
+    const before = text.split(/\r\n?|\n/u).slice(0, csvLine - 1);
+    return Object.freeze({ message, location: { line: csvLine, column: 1, offset: before.reduce((sum, line) => sum + line.length + 1, 0) } });
+  }
   if (code === "schema.required") {
     const field = message.match(/required property '([^']+)'/u)?.[1] || path.split("/").filter(Boolean).at(-1) || "";
     const parent = path.split("/").filter(Boolean).slice(0, -1).join("/");

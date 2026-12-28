@@ -121,6 +121,15 @@ function releasedAttributes(group, taken) {
   };
 }
 
+// Role names are unique unless the IDs of the source tell the roles apart.
+function freeRoleName(name, roles) {
+  const taken = new Set(roles.map(role => normalizedName(role?.name)));
+  for (let suffix = 1; ; suffix += 1) {
+    const free = `${name} (imported${suffix > 1 ? ` ${suffix}` : ""})`;
+    if (!taken.has(normalizedName(free))) return free;
+  }
+}
+
 function addMatch(index, key, currentIndex) {
   if (!index.has(key)) index.set(key, []);
   index.get(key).push(currentIndex);
@@ -143,6 +152,8 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
     });
     const seenIncoming = new Set();
     const matchedExisting = new Set();
+    // Records without an ID that one incoming record already took by its name.
+    const claimedByName = new Set();
 
     candidates.forEach((candidate, incomingIndex) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
@@ -179,15 +190,17 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
       const primaryMatches = [...new Set(candidateIdentity.primary.flatMap(id => byPrimary.get(id) || []))]
         .sort((left, right) => left - right);
       const sameName = primaryMatches.length ? [] : byName.get(candidateIdentity.name) || [];
-      const nameMatches = sameName.filter(index => !distinctSourceObjects(collection, existing[index], candidate));
+      const nameMatches = sameName.filter(index => !claimedByName.has(index) && !distinctSourceObjects(collection, existing[index], candidate));
 
       const matches = primaryMatches.length ? primaryMatches : nameMatches;
       const displayName = descriptor.name(candidate) || candidate.id || `${collection} ${incomingIndex + 1}`;
 
-      if (matches.length > 1) {
+      // An unresolved target is known only by a name that is not unique, so one
+      // match by name does not identify it either.
+      if (matches.length > 1 || (sameName.length && matches.length && candidate.unresolved === true)) {
         matches.forEach(index => matchedExisting.add(index));
-        entries.push({ collection, incomingIndex, currentIndex: null, status: "conflict", defaultResolution: null, displayName, reason: "multiple-matches", matchIndexes: matches });
-        issues.push({ severity: "warning", code: "multiple-matches", collection, incomingIndex, message: `${displayName} matches multiple existing records.` });
+        entries.push({ collection, incomingIndex, currentIndex: null, status: "conflict", defaultResolution: null, displayName, reason: "multiple-matches", matchIndexes: matches, ...(collection === "roles" ? { separateName: freeRoleName(displayName, [...existing, ...candidates]) } : {}) });
+        issues.push({ severity: "warning", code: "multiple-matches", collection, incomingIndex, message: `${displayName} matches ${matches.length > 1 ? "multiple existing records" : "an existing record only by its name"}.` });
         return;
       }
 
@@ -195,12 +208,15 @@ export function buildImportPlan({ current, incoming, collections = DEFAULT_COLLE
         if (sameName.length && collection !== "principals") {
           issues.push({ severity: "warning", code: "name-with-different-id", collection, incomingIndex, message: `${displayName} has the same name as an existing role but a different source ID. Both roles are kept.` });
         }
-        entries.push({ collection, incomingIndex, currentIndex: null, status: "added", defaultResolution: "incoming", displayName });
+        // Next to a role without an ID the same name would be ambiguous.
+        const separateName = collection === "roles" && sameName.some(index => claimedByName.has(index)) ? { separateName: freeRoleName(displayName, [...existing, ...candidates]) } : {};
+        entries.push({ collection, incomingIndex, currentIndex: null, status: "added", defaultResolution: "incoming", displayName, ...separateName });
         return;
       }
 
       const currentIndex = matches[0];
       matchedExisting.add(currentIndex);
+      if (!primaryMatches.length) claimedByName.add(currentIndex);
       const currentIdentity = existingIdentities[currentIndex];
       const primaryCollision = primaryMatches.length === 0
         && candidateIdentity.primary.length > 0

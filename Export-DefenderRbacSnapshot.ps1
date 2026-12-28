@@ -633,8 +633,9 @@ function ConvertTo-PrincipalKey {
 
 function Write-PrincipalFindingSummary {
     # Lists the principals without a directory object together with the
-    # assignments that reference them. All names come from the collected
-    # payloads, which -MinimizePersonalData has already pseudonymized.
+    # assignments and device-group access lists that reference them. All names
+    # come from the collected payloads, which -MinimizePersonalData has already
+    # pseudonymized.
     param(
         [Parameter(Mandatory)]
         [System.Collections.IDictionary] $Findings,
@@ -697,9 +698,23 @@ function Write-PrincipalFindingSummary {
         }
     }
 
+    $inAssignment = @($references.Values | Where-Object { $_.Count -gt 0 }).Count -gt 0
+    $inAccessList = $false
+    foreach ($observation in @($Data['deviceGroupObservations'])) {
+        $payload = Get-RecordPropertyValue -InputObject $observation -Name 'payload'
+        foreach ($accessGroupId in @(Get-RecordPropertyValue -InputObject $payload -Name 'accessGroupIds' | Where-Object { $_ })) {
+            if ($Findings.ContainsKey($accessGroupId)) { $inAccessList = $true }
+            if (-not $references.ContainsKey($accessGroupId)) { continue }
+            $groupName = @(@('name', 'displayName', 'id') | ForEach-Object { [string] (Get-RecordPropertyValue -InputObject $payload -Name $_) } | Where-Object { $_ })[0]
+            $references[$accessGroupId].Add(('Device group "{0}", access list' -f (ConvertTo-ConsoleText -Text $groupName)))
+        }
+    }
+
     Write-Host ''
-    $subject = if ($Findings.Count -eq 1) { '1 assigned principal has' } else { "$($Findings.Count) assigned principals have" }
-    Write-CollectorInfo -Message "$subject no directory object. Every assignment stays in the snapshot for review."
+    $kind = if ($inAccessList) { 'referenced' } else { 'assigned' }
+    $retained = if ($inAccessList) { 'assignment and access list' } else { 'assignment' }
+    $subject = if ($Findings.Count -eq 1) { "1 $kind principal has" } else { "$($Findings.Count) $kind principals have" }
+    Write-CollectorInfo -Message "$subject no directory object. Every $retained stays in the snapshot for review."
     foreach ($id in $shownIds) {
         $suffix = if ($Findings[$id] -eq 'graph.principal-id-invalid') { ' (not a valid object ID, not sent to Microsoft Graph)' } else { '' }
         Write-Host "  - $(ConvertTo-ConsoleText -Text $id)$suffix"
@@ -714,11 +729,14 @@ function Write-PrincipalFindingSummary {
     if ($Findings.Count -gt $maximumPrincipals) {
         Write-Host "  ... and $($Findings.Count - $maximumPrincipals) more; all are in sources[].errors of the file."
     }
-    Write-Host '  Usually the object was deleted while its assignment stayed; it is also possible that the account used for this export cannot see it.'
+    $remainder = @(if ($inAssignment -or -not $inAccessList) { 'assignment' }; if ($inAccessList) { 'access list entry' }) -join ' or '
+    Write-Host "  Usually the object was deleted while its $remainder stayed; it is also possible that the account used for this export cannot see it."
     if ($PartnerCheckFailureCode) {
         Write-Host "  The additional check for partner-organization objects (CSP/GDAP) was not possible ($PartnerCheckFailureCode), so a listed principal can also belong to a partner."
     }
-    Write-Host '  Such an assignment is a typical cleanup candidate. Verify it in the Microsoft Defender portal or the Microsoft Entra admin center before you remove it.'
+    if ($inAssignment) {
+        Write-Host '  Such an assignment is a typical cleanup candidate. Verify it in the Microsoft Defender portal or the Microsoft Entra admin center before you remove it.'
+    }
 }
 
 function New-GroupReadRequest {
@@ -1311,11 +1329,53 @@ try {
         Add-SnapshotSourceError -Source $entraSource -Code (Get-CollectionErrorCode -Exception $_.Exception -Fallback 'graph.organization-failed') -Message $_.Exception.Message | Out-Null
     }
 
+    # The access groups of the portal CSV are directory objects like every
+    # assignment target, so the file is read before the principals are resolved.
+    $portalSource = $null
+    $portalRows = [System.Collections.Generic.List[object]]::new()
+    if ($DeviceGroupCsv) {
+        Write-CollectorInfo -Message 'Adding manual device-group observations.'
+        $portalSource = New-SnapshotSource `
+            -Id 'defender-device-groups-portal' `
+            -Kind 'portal-evidence' `
+            -Collections @('deviceGroupObservations') `
+            -ApiVersion $null `
+            -Endpoint $null `
+            -StartedAt ([datetime]::UtcNow)
+        try {
+            $rowIndex = 0
+            foreach ($row in @(Read-BoundedDeviceGroupCsv `
+                        -Path $DeviceGroupCsv `
+                        -ExportBudget $exportBudget `
+                        -BudgetUri "$graphEndpoint/v1.0/organization")) {
+                Assert-ExportProcessingTime -Index $rowIndex -Uri "$graphEndpoint/v1.0/organization"
+                $rowIndex += 1
+                $portalRows.Add((ConvertTo-PortalDeviceGroupPayload -Row $row -RowNumber $rowIndex))
+            }
+        }
+        catch {
+            # The CSV is admitted as a whole or not at all, so an invalid row can
+            # never leave a silently truncated set of portal observations.
+            $portalRows.Clear()
+            Add-SnapshotSourceError -Source $portalSource -Code 'portal.csv-invalid' -Message $_.Exception.Message | Out-Null
+        }
+    }
+    $accessGroupIds = @(
+        foreach ($portalRow in $portalRows) {
+            Get-RecordPropertyValue -InputObject $portalRow.Payload -Name 'accessGroupIds' | Where-Object { $_ }
+        }
+    )
+
+    $assignedPrincipalKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $allPrincipalIds = @(
         @(
+            $accessGroupIds
             foreach ($assignmentCollection in @('defenderRoleAssignments', 'entraRoleAssignments', 'pimActiveInstances', 'pimEligibleInstances')) {
                 foreach ($assignment in @($data[$assignmentCollection])) {
-                    Get-AssignmentPrincipalIds -Payload (Get-RecordPropertyValue -InputObject $assignment -Name 'payload')
+                    foreach ($principalId in @(Get-AssignmentPrincipalIds -Payload (Get-RecordPropertyValue -InputObject $assignment -Name 'payload'))) {
+                        [void] $assignedPrincipalKeys.Add((ConvertTo-PrincipalKey -Id $principalId))
+                        $principalId
+                    }
                 }
             }
         ) | Sort-Object -Unique
@@ -1407,7 +1467,7 @@ try {
                         continue
                     }
                     $data.principals.Add(
-                        (New-SnapshotEntity -SourceId $id -SourceKind 'graph-entra' -CapturedAt ([datetime]::UtcNow) -Payload (Get-ProtectedPayload -Payload $payload))
+                        (New-SnapshotEntity -SourceId $id -SourceKind 'graph-entra' -CapturedAt ([datetime]::UtcNow) -Payload (Get-ProtectedPayload -Payload (ConvertTo-SnapshotDirectoryObject -Payload $payload)))
                     )
                 }
             }
@@ -1437,10 +1497,11 @@ try {
 
     foreach ($missingId in @($principalIds | Where-Object { -not $resolvedPrincipalIds.Contains($_) })) {
         if ($checkedPrincipalIds.Contains([string] $missingId)) {
+            $retained = if ($assignedPrincipalKeys.Contains([string] $missingId)) { 'The assignment is retained for review.' } else { 'The device-group access list is retained for review.' }
             $partnerCheckNote = if ($partnerCheckFailureCode -and -not $partnerCheckedIds.Contains([string] $missingId)) {
                 " The additional check for partner-organization objects was not possible ($partnerCheckFailureCode)."
             }
-            Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-not-found' -Message "Principal $missingId was checked successfully but Graph returned no directory object. The assignment is retained for review.$partnerCheckNote" | Out-Null
+            Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-not-found' -Message "Principal $missingId was checked successfully but Graph returned no directory object. $retained$partnerCheckNote" | Out-Null
             $principalFindings[[string] $missingId] = 'graph.principal-not-found'
         }
         else {
@@ -1451,6 +1512,20 @@ try {
         Add-SnapshotSourceError -Source $entraSource -Code 'graph.principal-resolution-systemic-failure' -Message "0 of $($principalIds.Count) requested principals were resolved and $principalTransportFailures request path(s) failed. This snapshot is not suitable for effective-access analysis." | Out-Null
     }
     Complete-SnapshotSource -Source $entraSource -CompletedAt ([datetime]::UtcNow) | Out-Null
+
+    if ($accessGroupIds.Count -gt 0) {
+        $accessGroupKeys = [System.Collections.Generic.HashSet[string]]::new([string[]] $accessGroupIds, [System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($principal in @($data.principals)) {
+            $id = [string] (Get-RecordPropertyValue -InputObject $principal -Name 'sourceId')
+            if (-not $accessGroupKeys.Contains($id)) { continue }
+            $payload = Get-RecordPropertyValue -InputObject $principal -Name 'payload'
+            $objectType = ([string] (Get-RecordPropertyValue -InputObject $payload -Name '@odata.type')).Split('.')[-1]
+            if ($objectType -in @('user', 'orgContact', 'device', 'servicePrincipal')) {
+                $portalRows.Clear()
+                Add-SnapshotSourceError -Source $portalSource -Code 'portal.csv-invalid' -Message "Device-group CSV, column accessGroupIds: $id is not a Microsoft Entra group ($objectType). Correct the CSV." | Out-Null
+            }
+        }
+    }
 
     $hiddenGroups = [System.Collections.Generic.List[object]]::new()
     if ($IncludeGroupMembers) {
@@ -1501,7 +1576,7 @@ try {
                         $memberTransformationIndex += 1L
                         $memberId = [string] (Get-RecordPropertyValue -InputObject $member -Name 'id')
                         if (-not $memberId) { continue }
-                        $protectedMember = Get-ProtectedPayload -Payload $member
+                        $protectedMember = Get-ProtectedPayload -Payload (ConvertTo-SnapshotDirectoryObject -Payload $member)
                         $memberIds.Add($memberId)
                         $rawMembers.Add($protectedMember)
                         if (Test-GroupPayload -Payload $protectedMember) {
@@ -1578,41 +1653,12 @@ try {
         Complete-SnapshotSource -Source $mdeSource -CompletedAt ([datetime]::UtcNow) | Out-Null
     }
 
-    $portalRowCount = 0
     if ($DeviceGroupCsv) {
-        Write-CollectorInfo -Message 'Adding manual device-group observations.'
-        $portalSource = New-SnapshotSource `
-            -Id 'defender-device-groups-portal' `
-            -Kind 'portal-evidence' `
-            -Collections @('deviceGroupObservations') `
-            -ApiVersion $null `
-            -Endpoint $null `
-            -StartedAt ([datetime]::UtcNow)
         $sources.Add($portalSource)
-        $portalEntities = [System.Collections.Generic.List[object]]::new()
-        try {
-            $rows = @(Read-BoundedDeviceGroupCsv `
-                    -Path $DeviceGroupCsv `
-                    -ExportBudget $exportBudget `
-                    -BudgetUri "$graphEndpoint/v1.0/organization")
-            $rowIndex = 0
-            foreach ($row in $rows) {
-                Assert-ExportProcessingTime -Index $rowIndex -Uri "$graphEndpoint/v1.0/organization"
-                $rowIndex += 1
-                $converted = ConvertTo-PortalDeviceGroupPayload -Row $row -RowNumber $rowIndex
-                $portalEntities.Add(
-                    (New-SnapshotEntity -SourceId $converted.SourceId -SourceKind 'portal-evidence' -CapturedAt ([datetime]::UtcNow) -RawRef ([System.IO.Path]::GetFileName($DeviceGroupCsv)) -Payload (Get-ProtectedPayload -Payload $converted.Payload))
-                )
-            }
-            # The CSV is admitted as a whole or not at all, so an invalid row can
-            # never leave a silently truncated set of portal observations.
-            foreach ($entity in $portalEntities) {
-                $data.deviceGroupObservations.Add($entity)
-            }
-            $portalRowCount = $portalEntities.Count
-        }
-        catch {
-            Add-SnapshotSourceError -Source $portalSource -Code 'portal.csv-invalid' -Message $_.Exception.Message | Out-Null
+        foreach ($portalRow in $portalRows) {
+            $data.deviceGroupObservations.Add(
+                (New-SnapshotEntity -SourceId $portalRow.SourceId -SourceKind 'portal-evidence' -CapturedAt ([datetime]::UtcNow) -RawRef ([System.IO.Path]::GetFileName($DeviceGroupCsv)) -Payload (Get-ProtectedPayload -Payload $portalRow.Payload))
+            )
         }
         Complete-SnapshotSource -Source $portalSource -CompletedAt ([datetime]::UtcNow) | Out-Null
     }
@@ -1718,7 +1764,7 @@ try {
         Write-Host "  MDE: $(@($data.devices).Count) devices, $mdeObservationCount observed device groups"
     }
     if ($DeviceGroupCsv) {
-        Write-Host "  Portal device groups: $portalRowCount"
+        Write-Host "  Portal device groups: $($portalRows.Count)"
     }
     Write-Host "  Status: $($snapshot.status)"
     $incompleteSources = @($snapshot.sources | Where-Object { $_.status -ne 'complete' } | ForEach-Object { "$($_.id)=$($_.status)" })

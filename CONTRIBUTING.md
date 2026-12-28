@@ -60,7 +60,7 @@ Browser domain logic is bundled through `src/app/browser-runtime.mjs`. Schema va
 
 - No tenant write permission in the live read-only connector.
 - No tokens, secrets or certificates in the browser or repository.
-- Preserve unknown Microsoft actions and raw source payloads losslessly.
+- Preserve unknown Microsoft actions and raw source payloads losslessly. Service principals are the documented exception: they keep a fixed field list.
 - Always stop snapshot schema errors before the semantic check; only complete, semantically valid runs that match the versioned source contract may be authoritative.
 - Accept signed snapshots only against externally held public keys; never store private keys, secrets or certificates in the browser, fixtures or repository.
 - Treat tenant drift and contract drift separately; apply set semantics only to arrays known exactly by collection and pointer, do not silently reorder unknown provider arrays, and never use partial runs as proof of deletion.

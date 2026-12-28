@@ -28,7 +28,7 @@ not guarantees:
 
 ## Supported versions
 
-Only the current release state (currently the 0.4.x line) receives security fixes.
+Only the current release state (currently the 0.5.x line) receives security fixes.
 Older versions are not backported; upgrading to the current version is the intended
 path.
 

@@ -1,6 +1,6 @@
 # Build, deployment and release contract
 
-Updated: 27 December 2026, version `0.5.0`
+Updated: 28 December 2026, version `0.5.1`
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -459,8 +459,7 @@ fail-closed, and passes. The [owner decision record](product/community-release-o
 lists the decisions, their file assignment and the GitHub repository settings
 they depend on. The current pipeline produces hashes, SBOM and
 third-party notices, but not yet a cryptographic publisher signature or
-provenance attestation. The workflow has been statically verified locally; its first run on GitHub
-is still open.
+provenance attestation. The workflow has built and published every release since 0.4.0.
 
 ## Verification, update and rollback
 

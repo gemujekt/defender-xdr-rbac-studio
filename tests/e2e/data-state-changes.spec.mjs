@@ -64,7 +64,7 @@ test("shows after an import who gained or lost access and why", async ({ page })
   await expect(person).toContainText("More and less access");
   await expect(person.locator('[data-change-direction="lost"]')).toContainText("Response (Manage)");
   await expect(person.locator('[data-change-direction="lost"]')).toContainText("No longer a member of the group “NW-SG-XDR-Tier0-Response”");
-  await expect(person.locator('[data-change-direction="no-longer-eligible"]')).toContainText("Authorization (Manage)");
+  await expect(person.locator('[data-change-direction="no-longer-eligible"]')).toContainText("Authorization (Read and manage)");
   await expect(entry(page, "people", "Mara Hoffmann")).toHaveCount(0);
   // Groups without known members stand for themselves.
   await expect(entry(page, "people", "NW-SG-XDR-SOC-Level1")).toContainText("Added to the assignment “Response, production”");
@@ -113,6 +113,59 @@ test("a PIM activation that ended between two exports is no longer active", asyn
   const group = entry(page, "people", "NW-SG-XDR-RBAC administration");
   await expect(group.locator('[data-change-direction="deactivated"]')).toContainText("The assignment “Activated” has ended, role “Security Administrator”");
   await expect(group).toContainText("Less access");
+});
+
+test("a new role with an unknown effect affects the person, not certain in which way", async ({ page }) => {
+  await importSnapshot(page, extended);
+  await importSnapshot(page, await nextExport(data => {
+    const mara = "42000000-0000-4000-8000-000000000001", add = (collection, payload) => data[collection].push({ ...data[collection][0], sourceId: payload.id, payload });
+    const cloudApps = "892c5842-a9a6-463a-8041-72aa08ca3cf6", billing = "b0f54661-2d74-4c50-afa3-1ec803f12efe";
+    [[cloudApps, "Cloud App Security Administrator"], [billing, "Billing Administrator"]].forEach(([id, displayName], index) => {
+      add("entraRoleDefinitions", { id, templateId: id, displayName, description: "", isBuiltIn: true, rolePermissions: [{ allowedResourceActions: [] }] });
+      add("entraRoleAssignments", { id: `71000000-0000-4000-8000-00000000002${index}`, roleDefinitionId: id, principalId: index ? jonas : mara, directoryScopeId: "/", appScopeId: null });
+    });
+  }));
+  await page.goto(`${appUrl}#/overview`);
+  await expect(page.locator("[data-data-state-changes]")).toContainText("1 person or group affected: 1 not certain");
+  await page.locator("[data-data-state-changes]").getByRole("button", { name: "Show changes" }).click();
+  const person = entry(page, "people", "Mara Hoffmann");
+  await expect(person).toContainText("Not certain");
+  await expect(person.locator('[data-change-direction="undetermined"]')).toContainText("Role “Cloud App Security Administrator”: it is not known what this role allows in Defender");
+  await expect(person.locator('[data-change-direction="undetermined"]')).toContainText("Why: New role “Cloud App Security Administrator”");
+  await expect(entry(page, "people", "Jonas Weber")).toHaveCount(0);
+});
+
+test("names where a new permission applies, and the part of the directory", async ({ page }) => {
+  await importSnapshot(page, extended);
+  await importSnapshot(page, await nextExport(data => {
+    data.entraRoleAssignments.push({ ...data.entraRoleAssignments[0], sourceId: "71000000-0000-4000-8000-000000000030", payload: { ...data.entraRoleAssignments[0].payload, id: "71000000-0000-4000-8000-000000000030", principalId: "42000000-0000-4000-8000-000000000001", directoryScopeId: "/administrativeUnits/1" } });
+  }));
+  await page.locator("#ioCurrentData").getByRole("button", { name: "What changed?" }).click();
+  const gained = entry(page, "people", "Mara Hoffmann").locator('[data-change-direction="gained"]');
+  await expect(gained).toContainText("Response (Manage)");
+  await expect(gained.locator(".change-item-line").filter({ hasText: /^Only in Microsoft Defender for Office 365 \(.*Response/u })).toHaveCount(1);
+  await expect(gained).toContainText("Assigned only for /administrativeUnits/1. Microsoft does not document the effect in Defender");
+});
+
+test("members that the newer file does not contain are no loss", async ({ page }) => {
+  await importSnapshot(page, extended);
+  await page.goto(`${appUrl}#/io`);
+  await page.locator("#refreshInput").setInputFiles(await nextExport(data => { data.groupMemberships = data.groupMemberships.filter(item => item.payload.groupId !== tier0); }));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Members of NW-SG-XDR-Tier0-Response: not in the new data state");
+  await expect(dialog).toContainText("Jonas Weber: not certain");
+  await dialog.locator('input[type="checkbox"]').evaluateAll(boxes => boxes.forEach(box => { if (!box.checked) box.click(); }));
+  await dialog.getByRole("button", { name: "Update data state" }).click();
+  await expect(page.locator("#toastRegion")).toContainText("members of 1 group not in the new data state");
+  await page.locator("#ioCurrentData").getByRole("button", { name: "What changed?" }).click();
+  await expect(page.locator("[data-change-limits]")).toContainText("The current state does not contain the members of 1 group: NW-SG-XDR-Tier0-Response.");
+  const person = entry(page, "people", "Jonas Weber");
+  await expect(person).toContainText("Not certain");
+  await expect(person.locator('[data-change-direction="no-longer-captured"]').first()).toContainText("Through: group “NW-SG-XDR-Tier0-Response”");
+  await expect(person.locator('[data-change-direction="lost"]')).toHaveCount(0);
+  await dialog.getByRole("tab", { name: /Roles and other objects/ }).click();
+  await expect(objectEntry(page, "NW-SG-XDR-Tier0-Response", "Group members")).toContainText("No longer captured");
+  await expect(page.locator("#change-objects-list")).not.toContainText("removed Jonas Weber");
 });
 
 test("a role that is missing in a file is no longer observed, never removed", async ({ page }) => {

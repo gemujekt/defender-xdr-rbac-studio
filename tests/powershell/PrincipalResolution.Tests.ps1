@@ -36,7 +36,39 @@ Describe 'Principals without a directory object' {
         $partnerGroup = @{ id = $partnerId; displayName = 'Contoso Partner SOC'; objectType = 'Group'; externalPartnerTenantId = '12121212-1212-4212-8212-121212121212'; '@odata.type' = '#microsoft.graph.directoryObjectPartnerReference' }
         $partnerUser = @{ id = $partnerId; displayName = 'Petra Partner'; objectType = 'User'; externalPartnerTenantId = '12121212-1212-4212-8212-121212121212'; '@odata.type' = '#microsoft.graph.directoryObjectPartnerReference' }
 
+        # A service principal as Microsoft Graph returns it, once as target of an
+        # Entra role and once as member of a group.
+        $servicePrincipal = @(([System.IO.File]::ReadAllText((Join-Path $repoRoot 'fixtures/graph/directory-principals.json')) | ConvertFrom-Json -AsHashtable).value | Where-Object { $_['@odata.type'] -eq '#microsoft.graph.servicePrincipal' })[0]
+        $memberServicePrincipal = 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1'
+        $managedIdentity = $servicePrincipal.Clone()
+        $managedIdentity['id'] = $memberServicePrincipal
+        $managedIdentity['servicePrincipalType'] = 'ManagedIdentity'
+        $managedIdentity['displayName'] = 'SRV-HR-MUELLER01'
+        $servicePrincipalRun = @{
+            AddedAssignments = @{ 'entra-role-assignments.json' = @((New-DirectoryAssignment 'entra-application' $servicePrincipal['id'])) }
+            GroupMembers = @{ $knownGroup = @($managedIdentity) }
+        }
+
+        # Access groups that only the portal CSV names. The fixture directory
+        # gets a second group for them.
+        $accessGroup = 'e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1'
+        $unknownAccessGroup = 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1'
+        $addAccessGroup = @{ 'directory-principals.json' = @{ '"value": [' = '"value": [ { "id": "' + $accessGroup + '", "displayName": "SG-Tier0-Access", "@odata.type": "#microsoft.graph.group" },' } }
+        function New-AccessGroupCsv([string] $Name, [string] $GroupIds) {
+            $path = Join-Path $work "$Name.csv"
+            [System.IO.File]::WriteAllText($path, "id,name,accessGroupIds`ndg-tier0,Tier 0 systems,$GroupIds`n", [System.Text.UTF8Encoding]::new($false))
+            return $path
+        }
+        $accessCsv = New-AccessGroupCsv 'access' "$accessGroup;$knownGroup"
+
         $scenarios = @(
+            (@{ Name = 'service-principal' } + $servicePrincipalRun),
+            (@{ Name = 'service-principal-minimized'; MinimizePersonalData = $true } + $servicePrincipalRun),
+            @{ Name = 'access-group'; DeviceGroupCsv = $accessCsv; FixtureReplacements = $addAccessGroup; GroupMembers = @{ $accessGroup = @(@{ id = $partnerId; displayName = 'Bob Builder'; userPrincipalName = 'bob.builder@contoso.example'; '@odata.type' = '#microsoft.graph.user' }) } },
+            @{ Name = 'access-group-core'; AnalysisProfile = 'Core'; DeviceGroupCsv = $accessCsv; FixtureReplacements = $addAccessGroup },
+            @{ Name = 'access-group-unknown'; DeviceGroupCsv = (New-AccessGroupCsv 'unknown' $unknownAccessGroup) },
+            @{ Name = 'access-group-user'; DeviceGroupCsv = (New-AccessGroupCsv 'user' "$knownGroup;$knownUser") },
+            @{ Name = 'access-group-user-partial'; AllowPartial = $true; DeviceGroupCsv = (New-AccessGroupCsv 'user' "$knownGroup;$knownUser") },
             @{ Name = 'none' },
             @{ Name = 'one'; MissingPrincipalIds = @($knownUser) },
             @{ Name = 'several'; MissingPrincipalIds = @($knownUser); AddedAssignments = $severalAssignments },
@@ -300,6 +332,68 @@ Describe 'Principals without a directory object' {
         $output | Should -Match 'person-[a-f0-9]{24}'
         $output | Should -Not -Match 'contoso\.example'
         $output.Contains("`e") | Should -BeFalse
+    }
+
+    It 'stores a service principal with the fixed field list as target and as member' {
+        $fields = @('@odata.type', 'accountEnabled', 'appId', 'appOwnerOrganizationId', 'displayName', 'id', 'servicePrincipalType', 'tags')
+        foreach ($name in @('service-principal', 'service-principal-minimized')) {
+            $script:principalRuns[$name].ExitCode | Should -Be 0 -Because (Get-Output $name)
+            $script:principalValidation[$name].valid | Should -BeTrue
+            $snapshot = Get-Snapshot $name
+            $snapshot.status | Should -BeExactly complete
+            $expected = @($fields | Where-Object { $name -eq 'service-principal' -or $_ -ne 'tags' })
+            foreach ($id in @($servicePrincipal['id'], $memberServicePrincipal)) {
+                $entity = @($snapshot.data.principals | Where-Object { $_.sourceId -eq $id })[0]
+                @($entity.payload.Keys | Sort-Object) | Should -Be $expected
+            }
+            $member = @($snapshot.data.groupMemberships[0].payload.members | Where-Object { $_.id -eq $memberServicePrincipal })[0]
+            @($member.Keys | Sort-Object) | Should -Be $expected
+            [System.IO.File]::ReadAllText($script:principalFiles[$name]) | Should -Not -Match 'Credentials|alternativeNames|oauth2PermissionScopes'
+        }
+        $target = @((Get-Snapshot 'service-principal').data.principals | Where-Object { $_.sourceId -eq $servicePrincipal['id'] })[0].payload
+        $target.displayName | Should -BeExactly 'My app instance in tenant'
+        @($target.tags) | Should -Be @('WindowsAzureActiveDirectoryIntegratedApp')
+        [System.IO.File]::ReadAllText($script:principalFiles['service-principal-minimized']) | Should -Not -Match 'MUELLER'
+    }
+
+    It 'resolves an access group of the portal CSV and reads its members' {
+        $script:principalRuns['access-group'].ExitCode | Should -Be 0 -Because (Get-Output 'access-group')
+        $script:principalValidation['access-group'].valid | Should -BeTrue
+        $snapshot = Get-Snapshot 'access-group'
+        $snapshot.status | Should -BeExactly complete
+        @($snapshot.data.principals | Where-Object { $_.sourceId -eq $accessGroup })[0].payload.displayName | Should -BeExactly 'SG-Tier0-Access'
+        @($snapshot.data.groupMemberships.sourceId) | Should -Be @($knownGroup, $accessGroup)
+        @(@($snapshot.data.groupMemberships | Where-Object { $_.sourceId -eq $accessGroup })[0].payload.memberIds) | Should -Be @($partnerId)
+        Get-Passes 'access-group' | Should -Be @('untyped ids=3')
+        $snapshot.sources[-1].id | Should -BeExactly 'defender-device-groups-portal'
+
+        # The Core profile reads no members, so it does not read them here either.
+        $script:principalRuns['access-group-core'].ExitCode | Should -Be 0 -Because (Get-Output 'access-group-core')
+        $core = Get-Snapshot 'access-group-core'
+        @($core.data.principals.sourceId) | Should -Contain $accessGroup
+        @($core.data.groupMemberships).Count | Should -Be 0
+        @($script:principalRuns['access-group-core'].Requests | Where-Object { $_ -match '/groups/' }).Count | Should -Be 0
+    }
+
+    It 'treats an access group without a directory object like an orphaned assignment target' {
+        Assert-WrittenPartial 'access-group-unknown'
+        $source = Get-DirectorySource 'access-group-unknown'
+        @($source.errors.code) | Should -Be @('graph.principal-not-found')
+        $source.errors[0].message | Should -Match "$unknownAccessGroup.*access list is retained for review"
+        $portal = @((Get-Snapshot 'access-group-unknown').data.deviceGroupObservations)[0].payload
+        @($portal.accessGroupIds) | Should -Be @($unknownAccessGroup)
+        $output = Get-Output 'access-group-unknown'
+        $output | Should -Match '1 referenced principal has no directory object\. Every assignment and access list stays in the snapshot for review\.'
+        $output | Should -Match "  - $unknownAccessGroup`n      Device group `"Tier 0 systems`", access list"
+        $output | Should -Match 'Usually the object was deleted while its access list entry stayed'
+        $output | Should -Not -Match 'cleanup candidate'
+    }
+
+    It 'rejects a portal CSV whose access list names a user' {
+        Assert-NoFile 'access-group-user'
+        Get-Output 'access-group-user' | Should -Match "portal\.csv-invalid: Device-group CSV, column accessGroupIds: $knownUser is not a Microsoft Entra group \(user\)"
+        Assert-WrittenPartial 'access-group-user-partial'
+        @((Get-Snapshot 'access-group-user-partial').data.deviceGroupObservations).Count | Should -Be 0
     }
 
     It 'ends with exactly one next step' {

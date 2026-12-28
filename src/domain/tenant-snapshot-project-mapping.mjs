@@ -1,3 +1,6 @@
+import { entraRoleEffect } from "./defender-access-rules.mjs";
+import { objectIdKey } from "./object-id.mjs";
+
 export const TENANT_SNAPSHOT_PROJECT_MAPPING_API_VERSION = "1.0.0";
 export const SNAPSHOT_FEATURE_READINESS_API_VERSION = "1.0.0";
 
@@ -295,12 +298,14 @@ function makeDeviceGroupNamesUnique(groups, diagnostics) {
  * Normalizes snapshot group-membership evidence into flat member→group edges
  * with provenance. Aggregated payloads (`memberIds`, `members`) and single-edge
  * payloads are both supported; the result never claims a relationship the
- * source did not declare.
+ * source did not declare. `capturedGroupIds` lists every group whose members
+ * the snapshot states, so that an empty group differs from an unknown one.
  */
 export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceName = "" } = {}) {
   const diagnostics = [];
   const edges = [];
   const seen = new Set();
+  const captured = new Set();
 
   asArray(groupMemberships).forEach((entity, index) => {
     const payload = entityPayload(entity);
@@ -322,6 +327,7 @@ export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceNam
       ...asArray(payload.members).map(member => trimmed(asRecord(member)?.id ?? member)).filter(Boolean),
       ...[payload.memberId, payload.member?.id, payload.principalId, payload.objectId].map(trimmed).filter(Boolean)
     ];
+    if (memberIds.length || Array.isArray(payload.memberIds) || Array.isArray(payload.members)) captured.add(groupId);
     if (!memberIds.length) {
       // A successfully collected empty member set is positive evidence that the
       // group currently has no transitive members. It covers the group and is
@@ -329,7 +335,7 @@ export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceNam
       return;
     }
     for (const memberId of memberIds) {
-      const identity = `${memberId}\u0000${groupId}\u0000${relationship}`;
+      const identity = `${objectIdKey(memberId)}\u0000${objectIdKey(groupId)}\u0000${relationship}`;
       if (seen.has(identity)) continue;
       seen.add(identity);
       edges.push({
@@ -350,7 +356,42 @@ export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceNam
     || left.memberId.localeCompare(right.memberId, "en")
     || left.relationship.localeCompare(right.relationship, "en")
   ));
-  return { transitiveMemberships: edges, diagnostics };
+  return { transitiveMemberships: edges, capturedGroupIds: [...captured].sort(), diagnostics };
+}
+
+/**
+ * Connects the access lists of device scopes and the group memberships with the
+ * directory objects of the same data state. IDs are compared like in the check
+ * of the data state, and every reference takes the spelling of its principal.
+ * An access group without a directory object gets a placeholder, because the
+ * access list names it and the project needs an object for every reference.
+ */
+export function alignDirectoryReferences({ principals = [], deviceGroups = [], transitiveMemberships = [] } = {}) {
+  const idByKey = new Map(), placeholders = [];
+  const register = (id, key = objectIdKey(id)) => { if (key && !idByKey.has(key)) idByKey.set(key, id); };
+  for (const principal of asArray(principals)) register(principal?.id);
+  for (const principal of asArray(principals)) register(principal?.id, objectIdKey(principal?.externalId));
+  const aligned = id => idByKey.get(objectIdKey(id)) ?? id;
+  const accessGroup = id => {
+    if (!idByKey.has(objectIdKey(id))) {
+      register(id);
+      placeholders.push({ id, externalId: id, type: "group", displayName: `Unresolved access group: ${id}`, imported: true, unresolved: true, resolutionReason: "directory-object-not-in-snapshot" });
+    }
+    return aligned(id);
+  };
+  const edges = new Map();
+  for (const edge of asArray(transitiveMemberships)) {
+    const next = { ...edge, memberId: aligned(edge.memberId), groupId: aligned(edge.groupId) };
+    const identity = `${next.memberId}\u0000${next.groupId}\u0000${next.relationship}`;
+    if (!edges.has(identity)) edges.set(identity, next);
+  }
+  return {
+    deviceGroups: asArray(deviceGroups).map(group => Array.isArray(group?.accessGroupIds)
+      ? { ...group, accessGroupIds: [...new Set(group.accessGroupIds.map(accessGroup))] }
+      : group),
+    transitiveMemberships: [...edges.values()],
+    placeholders
+  };
 }
 
 /**
@@ -362,7 +403,7 @@ export function mapSnapshotMembershipEvidence(groupMemberships = [], { sourceNam
 export function joinActiveEntraAssignments(entraAssignments = [], activePimInstances = []) {
   const records = asArray(entraAssignments).map(assignment => ({ assignment, instance: null, kind: "direct" }));
   const open = new Map(records.map(record => [trimmed(record.assignment?.id), record]).filter(([id]) => id));
-  const sameReference = (left, right) => trimmed(left).toLowerCase() === trimmed(right).toLowerCase();
+  const sameReference = (left, right) => objectIdKey(left).toLowerCase() === objectIdKey(right).toLowerCase();
   for (const instance of asArray(activePimInstances)) {
     const kind = trimmed(instance?.assignmentType).toLowerCase() === "assigned" ? "direct" : "pim-active";
     const id = [instance?.roleAssignmentOriginId, instance?.id].map(trimmed).find(candidate => {
@@ -430,9 +471,12 @@ function pimLicenseMissing(snapshot, collection) {
  * update replaces the assignments of every delivered role and all group
  * memberships as a whole. Evidence is at risk if the snapshot does not state it
  * completely and either contains fewer records or was complete before.
- * `incoming` is the snapshot in the form of the project model.
+ * `incoming` is the snapshot in the form of the project model. A project file or
+ * a loose Graph bundle does not prove that missing records ended; then every
+ * loss is listed (`sourceProvesAbsence: false`). Such a file without any group
+ * membership loses none, because the stored ones stay (mergeImportEvidence).
  */
-export function reducedEvidenceCollections({ project, incoming, snapshot } = {}) {
+export function reducedEvidenceCollections({ project, incoming, snapshot, sourceProvesAbsence = true } = {}) {
   const deliveredRoleIds = new Set(asArray(incoming?.importedEntraRoles).flatMap(roleReferences));
   const delivered = role => roleReferences(role).some(id => deliveredRoleIds.has(id));
   const stored = evidenceCounts(project, delivered), received = evidenceCounts(incoming, delivered);
@@ -441,9 +485,10 @@ export function reducedEvidenceCollections({ project, incoming, snapshot } = {})
   const observedIds = new Set(asArray(incoming?.deviceGroups).filter(group => group?.evidenceKind === DEVICE_EVIDENCE_KINDS.OBSERVATION).map(group => group.id));
   const lostPortalSettings = portalGroups(project?.deviceGroups).filter(group => observedIds.has(group.id)).length;
   return [...Object.entries(stored)
-    .map(([collection, count]) => ({ collection, label: EVIDENCE_COLLECTION_LABELS[collection], count, status: collectionSourceStatus(snapshot, collection) }))
-    .filter(item => item.count > 0 && item.status !== "complete"
-      && (received[item.collection] < item.count || collectionSourceStatus(previous, item.collection) === "complete")),
+    .map(([collection, count]) => ({ collection, label: EVIDENCE_COLLECTION_LABELS[collection], count, received: received[collection], status: sourceProvesAbsence ? collectionSourceStatus(snapshot, collection) : received[collection] ? "fewer" : "missing" }))
+    .filter(item => item.count > 0 && (sourceProvesAbsence
+      ? item.status !== "complete" && (item.received < item.count || collectionSourceStatus(previous, item.collection) === "complete")
+      : item.received < item.count && (item.received > 0 || item.collection !== "groupMemberships"))),
   ...(lostPortalSettings ? [{ collection: "deviceGroupObservations", label: PORTAL_SETTINGS_LABEL, count: lostPortalSettings, status: "missing" }] : [])];
 }
 
@@ -537,7 +582,9 @@ export function evaluateSnapshotFeatureReadiness({
   const rawActions = allRoles.flatMap(role => asArray(role?.rawResourceActions));
   const unknownActions = allRoles.flatMap(role => asArray(role?.unknownResourceActions));
   const unresolvedRoleDefinitions = allRoles.filter(role => role?.unresolvedDefinition === true);
-  const rolesWithoutPermissions = allRoles.filter(role => Object.keys(asRecord(role?.permissions) || {}).length === 0);
+  // Built-in Entra roles without an effect in Defender have nothing to map.
+  const withoutEffect = new Set(safeEntraRoles.filter(role => entraRoleEffect(role).status === "none"));
+  const rolesWithoutPermissions = allRoles.filter(role => Object.keys(asRecord(role?.permissions) || {}).length === 0 && !withoutEffect.has(role));
   const safePrincipals = asArray(principals);
   const unresolvedPrincipals = safePrincipals.filter(principal => principal?.unresolved === true);
   const principalIds = new Set(safePrincipals.map(principal => trimmed(principal?.id)).filter(Boolean));
@@ -551,9 +598,9 @@ export function evaluateSnapshotFeatureReadiness({
   const assignedGroupIds = new Set(assignments.flatMap(assignment => asArray(assignment?.principalIds)).filter(id => groupIds.has(id)));
   const coveredMembershipGroupIds = new Set(asArray(snapshot?.data?.groupMemberships).map(entity => {
     const payload = entityPayload(entity);
-    return trimmed(payload?.groupId) || trimmed(payload?.id) || trimmed(entity?.sourceId);
+    return objectIdKey(payload?.groupId) || objectIdKey(payload?.id) || objectIdKey(entity?.sourceId);
   }).filter(Boolean));
-  const uncoveredAssignedGroupIds = [...assignedGroupIds].filter(id => !coveredMembershipGroupIds.has(id));
+  const uncoveredAssignedGroupIds = [...assignedGroupIds].filter(id => !coveredMembershipGroupIds.has(objectIdKey(id)));
   const roleDefinitionsSource = collectionSourceStatus(snapshot, "defenderRoleDefinitions");
   const roleAssignmentsSource = collectionSourceStatus(snapshot, "defenderRoleAssignments");
   const entraRoleDefinitionsSource = collectionSourceStatus(snapshot, "entraRoleDefinitions");
@@ -665,12 +712,13 @@ export function inferSnapshotWorkloads(roles = [], workloadCatalog = []) {
   const referenced = new Set(asArray(roles).flatMap(role => asArray(role?.assignments).flatMap(assignment => asArray(assignment?.dataSources))));
   return Object.fromEntries(asArray(workloadCatalog).filter(item => trimmed(item?.id)).map(item => [trimmed(item.id), {
     active: referenced.has(trimmed(item.id)),
-    status: referenced.has(trimmed(item.id)) ? "unknown" : "inactive",
+    status: "unknown",
     evidence: referenced.has(trimmed(item.id)) ? "assignment-reference" : "not-observed"
   }]));
 }
 
 export default {
+  alignDirectoryReferences,
   unknownDeviceGroupFields,
   joinActiveEntraAssignments,
   makeAssignmentIdsUnique,

@@ -12,6 +12,7 @@ import {
   applyFindingReviewAction,
   assessFindingReReview,
   createFindingReview,
+  findingDecisionState,
   validateFindingReview
 } from "../src/domain/finding-review.mjs";
 
@@ -305,5 +306,18 @@ assert.throws(
   error => error instanceof FindingReviewTransitionError && error.code === "finding-review-command-invalid",
   "assessment time must be explicitly injected in canonical form"
 );
+
+// One rule for open and decided. A decision counts only while it is valid.
+const instant = value => Date.parse(value);
+const reviewOf = (status, dueAt = null, expiresAt = null) => ({ status, reReview: { dueAt }, exception: expiresAt ? { expiresAt } : null });
+const notDecided = { decided: false, lapsed: null }, isDecided = { decided: true, lapsed: null };
+for (const value of [null, undefined, reviewOf("open"), reviewOf("triaged", "2027-01-01T00:00:00.000Z")]) assert.deepEqual(findingDecisionState(value, instant("2026-12-01T00:00:00.000Z")), notDecided);
+assert.deepEqual(findingDecisionState(reviewOf("remediated"), instant("2026-12-01T00:00:00.000Z")), isDecided, "a remediated finding needs no further review");
+const granted = reviewOf("exception", "2026-12-10T00:00:00.000Z", "2026-12-20T00:00:00.000Z");
+assert.deepEqual(findingDecisionState(granted, instant("2026-12-09T23:59:59.000Z")), isDecided);
+assert.deepEqual(findingDecisionState(granted, instant("2026-12-10T00:00:00.000Z")), { decided: false, lapsed: "review-overdue" });
+assert.deepEqual(findingDecisionState(granted, instant("2026-12-20T00:00:00.000Z")), { decided: false, lapsed: "exception-expired" });
+assert.deepEqual(findingDecisionState(reviewOf("accepted-risk", "2026-12-10T00:00:00.000Z"), instant("2026-12-11T00:00:00.000Z")), { decided: false, lapsed: "review-overdue" });
+assert.deepEqual(findingDecisionState(reviewOf("accepted-risk"), instant("2026-12-11T00:00:00.000Z")), { decided: false, lapsed: "review-overdue" }, "a decision without a review date is not valid without end");
 
 console.log("finding review and attestation tests ok");

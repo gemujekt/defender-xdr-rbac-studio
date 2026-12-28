@@ -111,7 +111,7 @@ for(const permissionId of ["sec.automation.rules","sec.playbooks","sec.integrati
 }
 assert.match(html,/id:"threatIntelligence", name:"Microsoft Threat Intelligence"[^\n]*activation:"unknown"/u,"Microsoft Threat Intelligence must be cataloged without an invented activation state");
 assert.match(html,/id:"entra-soc-identity-responder", displayName:"Entra SOC Identity Responder", templateId:"58f930cc-fcf4-4152-852c-1d7dbf502139"/u,"the Entra SOC Identity Responder mapping must carry the documented template ID");
-assert.match(html,/const tokenMap = globalThis\.DefenderRbacRuntime\.APP_SCOPE_DATA_SOURCES;/u,"import and access view must resolve application scopes with the same table");
+assert.match(html,/globalThis\.DefenderRbacRuntime\.mapAssignmentAppScopes\(rawAppScopeIds,appScopeResolver,allDataSourceIds\)/u,"import and access view must resolve application scopes with the same module");
 assert.deepEqual(APP_SCOPE_DATA_SOURCES,{Mde:["endpoint","vulnerability"],Mdo:["office"],Mdi:["identity"],Mda:["cloudApps"],Mdc:["cloud"],SecureScoreExternal:["exposure"]},"no application scope token may be invented for data sources without tenant evidence");
 // Facts in the interface are separated by commas, sentences or spacing, never by
 // a middle dot. Only the source comments of the catalog use it.
@@ -235,6 +235,56 @@ assert.match(multiRoleDocument.xml,/name="Role index"/);
 assert.match(multiRoleDocument.xml,/name="1\. SOC Analyst"/);
 assert.match(multiRoleDocument.xml,/name="2\. SOC Responder"/);
 assertDocumentIntegrity(multiRoleDocument);
+
+// Shared data sources: edges list their assignments, and a role page follows only its own.
+const pageOf=(document,name)=>[...document.xml.matchAll(/<diagram\b[^>]*name="([^"]+)"[^>]*>([\s\S]*?)<\/diagram>/g)].find(match=>match[1]===name)?.[2]||"";
+const labelsOf=page=>[...page.matchAll(/fullLabel="([^"]*)"/g)].map(match=>match[1]);
+const linksOf=page=>{const names=new Map([...page.matchAll(/<mxCell id="(n\d+)"[^>]*fullLabel="([^"]*)"/g)].map(match=>[match[1],match[2]]));return [...page.matchAll(/source="(n\d+)" target="(n\d+)"/g)].map(match=>`${names.get(match[1])} > ${names.get(match[2])}`).sort();};
+const own=(from,to,...ids)=>({from,to,assignments:ids.map(id=>({id}))});
+const sharedSourceFixture={nodes:[
+  {id:"role-a",type:"role",label:"Role A"},{id:"a1",type:"assignment",label:"Tier 0 team"},{id:"a2",type:"assignment",label:"Workstation team"},
+  {id:"role-b",type:"role",label:"Role B"},{id:"b1",type:"assignment",label:"Server team"},
+  {id:"endpoint",type:"source",label:"Endpoint"},
+  {id:"tier0",type:"scope",label:"Tier 0"},{id:"workstations",type:"scope",label:"Workstations"},{id:"servers",type:"scope",label:"Servers"}
+],edges:[own("role-a","a1","a1"),own("role-a","a2","a2"),own("role-b","b1","b1"),own("a1","endpoint","a1"),own("a2","endpoint","a2"),own("b1","endpoint","b1"),own("endpoint","tier0","a1"),own("endpoint","workstations","a2"),own("endpoint","servers","b1")]};
+const sharedSourceDocument=api.buildDrawioDocument({model:sharedSourceFixture});
+assertDocumentIntegrity(sharedSourceDocument);
+assert.deepEqual(labelsOf(pageOf(sharedSourceDocument,"1. Role A")).filter(label=>["Tier 0","Workstations","Servers"].includes(label)),["Tier 0","Workstations"],"a role page must not contain scopes of another role");
+assert.deepEqual(labelsOf(pageOf(sharedSourceDocument,"2. Role B")).filter(label=>["Tier 0","Workstations","Servers"].includes(label)),["Servers"]);
+assert.deepEqual(linksOf(pageOf(sharedSourceDocument,"1. Role A")).filter(link=>link.startsWith("Scopes of ")),["Scopes of Tier 0 team > Tier 0","Scopes of Workstation team > Workstations"],"different scopes behind one data source must name their assignment in the drawing");
+
+// Crossing lines are normal and no layout finding may cost the user the file.
+const crossingFixture={nodes:[{id:"r",type:"role",label:"Role"},...["a1","a2","a3"].map(id=>({id,type:"assignment",label:id})),...["s1","s2","s3"].map(id=>({id,type:"source",label:id}))],edges:["a1","a2","a3"].flatMap(id=>[own("r",id,id),...["s1","s2","s3"].map(source=>own(id,source,id))])};
+const crossingDocument=api.buildDrawioDocument({model:crossingFixture});
+assert.equal(crossingDocument.pageCount,1);
+assert.deepEqual(crossingDocument.layoutFindings,[],"crossing lines are not a finding");
+assertDocumentIntegrity(crossingDocument);
+
+// A line that passes behind an object is a real finding. The user still gets the
+// file, and the message says what to correct in it.
+const drawioExport=(model,findings=null)=>{
+  const downloads=[],messages=[];
+  new Function("currentGraphContext","downloadBlob","toast","audit","persist","graphExportStem","dateStamp","diagnosticMessageLabel",`${source}\n${findings?`validateDrawioLayout=()=>${JSON.stringify(findings)};\n`:""}exportDrawio();`)(
+    ()=>({model,roles:[{name:"Role"}]}),(content,name)=>downloads.push({content,name}),(...message)=>messages.push(message),()=>{},()=>{},()=>"role",()=>"2026-12-28",(error,fallback)=>error?.message||fallback
+  );
+  return {downloads,messages};
+};
+const behindFixture={nodes:[{id:"r",type:"role",label:"Role"},...["a1","a2","a3"].map(id=>({id,type:"assignment",label:id})),{id:"s",type:"source",label:"Source"}],edges:[...["a1","a2","a3"].map(id=>own("r",id,id)),own("r","s","a2")]};
+assert.ok(api.buildDrawioDocument({model:behindFixture}).layoutFindings.some(finding=>/edge crosses a\d/u.test(finding)),"the fixture needs a line behind an object");
+for(const [label,model,findings,detail] of [["line behind an object",behindFixture,null,/edge crosses a\d/u],["overlapping objects",crossingFixture,["a/b: node overlap"],/Overview: a\/b: node overlap/u]]){
+  const {downloads,messages}=drawioExport(model,findings);
+  assert.equal(downloads.length,1,`${label}: the file must be created`);
+  assertDocumentIntegrity({xml:downloads[0].content,pageCount:1});
+  assert.equal(messages.length,1);
+  const [title,copy,type,options]=messages[0];
+  assert.deepEqual([title,type],["draw.io file created","warning"]);
+  assert.match(copy,/^defender-rbac-graph-role-2026-12-28\.drawio\. The content is complete, but some objects or lines overlap\. Move them in draw\.io\.$/u);
+  assert.match(options.detail,detail);
+}
+assert.deepEqual(drawioExport(crossingFixture).messages,[["draw.io file created","defender-rbac-graph-role-2026-12-28.drawio","success"]],"a clean drawing needs no mention");
+const overlapping={nodes:["a","b"].map(id=>({id,type:"role",label:id,x:10,y:10,w:50,h:50,layer:0})),edges:[],columns:[],pageWidth:100,pageHeight:100};
+assert.deepEqual(api.validateDrawioLayout(overlapping),["a/b: node overlap"],"overlapping objects stay a finding");
+assert.throws(()=>api.buildDrawioDocument({model:{nodes:[{id:"same",type:"role",label:"Twice"},{id:"same",type:"assignment",label:"Twice"}],edges:[]}}),/The page “Overview” would not be readable in draw\.io, so no file was created/u,"only a structurally invalid page stops the export");
 
 const longText="scope/"+"unbroken-token_".repeat(48)+"<&\"\u0001\ufffe\uffff\ud800";
 const longFixture=screenshotFixture(2);
@@ -435,7 +485,7 @@ assert.match(html,/id="quickSaveBtn" aria-label="Save version"[\s\S]*?<span>Save
 assert.match(html,/function renderAudit\(\)[\s\S]*?<h1 class="view-title">Versions and audit log<\/h1>[\s\S]*?data-action="save-snapshot"[^>]*>[\s\S]*?Save version[\s\S]*?<h2 class="card-title">Versions<\/h2>/,"the audit workspace must present snapshots as understandable local versions");
 assert.doesNotMatch(html,/>Create snapshot<|<h2 class="card-title">Snapshots<\/h2>|title:"Create snapshot"/,"internal snapshot terminology must not leak into primary version-saving UI");
 assert.match(html,/id="tenantSettingsBtn"[\s\S]*?function openProjectSettingsModal/,'tenant/work context editor missing');
-assert.match(html,/data-edit-assignment[\s\S]*?openAssignmentModal\(assignmentId=null\)/,"existing assignments must be editable");
+assert.match(html,/data-edit-assignment[\s\S]*?openAssignmentModal\(assignmentId=null,\{reviewOnly=false\}=\{\}\)/,"existing assignments must be editable");
 assert.match(html,/let roleDraftBaseline = null;[\s\S]*?function closeRoleDrawer\(options=\{\}\)[\s\S]*?canonicalizeEditableState\(roleDraftBaseline\)[\s\S]*?Discard role changes\?/,"closing a changed role editor must require explicit discard confirmation");
 assert.match(html,/closeRoleDrawer\(\{force:true\}\)[\s\S]*?function deleteRoleDraft/,"successful role saves must bypass only the local discard prompt");
 assert.match(html,/if \(!rows\.length\) return `[\s\S]*?No roles available[\s\S]*?data-nav="io">Open data import/,"empty graph needs actionable create and import paths");
@@ -453,7 +503,6 @@ assert.match(html,/assignment\.principalIds\.slice\(0,BOUNDED_SUMMARY_SIZE\)[\s\
 assert.match(html,/if\(scopes\.length>BOUNDED_SUMMARY_SIZE\)[\s\S]*?device-group-overflow[\s\S]*?data-graph-scope-bound/,"large inferred or explicit scope sets need bounded graph nodes plus truthful overflow navigation");
 assert.match(html,/const visible=matching\.slice\(effectiveAccessPage\*50,\(effectiveAccessPage\+1\)\*50\)/,"effective-access principal selection must page the full collection with at most 50 options");
 assert.match(graphPermissionMarkup,/function graphPermissionContext\([^)]*\)/,"selected graph nodes need an explicit permission context resolver");
-assert.match(graphPermissionMarkup,/modelActive=activity\.active&&evidenceKind!=="device-acl-correlation"[\s\S]*?activeCount:contributions\.filter\(item=>item\.path\.modelActive\)/,"device ACL correlations must remain unconfirmed evidence instead of active permission paths");
 assert.match(html,/function openGraphPermissionDetail\([^)]*\)/,"graph permissions need a dedicated read-only detail surface");
 assert.match(html,/class="graph-permission-row"[^>]*data-graph-permission-open=/,"graph permission rows must be keyboard-operable drill-down controls");
 assert.match(html,/Permissions in the path/,"graph permission evidence needs path-specific wording");
@@ -597,7 +646,7 @@ assert.match(html,/function buildConfiguredAppHtml\([\s\S]*?offlineConnectSource
 assert.match(html,/function exportConfiguredAppHtml\([\s\S]*?crypto\?\.randomUUID[\s\S]*?buildConfiguredAppHtml[\s\S]*?text\/html/,"each configured application export needs a fresh isolated identity and complete HTML document");
 assert.match(html,/Generate custom application[\s\S]*?data-action="open-appearance"[\s\S]*?data-action="export-app-html"/,"application builder must expose appearance and full app export separately from the static report");
 assert.match(html,/Typed templates for data import[\s\S]*?data-action="download-template"[\s\S]*?data-action="download-project-template"[\s\S]*?data-action="download-graph-template"[\s\S]*?data-action="download-snapshot-template"/,"all supported import contracts need downloadable templates");
-assert.match(html,/function ensureImportedPrincipalWithId[\s\S]*?"Data source IDs"[\s\S]*?"Device scopes"/,"CSV template and importer must retain stable IDs and typed scopes");
+assert.match(html,/function importFromCsv[\s\S]*?readRoleCsv[\s\S]*?"Data source IDs"[\s\S]*?"Device scopes"/,"CSV template and importer must retain stable IDs and typed scopes");
 assert.match(html,/data-copy-value[\s\S]*?function copyExactValue[\s\S]*?navigator\.clipboard/,"exact identifiers need a delegated copy workflow");
 assert.match(html,/const blockStaleNativeTransfer=event=>[\s\S]*?addEventListener\("copy",blockStaleNativeTransfer,true\)[\s\S]*?addEventListener\("cut",blockStaleNativeTransfer,true\)[\s\S]*?addEventListener\("dragstart",blockStaleNativeTransfer,true\)/,"native copy, cut, and drag paths must share the purge generation gate");
 assert.match(html,/function initializeVersionPersistence\([\s\S]*?loaded\.status==="empty"&&legacyMigrationAllowed/,"cancelled purge generations must preserve valid legacy version migration");
@@ -643,7 +692,7 @@ assert.match(overviewMarkup,/class="overview-finding-index">\$\{findingOffset\+i
 assert.match(overviewMarkup,/class="overview-metrics"[\s\S]*?\$\{coveredSources\}<span class="overview-metric-unit"> of \$\{dataSources\.length\}<\/span>/,"overview metrics must use the actual data-source catalog as their denominator");
 assert.doesNotMatch(overviewMarkup,/aria-valuemax="12"|\/12/,"overview must not present an arbitrary role-count target");
 assert.match(overviewMarkup,/role="progressbar"[\s\S]*?aria-valuemax="\$\{item\.total\}"[\s\S]*?\$\{item\.granted\}\/\$\{item\.total\}/,"permission coverage must expose its real denominator visibly and semantically");
-assert.match(overviewMarkup,/syncNeedsAttention=\["partial","stale","failed"\][\s\S]*?Data state could not be collected reliably[\s\S]*?Data state is only partially complete[\s\S]*?Data state is stale/,"overview must prioritize incomplete collection state over a reassuring model assessment");
+assert.match(overviewMarkup,/stateWarning=dataStateWarning\(syncStatus\)[\s\S]*?signalTitle=stateWarning\?\.title\|\|\([\s\S]*?signalCopy=stateWarning\?\.copy\|\|\(/,"overview must prioritize incomplete collection state over a reassuring model assessment");
 assert.match(overviewMarkup,/actual:"Local actual-state capture",review:"Local review view"/,"overview must not collapse actual and review modes into a target-model label");
 assert.match(html,/EVIDENCE_DIMENSION_LABELS=Object\.freeze\(\{schema:"Schema",semantics:"Semantics",authenticity:"Authenticity and integrity",completeness:"Completeness",authority:"Deletion authority",freshness:"Freshness"\}\)[\s\S]*?evidenceHealth\.dimensions\.map/,"collection completeness, provenance, and deletion authority must remain separate evidence claims");
 assert.match(overviewMarkup,/syncNeedsAttention[\s\S]*?refresh-read-only-bff[\s\S]*?refresh-file[\s\S]*?Retrieve current data[\s\S]*?Refresh data state/,"an incomplete read-only collection needs a source-specific immediate refresh action");

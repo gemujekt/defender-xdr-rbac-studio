@@ -91,6 +91,36 @@ function projectMachine(payload) {
   return projected;
 }
 
+/**
+ * Fields kept of a service principal, wherever it occurs. This is a deliberate
+ * exception to the rule that unknown source fields are preserved: Graph also
+ * returns credential metadata, Azure resource paths and free text, which no
+ * analysis needs. The PowerShell exporter keeps the same fields.
+ */
+export const SERVICE_PRINCIPAL_SNAPSHOT_FIELDS = Object.freeze([
+  "@odata.type",
+  "id",
+  "appId",
+  "displayName",
+  "servicePrincipalType",
+  "accountEnabled",
+  "appOwnerOrganizationId",
+  "tags"
+]);
+
+// The two agent identity types inherit from servicePrincipal.
+const isServicePrincipalPayload = payload => (
+  /\.(?:servicePrincipal|agentIdentity|agentIdentityBlueprintPrincipal)$/iu.test(String(payload["@odata.type"] ?? ""))
+  || Object.hasOwn(payload, "servicePrincipalType")
+);
+
+function projectDirectoryObject(payload) {
+  if (!isServicePrincipalPayload(payload)) return payload;
+  return Object.fromEntries(SERVICE_PRINCIPAL_SNAPSHOT_FIELDS
+    .filter(field => Object.hasOwn(payload, field))
+    .map(field => [field, payload[field]]));
+}
+
 const isGroupPayload = payload => /\.group$/iu.test(String(payload?.["@odata.type"] ?? ""));
 const hasHiddenMembership = payload => String(payload?.visibility ?? "").toLowerCase() === "hiddenmembership";
 
@@ -825,11 +855,12 @@ export function createGraphTenantSnapshotCollector({
       });
     }
     const principalIds = new Set();
-    const addPrincipalEntity = (payload, sourceKind, defaultODataType) => {
-      const id = String(payload.id);
+    const addPrincipalEntity = (directoryObject, sourceKind, defaultODataType) => {
+      const id = String(directoryObject.id);
       const key = id.toLowerCase();
       if (principalIds.has(key)) return;
       principalIds.add(key);
+      const payload = projectDirectoryObject(directoryObject);
       const normalizedPayload = Object.hasOwn(payload, "@odata.type")
         ? payload
         : { "@odata.type": defaultODataType, ...payload };

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import {
   DEVICE_EVIDENCE_KINDS,
+  alignDirectoryReferences,
   evaluateSnapshotFeatureReadiness,
   inferSnapshotWorkloads,
   joinActiveEntraAssignments,
@@ -194,6 +195,12 @@ const entity = (sourceKind, payload, extra = {}) => ({
   ]);
   assert.deepEqual(reduced(["entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "groupMemberships"].map(name => source(name))), []);
   assert.deepEqual(reducedEvidenceCollections({ project: {}, snapshot: { sources: [] } }), []);
+  // A project file does not prove that a missing record ended, even if its sources were complete.
+  const memberships = count => ({ graphImports: { evidence: { transitiveMemberships: Array.from({ length: count }, () => ({})), snapshot: { sources: [{ collections: ["groupMemberships"], status: "complete" }] } } } });
+  const fromProjectFile = (stored, incoming) => reducedEvidenceCollections({ project: memberships(stored), incoming: memberships(incoming), snapshot: memberships(0).graphImports.evidence.snapshot, sourceProvesAbsence: false }).map(item => [item.collection, item.count, item.received, item.status]);
+  assert.deepEqual(fromProjectFile(3, 2), [["groupMemberships", 3, 2, "fewer"]]);
+  assert.deepEqual(fromProjectFile(3, 0), [], "memberships that the file does not state stay stored");
+  assert.deepEqual(fromProjectFile(3, 3), []);
   // The same records from the same incomplete sources lose nothing.
   const same = incomingOf(project.importedEntraRoles[0].assignments, [{}, {}]);
   assert.deepEqual(reduced([source("pimActiveInstances", "partial"), source("groupMemberships", "partial")], same), []);
@@ -233,6 +240,20 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.deepEqual(unknownDeviceGroupFields({}), ["rank"]);
   assert.deepEqual(unknownDeviceGroupFields({ rank: null, isDefault: true }), []);
   assert.deepEqual(unknownDeviceGroupFields(undefined), []);
+}
+
+// Built-in Entra roles without an effect in Defender have no permissions to map;
+// they do not limit the permission matrix or the access statement.
+{
+  const complete = ["defenderRoleDefinitions", "defenderRoleAssignments", "entraRoleDefinitions", "entraRoleAssignments", "pimActiveInstances", "pimEligibleInstances", "principals"];
+  const readiness = roles => evaluateSnapshotFeatureReadiness({
+    snapshot: { sources: [{ kind: "graph-defender", status: "complete", collections: complete, errors: [] }], data: {} },
+    roles: [{ id: "role-1", permissions: { "sec.data.basic": "read" }, rawResourceActions: ["microsoft.xdr/secops/securitydata/basics/read"], unknownResourceActions: [], assignments: [] }],
+    entraRoles: roles.map(([displayName, templateId], index) => ({ id: `entra-${index}`, displayName, templateId, permissions: {}, raw: { isBuiltIn: true }, assignments: [{ principalIds: ["usr-1"] }] })),
+    principals: [{ id: "usr-1", type: "user", displayName: "Analyst" }]
+  }).capabilities.find(item => item.id === "permission-matrix");
+  assert.equal(readiness([["Billing Administrator", "b0f54661-2d74-4c50-afa3-1ec803f12efe"]]).status, "ready");
+  assert.equal(readiness([["Billing Administrator", "b0f54661-2d74-4c50-afa3-1ec803f12efe"], ["Cloud App Security Administrator", "892c5842-a9a6-463a-8041-72aa08ca3cf6"]]).detail, "1 role has no assigned permission.");
 }
 
 // A retained Entra assignment without its role definition stays usable as
@@ -287,7 +308,7 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.deepEqual(workloads, {
     endpoint:{active:true,status:"unknown",evidence:"assignment-reference"},
     identity:{active:true,status:"unknown",evidence:"assignment-reference"},
-    office:{active:false,status:"inactive",evidence:"not-observed"}
+    office:{active:false,status:"unknown",evidence:"not-observed"}
   });
 }
 
@@ -448,13 +469,15 @@ const entity = (sourceKind, payload, extra = {}) => ({
 // An undeclared relationship stays conservative. An empty, identified group is
 // valid positive evidence and does not create a validation notice.
 {
-  const { transitiveMemberships, diagnostics } = mapSnapshotMembershipEvidence([
+  const { transitiveMemberships, capturedGroupIds, diagnostics } = mapSnapshotMembershipEvidence([
     entity("graph-groups", { id: "grp-2", groupId: "grp-2", memberIds: ["usr-x"] }),
     entity("graph-groups", { id: "grp-3", groupId: "grp-3", memberIds: [] }),
+    entity("graph-groups", { id: "grp-4", groupId: "grp-4" }),
     { sourceKind: "graph-groups", payload: { memberIds: ["usr-y"] } },
     null
   ]);
   assert.equal(transitiveMemberships.length, 1);
+  assert.deepEqual(capturedGroupIds, ["grp-2", "grp-3"], "a captured empty group differs from a group whose members nobody stated");
   assert.equal(transitiveMemberships[0].relationship, "transitive");
   assert.ok(!diagnostics.some(item => item.code === "membership-evidence-empty"));
   assert.ok(diagnostics.some(item => item.code === "membership-evidence-group-missing"));
@@ -466,6 +489,47 @@ const entity = (sourceKind, payload, extra = {}) => ({
   assert.deepEqual(mapSnapshotDeviceGroups().deviceGroups, []);
   assert.deepEqual(mapSnapshotDeviceGroups({}).diagnostics, []);
   assert.deepEqual(mapSnapshotMembershipEvidence().transitiveMemberships, []);
+  assert.deepEqual(mapSnapshotMembershipEvidence().capturedGroupIds, []);
+}
+
+// The same object ID can be written in upper case or in braces. References get
+// the spelling of their directory object; an access group without a directory
+// object becomes a placeholder.
+{
+  const group = "b0000000-0000-4000-8000-0000000000ab", user = "A0000000-0000-4000-8000-0000000000CD", missing = "C0000000-0000-4000-8000-0000000000EF";
+  const deviceGroups = [
+    { id: "1", name: "Tier 0", accessGroupIds: [group.toUpperCase(), `{${group}}`, missing] },
+    { id: "2", name: "Lab", accessGroupIds: [missing.toLowerCase()] },
+    { id: "3", name: "Observed" }
+  ];
+  const edge = (memberId, groupId) => ({ memberId, groupId, relationship: "transitive", provenance: { evidenceId: "x" } });
+  const input = {
+    principals: [{ id: group, externalId: group, type: "group" }, { id: "local-1", externalId: user, type: "user" }],
+    deviceGroups,
+    transitiveMemberships: [edge(user.toLowerCase(), `{${group}}`), edge(user, group), edge("unknown-member", group)]
+  };
+  const before = structuredClone(input);
+  const aligned = alignDirectoryReferences(input);
+  assert.deepEqual(input, before, "the input stays unchanged");
+  assert.deepEqual(aligned.deviceGroups.map(item => item.accessGroupIds), [[group, missing], [missing], undefined]);
+  assert.deepEqual(aligned.transitiveMemberships.map(item => [item.memberId, item.groupId]), [["local-1", group], ["unknown-member", group]]);
+  assert.deepEqual(aligned.placeholders, [{
+    id: missing, externalId: missing, type: "group", displayName: `Unresolved access group: ${missing}`,
+    imported: true, unresolved: true, resolutionReason: "directory-object-not-in-snapshot"
+  }]);
+  assert.deepEqual(alignDirectoryReferences(), { deviceGroups: [], transitiveMemberships: [], placeholders: [] });
+
+  // Membership evidence and its coverage use the same comparison.
+  const membership = [{ sourceId: group, sourceKind: "graph-groups", payload: { groupId: group.toUpperCase(), memberIds: [user], members: [{ id: user.toLowerCase() }] } }];
+  assert.equal(mapSnapshotMembershipEvidence(membership).transitiveMemberships.length, 1);
+  const readiness = evaluateSnapshotFeatureReadiness({
+    snapshot: { sources: [{ status: "complete", errors: [], collections: ["principals", "groupMemberships", "defenderRoleDefinitions", "defenderRoleAssignments"] }], data: { groupMemberships: membership } },
+    roles: [{ id: "r", permissions: { x: "read" }, rawResourceActions: ["x"], assignments: [{ principalIds: [group] }] }],
+    principals: input.principals
+  });
+  assert.equal(readiness.capabilities.find(item => item.id === "effective-access").evidence.uncoveredGroupCount, 0);
+  const activation = { id: "i", roleAssignmentOriginId: "a", principalId: `{${user}}`, roleDefinitionId: group.toUpperCase(), assignmentType: "Activated" };
+  assert.equal(joinActiveEntraAssignments([{ id: "a", principalId: user, roleDefinitionId: group }], [activation]).length, 1);
 }
 
 console.log("tenant snapshot project mapping tests ok");

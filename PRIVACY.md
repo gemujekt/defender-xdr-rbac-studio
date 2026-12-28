@@ -1,6 +1,6 @@
 # Privacy and local data processing
 
-Updated: 27 December 2026, applies to version `0.5.0`
+Updated: 28 December 2026, applies to version `0.5.1`
 
 This document describes the technically implemented behavior of the Defender XDR
 Access Assurance Workbench. It does not replace the legal privacy notice of an
@@ -79,7 +79,9 @@ from a tenant and stores it permanently without a person's involvement.
   name, email address), memberships of assigned groups, optionally Entra roles, PIM
   instances and the device inventory. For the device inventory, the collection
   service takes over only a fixed selection of fields, without IP addresses and
-  without virtual machine metadata; group memberships contain only object type and
+  without virtual machine metadata. The same applies to service principals: only
+  type, IDs, name, status, owner organization and tags are kept, no credential
+  metadata and no notes. Group memberships contain only object type and
   ID, and the remaining details are stored once with the assignment targets.
 - **Storage location:** by default `var/live-store/`, configurable with
   `--store-dir`. On Linux and macOS, the collection service creates directories with
@@ -122,9 +124,11 @@ anonymized before they are shared.
 
 A data state created with the PowerShell exporter contains personal directory
 details. `-MinimizePersonalData` pseudonymizes user principal names and email
-addresses, shortens personal display names and pseudonymizes device names; without
-`-PseudonymizationSalt`, the pseudonyms remain linkable across exports. Even a
-minimized data state remains confidential security evidence.
+addresses, shortens personal display names and pseudonymizes the names of devices and
+managed identities; without
+`-PseudonymizationSalt`, the pseudonyms remain linkable across exports. Free text such
+as the names of groups and assignments stays readable and can contain names of persons.
+Even a minimized data state remains confidential security evidence.
 
 The support bundle (`npm run support:bundle`) removes direct tenant identifiers and
 by default also redacts unknown action values. On Linux and macOS, the file is

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { assessImportDocument } from "../src/app/node-import-trust.mjs";
 import {
@@ -6,6 +7,7 @@ import {
   GRAPH_COLLECTOR_PRODUCER,
   GRAPH_TENANT_SNAPSHOT_COLLECTOR_API_VERSION
 } from "../src/infrastructure/collector/graph-tenant-snapshot-collector.mjs";
+import { containsSensitiveMaterial } from "../src/domain/sensitive-material.mjs";
 import { verifyTenantSnapshotContentHash } from "../src/infrastructure/integrity/tenant-snapshot-content-hash.mjs";
 import { validateTenantSnapshotDocument } from "../src/infrastructure/importers/tenant-snapshot-validation.mjs";
 
@@ -958,6 +960,34 @@ function mdePages(count) {
   const assessment = await assess(snapshot);
   assert.equal(assessment.valid, true, JSON.stringify(assessment.diagnostics?.filter(item => item.severity === "error"), null, 2));
   assert.equal(snapshot.status, "complete");
+}
+
+// A service principal is stored with a fixed field list, no matter whether it is
+// an assignment target or a group member. Graph returns credential metadata,
+// notes and addresses with it that no analysis needs.
+{
+  const [servicePrincipal] = JSON.parse(readFileSync(new URL("../fixtures/graph/directory-principals.json", import.meta.url), "utf8")).value
+    .filter(item => item["@odata.type"] === "#microsoft.graph.servicePrincipal");
+  assert.ok(Object.hasOwn(servicePrincipal, "passwordCredentials"), "the fixture has the complete Graph shape");
+  const expected = Object.fromEntries(["@odata.type", "id", "appId", "displayName", "servicePrincipalType", "accountEnabled", "appOwnerOrganizationId", "tags"]
+    .map(field => [field, servicePrincipal[field]]));
+  const member = { ...servicePrincipal, id: "40000000-0000-4000-8000-00000000aa02" };
+  const agent = { "@odata.type": "#microsoft.graph.agentIdentity", id: "40000000-0000-4000-8000-00000000aa03", displayName: "Agent", servicePrincipalType: "ServiceIdentity", keyCredentials: [] };
+  const untyped = { id: "40000000-0000-4000-8000-00000000aa04", displayName: "Without type", servicePrincipalType: "Application", passwordCredentials: [] };
+  const pages = graphPages();
+  pages.set(groupMembersUrl(GROUP_REFERENCED), [{ value: [member, agent, untyped] }]);
+  const directoryObjects = graphDirectoryObjects();
+  directoryObjects.set(SERVICE_PRINCIPAL, { ...servicePrincipal, id: SERVICE_PRINCIPAL });
+  const snapshot = await collectorWith(fakeTransport(pages, { directoryObjects })).collect(collectContext());
+  const payloadOf = id => snapshot.data.principals.find(entity => entity.sourceId === id).payload;
+  assert.deepEqual(payloadOf(SERVICE_PRINCIPAL), { ...expected, id: SERVICE_PRINCIPAL });
+  assert.deepEqual(payloadOf(member.id), { ...expected, id: member.id });
+  assert.deepEqual(payloadOf(agent.id), { "@odata.type": agent["@odata.type"], id: agent.id, displayName: "Agent", servicePrincipalType: "ServiceIdentity" });
+  assert.deepEqual(payloadOf(untyped.id), { "@odata.type": "#microsoft.graph.directoryObject", id: untyped.id, displayName: "Without type", servicePrincipalType: "Application" });
+  assert.doesNotMatch(JSON.stringify(snapshot), /Credentials|alternativeNames/u);
+  assert.equal(containsSensitiveMaterial(snapshot), false);
+  // Users and groups keep every field of the source.
+  assert.equal(payloadOf(USER_REFERENCED).userPrincipalName, "ute@testwerk.example");
 }
 
 // Review: a failed /organization read with referenced principals still yields

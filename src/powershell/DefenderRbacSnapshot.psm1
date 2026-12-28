@@ -5,7 +5,7 @@ $script:ContentHashContext = 'defender-rbac-tenant-snapshot-content-v1'
 $script:SnapshotSchemaVersion = '1.0.0'
 # Written to producer.release of every snapshot, so that a file shows which
 # version of the scripts created it.
-$script:ExporterRelease = '0.5.0'
+$script:ExporterRelease = '0.5.1'
 $script:SnapshotCollections = @(
     'defenderRoleDefinitions',
     'defenderRoleAssignments',
@@ -140,6 +140,23 @@ $script:PersonalRecordPropertyAllowlist = [System.Collections.Generic.HashSet[st
     ),
     [System.StringComparer]::OrdinalIgnoreCase
 )
+# Fields kept of a service principal, wherever it occurs. This is a deliberate
+# exception to the rule that unknown source fields are preserved: Graph also
+# returns credential metadata, Azure resource paths and free text, which no
+# analysis needs. graph-tenant-snapshot-collector.mjs keeps the same fields.
+$script:ServicePrincipalPropertyAllowlist = [System.Collections.Generic.HashSet[string]]::new(
+    [string[]] @(
+        '@odata.type',
+        'id',
+        'appId',
+        'displayName',
+        'servicePrincipalType',
+        'accountEnabled',
+        'appOwnerOrganizationId',
+        'tags'
+    ),
+    [System.StringComparer]::OrdinalIgnoreCase
+)
 $script:DroppedPersonalDataProperties = [System.Collections.Generic.HashSet[string]]::new(
     [string[]] @(
         'businessPhones',
@@ -157,6 +174,8 @@ $script:DroppedPersonalDataProperties = [System.Collections.Generic.HashSet[stri
         'imAddresses',
         'otherMails',
         'proxyAddresses',
+        # The part of a group address before the @.
+        'mailNickname',
         'onPremisesDistinguishedName',
         'onPremisesSamAccountName',
         'onPremisesUserPrincipalName',
@@ -611,6 +630,47 @@ function Set-RecordPropertyValue {
         return
     }
     $InputObject | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+}
+
+function Test-SnapshotServicePrincipal {
+    [CmdletBinding()]
+    param(
+        [AllowNull()]
+        [object] $Value
+    )
+
+    if ($Value -isnot [System.Collections.IDictionary] -and $Value -isnot [pscustomobject]) {
+        return $false
+    }
+    # The two agent identity types inherit from servicePrincipal.
+    return [string] (Get-RecordPropertyValue -InputObject $Value -Name '@odata.type') -match '(?i)\.(?:servicePrincipal|agentIdentity|agentIdentityBlueprintPrincipal)$' -or
+        (Test-RecordPropertyExists -InputObject $Value -Name 'servicePrincipalType')
+}
+
+function ConvertTo-SnapshotDirectoryObject {
+    <#
+    .SYNOPSIS
+    Reduces a service principal to the fixed field list of the snapshot.
+
+    .DESCRIPTION
+    Every other directory object is returned unchanged.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object] $Payload
+    )
+
+    if (-not (Test-SnapshotServicePrincipal -Value $Payload)) {
+        return $Payload
+    }
+    $copy = [ordered]@{}
+    foreach ($entry in (Get-RecordEntries -InputObject $Payload)) {
+        if ($script:ServicePrincipalPropertyAllowlist.Contains($entry.Name)) {
+            $copy[$entry.Name] = $entry.Value
+        }
+    }
+    return $copy
 }
 
 function ConvertTo-NormalizedDefenderRoleDefinition {
@@ -4509,13 +4569,24 @@ function Protect-SnapshotPersonalDataValue {
     if ($Value -is [System.Collections.IDictionary] -or $Value -is [pscustomobject]) {
         $copy = [ordered]@{}
         $isPersonalRecord = Test-SnapshotPersonalRecord -Value $Value
-        $isDirectoryDevice = [string] (Get-RecordPropertyValue -InputObject $Value -Name '@odata.type') -match '(?i)\.device$'
+        $isServicePrincipal = Test-SnapshotServicePrincipal -Value $Value
+        # The name of a directory device is a host name like computerDnsName, and
+        # so is the name of the managed identity of an Azure virtual machine.
+        $isNamedLikeDevice = if ($isServicePrincipal) {
+            [string] (Get-RecordPropertyValue -InputObject $Value -Name 'servicePrincipalType') -eq 'ManagedIdentity'
+        }
+        else {
+            [string] (Get-RecordPropertyValue -InputObject $Value -Name '@odata.type') -match '(?i)\.device$'
+        }
         foreach ($entry in (Get-RecordEntries -InputObject $Value)) {
             if ($isPersonalRecord -and -not $script:PersonalRecordPropertyAllowlist.Contains($entry.Name)) {
                 continue
             }
-            # The name of a directory device is a host name like computerDnsName.
-            $isHostName = $isDirectoryDevice -and $entry.Name -in @('displayName', 'hostnames')
+            # Tags are free text.
+            if ($isServicePrincipal -and ($entry.Name -eq 'tags' -or -not $script:ServicePrincipalPropertyAllowlist.Contains($entry.Name))) {
+                continue
+            }
+            $isHostName = $isNamedLikeDevice -and $entry.Name -in @('displayName', 'hostnames')
             $copy[$entry.Name] = Protect-SnapshotPersonalDataValue `
                 -Value $entry.Value `
                 -PropertyName $(if ($isHostName) { 'computerDnsName' } else { $entry.Name }) `
@@ -4548,7 +4619,9 @@ function Protect-SnapshotPersonalData {
 
     .DESCRIPTION
     Personal directory records are reduced to an operational property allowlist;
-    direct contact, address and identity-provider attributes are omitted. Supplying
+    direct contact, address and identity-provider attributes are omitted. Service
+    principals keep a fixed field list without tags, and the names of managed
+    identities become device pseudonyms. Supplying
     a stable, secret salt produces reproducible HMAC pseudonyms that cannot be
     correlated with unsalted exports. The no-salt default preserves the historical
     deterministic pseudonym contract and remains linkable across snapshots.
@@ -5193,6 +5266,7 @@ Export-ModuleMember -Function @(
     'ConvertTo-MdeDeviceGroupObservations',
     'ConvertTo-NormalizedDefenderRoleDefinition',
     'ConvertTo-PortalDeviceGroupPayload',
+    'ConvertTo-SnapshotDirectoryObject',
     'Get-RecordPropertyValue',
     'Get-SnapshotGraphDelegatedScopes',
     'Get-SnapshotGraphDeviceCodeToken',

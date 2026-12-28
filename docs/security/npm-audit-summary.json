@@ -2,9 +2,9 @@
   "schemaVersion": "1.0.0",
   "package": {
     "name": "defender-xdr-rbac-studio",
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
-  "reviewedOn": "2026-12-27",
+  "reviewedOn": "2026-12-28",
   "command": "npm audit --omit=dev --json",
   "npmVersion": "11.11.0",
   "scope": "Production dependencies as resolved by package-lock.json. Development tools do not ship in the application.",

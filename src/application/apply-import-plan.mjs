@@ -47,6 +47,13 @@ function normalizeObservation(value) {
   return Object.freeze(normalized);
 }
 
+/** Resolution of an ambiguous entry: the record at this index of the current collection is meant. */
+export const matchResolution = currentIndex => `match:${currentIndex}`;
+
+const referencesPrincipal = (model, id) =>
+  [...(model.roles || []), ...(model.importedEntraRoles || [])].some(role => (role.assignments || []).some(assignment => (assignment.principalIds || []).includes(id)))
+  || (model.deviceGroups || []).some(group => (group.accessGroupIds || []).includes(id));
+
 export function applyImportPlan({ current, incoming, plan, resolutions = new Map(), authoritative = false, observation = null }) {
   const model = clone(current);
   const normalizedObservation = normalizeObservation(observation);
@@ -57,6 +64,7 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
     importedEntraRoles: clone(incoming.importedEntraRoles || [])
   };
   const principalMap = new Map();
+  const undecidedPrincipals = [];
   const resolutionFor = (entry, index) => resolutions.get(index) || entry.defaultResolution || "existing";
   const markSourcePresence = (item, status) => {
     if (!normalizedObservation || !item || typeof item !== "object" || Array.isArray(item)) return;
@@ -71,9 +79,19 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
     item.sourcePresence = {
       status,
       ...(previousObservedAt ? { observedAt: previousObservedAt } : {}),
-      ...(absentAt ? { absentAt } : {}),
+      // A data state that is older than the last observation does not show since
+      // when the object is missing.
+      ...(absentAt && !(previousObservedAt && absentAt < previousObservedAt) ? { absentAt } : {}),
       ...sourceContext
     };
+  };
+
+  const unresolvedId = imported => {
+    const taken = new Set([...(model.principals || []), ...undecidedPrincipals].map(principal => principal.id));
+    const base = `unresolved-${imported.externalId || imported.id}`;
+    let id = base;
+    for (let suffix = 2; taken.has(id); suffix += 1) id = `${base}-${suffix}`;
+    return id;
   };
 
   const applyCollection = collection => {
@@ -95,6 +113,21 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
         return;
       }
       const resolution = resolutionFor(entry, entryIndex);
+
+      // Several existing targets fit the imported one. Its references follow the
+      // choice; without a choice they point to an unresolved target, because
+      // the imported ID exists only in the file.
+      if (collection === "principals" && entry.reason === "multiple-matches" && resolution !== "incoming") {
+        const imported = candidates[entry.incomingIndex];
+        const chosen = (entry.matchIndexes || []).find(index => matchResolution(index) === resolution);
+        const targetId = chosen === undefined ? unresolvedId(imported) : target[chosen].id;
+        if (chosen === undefined) {
+          const name = imported.displayName || imported.externalId || imported.id;
+          undecidedPrincipals.push({ id: targetId, type: imported.type === "user" ? "user" : "group", displayName: `Unresolved assignment target: ${name}`, unresolved: true, resolutionReason: "ambiguous-import-match" });
+        }
+        [imported.id, imported.externalId].filter(Boolean).forEach(id => principalMap.set(String(id), targetId));
+        return;
+      }
 
       if (entry.status === "rejected" || entry.status === "unchanged" || resolution === "existing") {
         // Same content, but observed again: keep the local identity and take
@@ -124,13 +157,20 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
         return;
       }
 
-      if (resolution !== "incoming" || entry.incomingIndex == null) return;
+      const chosenRole = collection === "roles" ? entry.matchIndexes?.find(index => matchResolution(index) === resolution) : undefined;
+      if (resolution !== "incoming" && chosenRole === undefined || entry.incomingIndex == null) return;
       const item = clone(candidates[entry.incomingIndex]);
       markSourcePresence(item, "observed");
-      if (entry.currentIndex != null) {
-        item.id = target[entry.currentIndex].id;
-        target[entry.currentIndex] = item;
+      const replacedIndex = chosenRole ?? entry.currentIndex;
+      if (replacedIndex != null) {
+        const { id, externalId } = target[replacedIndex];
+        item.id = id;
+        // A file without the ID of the source does not take it away.
+        if (externalId && !item.externalId) item.externalId = externalId;
+        target[replacedIndex] = item;
       } else {
+        // A new role gives up its name only if a role without an ID still has it.
+        if (entry.separateName && (entry.reason === "multiple-matches" || target.some(role => role?.name === item.name && !role.externalId))) item.name = entry.separateName;
         target.push(item);
       }
       if (collection === "principals") {
@@ -155,6 +195,7 @@ export function applyImportPlan({ current, incoming, plan, resolutions = new Map
     });
     applyCollection(collection);
   });
+  model.principals.push(...undecidedPrincipals.filter(principal => referencesPrincipal(model, principal.id)));
 
   return model;
 }

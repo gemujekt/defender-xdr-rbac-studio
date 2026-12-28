@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { assessImportDocument } from "../src/app/node-import-trust.mjs";
+import { computeTenantSnapshotContentHash } from "../src/infrastructure/integrity/tenant-snapshot-content-hash.mjs";
 import { createReadOnlyBffQueryService } from "../src/application/read-only-bff-query-service.mjs";
 import {
   composeTenantSnapshotSync,
@@ -200,6 +201,52 @@ await withStore(async storeDir => {
   assert.equal(status.body.sync.lastOutcome, "complete");
   assert.equal(status.body.evidence.latestAvailable, true);
   assert.equal(status.body.evidence.lastCompleteAvailable, true);
+});
+
+// 1b. A service principal exactly as Microsoft Graph returns it, with both
+// credential lists, must not make the served data state unusable. It occurs as
+// target of an Entra role and as member of a group.
+await withStore(async storeDir => {
+  const [servicePrincipal] = JSON.parse(await readFile(new URL("../fixtures/graph/directory-principals.json", import.meta.url), "utf8")).value
+    .filter(item => item["@odata.type"] === "#microsoft.graph.servicePrincipal");
+  assert.deepEqual([servicePrincipal.keyCredentials, servicePrincipal.passwordCredentials], [[], []]);
+  const member = { ...servicePrincipal, id: "30000000-0000-4000-8000-00000000ee04" };
+  const cloud = createFakeMicrosoftCloud({
+    routes: {
+      "GET /v1.0/roleManagement/directory/roleDefinitions": () => json({ value: [{ id: "5d6b6bb7-de71-4623-b4af-96380a352509", templateId: "5d6b6bb7-de71-4623-b4af-96380a352509", displayName: "Security Reader", isBuiltIn: true }] }),
+      "GET /v1.0/roleManagement/directory/roleAssignments": () => json({ value: [{ id: "entra-1", roleDefinitionId: "5d6b6bb7-de71-4623-b4af-96380a352509", principalId: servicePrincipal.id, directoryScopeId: "/", appScopeId: null }] }),
+      "POST /v1.0/directoryObjects/getByIds": ({ init }) => json({
+        value: [
+          { "@odata.type": "#microsoft.graph.user", id: USER_ID, displayName: "Ute Analyse", userPrincipalName: "ute@komposition.example" },
+          { "@odata.type": "#microsoft.graph.group", id: GROUP_ID, displayName: "SOC Team" },
+          servicePrincipal
+        ].filter(item => JSON.parse(init.body).ids.includes(item.id))
+      }),
+      [`GET /v1.0/groups/${GROUP_ID}/transitiveMembers`]: () => json({ value: [member] })
+    }
+  });
+  const { sync, store } = composeTenantSnapshotSync(configure(storeDir, ["--include-entra-roles"]), { fetchImpl: cloud.fetchImpl });
+  const result = await sync.runOnce({ tenantId: TENANT_ID });
+  assert.equal(result.outcome, "complete", JSON.stringify(result.sources, null, 2));
+  const queryService = createReadOnlyBffQueryService({ repository: store, assessImportDocument });
+  const latest = await queryService.execute({ path: `/api/v1/tenants/${TENANT_ID}/snapshots/latest`, actor });
+  assert.equal(latest.status, 200, JSON.stringify(latest.body.error, null, 2));
+  assert.equal(latest.body.assessment.valid, true);
+  for (const id of [servicePrincipal.id, member.id]) {
+    const { payload } = latest.body.snapshot.data.principals.find(entity => entity.sourceId === id);
+    assert.deepEqual(Object.keys(payload).sort(), ["@odata.type", "accountEnabled", "appId", "appOwnerOrganizationId", "displayName", "id", "servicePrincipalType", "tags"]);
+  }
+
+  // A data state that an earlier version stored with the complete object.
+  const record = structuredClone(await store.read(TENANT_ID));
+  const stored = record.latestSnapshot;
+  for (const entity of stored.data.principals) if (entity.sourceId === servicePrincipal.id) entity.payload = servicePrincipal;
+  stored.contentHash = computeTenantSnapshotContentHash(stored);
+  const earlier = await createReadOnlyBffQueryService({
+    repository: { read: async () => ({ ...record, latestSnapshot: stored, lastCompleteSnapshot: stored, observedSnapshot: stored }) },
+    assessImportDocument
+  }).execute({ path: `/api/v1/tenants/${TENANT_ID}/snapshots/latest`, actor });
+  assert.equal(earlier.status, 200, JSON.stringify(earlier.body.error, null, 2));
 });
 
 // 2. A rejected token is persisted as a failure with backoff and the Entra

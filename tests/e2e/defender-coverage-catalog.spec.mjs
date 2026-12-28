@@ -56,6 +56,9 @@ test("imports the current Microsoft permission and data-source names without inv
   });
 
   const review = page.getByRole("dialog");
+  await expect(review.getByRole("heading", { name: "Prepare data import" })).toBeVisible();
+  await expect(review.locator("[data-recovery-action]")).toHaveCount(2);
+  await review.getByRole("button", { name: "Apply corrections and continue" }).click();
   await expect(review.getByRole("heading", { name: "Review data import" })).toBeVisible();
   await review.getByRole("button", { name: "Apply to draft" }).click();
   await expect(review).toBeHidden({ timeout: 20_000 });
@@ -80,6 +83,7 @@ test("imports the current Microsoft permission and data-source names without inv
     "raw.email.alertContent": "read",
     "raw.email.quarantineContent": "read"
   });
+  expect(role.unknownResourceActions).toEqual(["Data retention policies (read)", "Incident response settings (manage)"]);
   expect(role.assignments).toHaveLength(1);
   expect([...role.assignments[0].dataSources].sort()).toEqual(["sentinel", "threatIntelligence"]);
 });

@@ -62,7 +62,9 @@ for (const [name, contractCopy] of [
         "Deletion authority",
         "Freshness"
       ]) await expect(review.getByText(dimension, { exact: true })).toBeVisible();
-      await expect(review.getByText("Confirmed", { exact: true })).toHaveCount(4);
+      // A CSV states neither its capture time nor whether it is complete.
+      await expect(review.getByText("Confirmed", { exact: true })).toHaveCount(2);
+      await expect(review.getByText("Unchecked", { exact: true })).toHaveCount(2);
       await expect(review.getByText("Not applicable", { exact: true })).toHaveCount(1);
       await expect(review.getByText("Not met", { exact: true })).toHaveCount(1);
     }
@@ -123,7 +125,7 @@ test("opens controlled recovery for an integrity-valid snapshot with an unresolv
   await recovery.getByRole("button", { name: "Apply corrections and continue" }).click();
   await expect(recovery.getByRole("heading", { name: "Review data import" })).toBeVisible();
   await expect(recovery.getByText("With repairs", { exact: true })).toBeVisible();
-  await expect(recovery.getByText("Original confirmed", { exact: true })).toBeVisible();
+  await expect(recovery.getByText("Original checksum matches, not signed", { exact: true })).toBeVisible();
 });
 
 test("maps Entra roles, PIM instances, memberships and device evidence of the extended snapshot", async ({ page }) => {

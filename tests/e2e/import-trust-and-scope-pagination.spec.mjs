@@ -377,10 +377,10 @@ test("preserves every per-entity snapshot provenance field through project expor
   const trustHeading = dialog.locator(".section-label", { hasText: /^Data trust$/ });
   const trustCards = trustHeading.locator("xpath=following-sibling::*[1]").locator(".stat");
   await expect(trustCards).toHaveCount(6);
-  for (const label of ["Schema", "Semantics", "Authenticity and integrity"]) {
+  for (const [label, status] of [["Schema", "Confirmed"], ["Semantics", "Confirmed"], ["Authenticity and integrity", "Checksum matches, not signed"]]) {
     const card = trustCards.filter({ hasText: label });
     await expect(card).toHaveCount(1);
-    await expect(card.locator(".badge")).toHaveText("Confirmed");
+    await expect(card.locator(".badge")).toHaveText(status);
   }
   await expect(dialog.getByText("No deletion authority", { exact: true })).toBeVisible();
   await expect(page.locator("#modalConfirmBtn")).toBeEnabled();

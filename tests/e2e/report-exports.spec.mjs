@@ -17,6 +17,23 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+// Every place that counts findings: overview, work step, worklist, and report.
+async function findingCounts(page) {
+  await page.locator('[data-view="overview"]').first().click();
+  await expect(page.locator(".overview-signal-title")).toBeVisible();
+  const counts = {
+    signal: await page.locator(".overview-signal-title").innerText(),
+    first: (await page.locator(".overview-signal-copy").innerText()).match(/^Review “([^”]+)” first/u)?.[1],
+    badge: await page.locator("[aria-labelledby=assuranceFindingsTitle] .overview-panel-head .badge").innerText(),
+    step: await page.locator('[data-workflow-step="findings"]').getAttribute("data-workflow-status")
+  };
+  await page.locator('[data-view="io"]').click();
+  await expect(page.locator("#ioExports .export-btn").first()).toBeVisible();
+  const report = await readFile((await download(page, "export-md")).path, "utf8");
+  const [, , , open, high, decided] = report.split("\n").find(line => /^\| \d+ \| \d+ \|/u.test(line)).slice(1, -1).split("|").map(Number);
+  return { ...counts, open, high, decided, report };
+}
+
 async function download(page, action) {
   const pending = page.waitForEvent("download");
   await page.locator(`#ioExports .export-btn[data-action="${action}"]`).click();
@@ -77,7 +94,7 @@ test("document exports show product identity, affected objects and review decisi
   expect(markdown.name).toMatch(new RegExp(`^defender-rbac-report-contoso-demo-${datePattern}\\.md$`, "u"));
   const md = await readFile(markdown.path, "utf8");
   expect(md).toMatch(/^# RBAC review report – Contoso-Demo$/mu);
-  expect(md).toContain("Defender XDR Access Assurance Workbench, release 0.5.0");
+  expect(md).toContain("Defender XDR Access Assurance Workbench, release 0.5.1");
   const futureRows = md.split("\n").filter(line => line.includes("**Future data sources automatically included**"));
   expect(futureRows).toHaveLength(2);
   expect(futureRows.some(line => line.includes("| Threat hunting › Global threat hunting |"))).toBe(true);
@@ -95,7 +112,7 @@ test("document exports show product identity, affected objects and review decisi
   const html = await readFile(report.path, "utf8");
   expect(html).toContain("<title>RBAC review report – Contoso-Demo</title>");
   expect(html).toContain("@page{size:A4 landscape");
-  expect(html).toContain("release 0.5.0");
+  expect(html).toContain("release 0.5.1");
   expect(html).toContain('<span class="badge medium">Exception</span>');
   expect(html).not.toContain("Data source activation state");
   expect(html).not.toMatch(/#f0ede8|#f5f5f3|#faece7;border:1px solid #d85a30/u);
@@ -118,4 +135,62 @@ test("document exports show product identity, affected objects and review decisi
   expect(xml).toContain("fillColor=#eef1f4");
   expect(xml).toContain("fontColor=#17212b");
   expect(xml).not.toMatch(/#f0ede8|#888780|#1a1a18|#d1d5db/u);
+});
+
+test("a decision counts as decided everywhere only while it is valid", async ({ page }) => {
+  await page.goto(appUrl);
+  await expect(page.locator("main h1").first()).toBeVisible();
+  const before = await findingCounts(page);
+  expect(before).toMatchObject({ signal: "1 high-priority finding", first: "Device scope without access group", badge: "6 findings", step: "0/6 decided", open: 6, high: 1, decided: 0 });
+
+  // An exception for the only high finding, valid for 60 days, with a review after 30 days.
+  await page.locator('[data-view="overview"]').first().click();
+  const finding = page.locator(".overview-finding").filter({ hasText: "Device scope without access group" });
+  await page.getByRole("button", { name: "Start editing mode" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Activate editing" }).click();
+  await expect(dialog).toBeHidden();
+  const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const decide = async (action, fill = async () => {}) => {
+    await finding.getByRole("button", { name: "Decide", exact: true }).click();
+    if (action) await dialog.getByLabel("Action").selectOption(action);
+    await dialog.getByLabel("Reviewer identity ID").fill("e2e-report-actor");
+    await dialog.getByLabel("ID of the responsible person or group").fill("e2e-report-owner");
+    await dialog.getByLabel("Display name of the responsible person or group").fill("E2E Report Owner");
+    await dialog.getByLabel("Decision and rationale").fill("Accepted for the migration.");
+    await fill();
+    await dialog.getByRole("button", { name: "Save review record" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await decide(null);
+  await decide("grant-exception", async () => {
+    await dialog.getByLabel("Evidence note").fill("Ticket E2E-REPORT-8");
+    await dialog.getByLabel("Next review no later than").fill(day(30));
+    await dialog.getByLabel("Exception ends").fill(day(60));
+    await dialog.getByLabel("Exception reason").fill("Migration window.");
+  });
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Start editing mode" })).toBeVisible();
+
+  const valid = await findingCounts(page);
+  expect(valid).toMatchObject({ signal: "5 open findings without high priority", badge: "5 of 6 findings open", step: "1/6 decided", open: 5, high: 0, decided: 1 });
+  expect(valid.first).not.toBe("Device scope without access group");
+  expect(valid.report).toMatch(/\| Exception, owner E2E Report Owner, ends /u);
+
+  // The review date has passed, later the exception itself: the finding is open again, and says why.
+  for (const [offset, label, date] of [[40, "Exception, review overdue", "review was due"], [70, "Exception expired", "ended"]]) {
+    await page.clock.setFixedTime(new Date(Date.now() + offset * 86_400_000));
+    await page.reload();
+    await expect(page.locator("main h1").first()).toBeVisible();
+    const lapsed = await findingCounts(page);
+    expect(lapsed).toMatchObject({ signal: "1 high-priority finding", first: "Device scope without access group", badge: "6 findings", step: "0/6 decided", open: 6, high: 1, decided: 0 });
+    expect(lapsed.report).toContain(`| ${label}, owner E2E Report Owner, ${date} `);
+    await page.locator('[data-view="overview"]').first().click();
+    await expect(finding.getByText(label, { exact: true })).toBeVisible();
+    await page.locator('[data-view="audit"]').first().click();
+    const record = page.locator("[data-audit-finding-review]");
+    await expect(record.getByText(label, { exact: true })).toBeVisible();
+    await expect(record).toContainText(offset > 60 ? "exception ended" : "review was due");
+  }
 });

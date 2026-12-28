@@ -1,16 +1,16 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:a7902cc1-0c9e-4710-997c-5d46a7ac6cf9",
+  "serialNumber": "urn:uuid:3c7216ba-768b-4850-aae7-2e502c90b668",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-27T00:00:00Z",
+    "timestamp": "2026-12-28T00:00:00Z",
     "component": {
-      "bom-ref": "defender-xdr-rbac-studio@0.5.0",
+      "bom-ref": "defender-xdr-rbac-studio@0.5.1",
       "type": "application",
       "name": "defender-xdr-rbac-studio",
-      "version": "0.5.0",
-      "purl": "pkg:npm/defender-xdr-rbac-studio@0.5.0"
+      "version": "0.5.1",
+      "purl": "pkg:npm/defender-xdr-rbac-studio@0.5.1"
     },
     "properties": [
       {

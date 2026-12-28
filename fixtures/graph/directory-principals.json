@@ -12,6 +12,52 @@
       "userPrincipalName": "ada.analyst@contoso.example",
       "mail": "ada.analyst@contoso.example",
       "@odata.type": "#microsoft.graph.user"
+    },
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "00af5dfb-85da-4b41-a677-0c6b86dd34f8",
+      "deletedDateTime": null,
+      "accountEnabled": true,
+      "addIns": [],
+      "alternativeNames": ["http://contoso/a7770d29-4321-41a6-b863-ca11d6639448"],
+      "appDescription": null,
+      "appDisplayName": "My app",
+      "appId": "748fe028-bb3d-4f2c-a015-4789781fe0f1",
+      "appOwnerOrganizationId": "65415bb1-9267-4313-bbf5-ae259732ee12",
+      "appRoleAssignmentRequired": true,
+      "appRoles": [],
+      "createdDateTime": "2021-04-24T17:49:44Z",
+      "description": null,
+      "disabledByMicrosoftStatus": null,
+      "displayName": "My app instance in tenant",
+      "homepage": null,
+      "info": {
+        "termsOfServiceUrl": null,
+        "supportUrl": null,
+        "privacyStatementUrl": null,
+        "marketingUrl": null,
+        "logoUrl": null
+      },
+      "keyCredentials": [],
+      "loginUrl": null,
+      "logoutUrl": null,
+      "notes": null,
+      "notificationEmailAddresses": [],
+      "oauth2PermissionScopes": [],
+      "passwordCredentials": [],
+      "preferredSingleSignOnMode": null,
+      "replyUrls": [],
+      "resourceSpecificApplicationPermissions": [],
+      "servicePrincipalNames": ["748fe028-bb3d-4f2c-a015-4789781fe0f1"],
+      "servicePrincipalType": "Application",
+      "signInAudience": "AzureADandPersonalMicrosoftAccount",
+      "tags": ["WindowsAzureActiveDirectoryIntegratedApp"],
+      "tokenEncryptionKeyId": null,
+      "verifiedPublisher": {
+        "displayName": "publisher_contoso",
+        "verifiedPublisherId": "9999999",
+        "addedDateTime": "2021-04-24T17:49:44Z"
+      }
     }
   ]
 }

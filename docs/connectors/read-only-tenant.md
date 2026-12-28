@@ -1,6 +1,6 @@
 # Live tenant connection in read-only mode
 
-Updated: 27 December 2026
+Updated: 28 December 2026
 
 Binding evidence base, assumptions and open acceptance items:
 [`STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md`](../STATUS-ASSUMPTIONS-REFERENCES-AND-OPEN-ITEMS.md)
@@ -332,7 +332,7 @@ For live read-only, the implemented browser client merely replaces the file tran
 
 ## Executable validation basis
 
-The snapshot contract has a version `1.0.0` separate from the project model. Before any business evaluation, the complete document is checked with Ajv against JSON Schema Draft 2020-12 and the date/UUID formats. The provider payload contract for Defender role definitions, role assignments and custom app scopes is strict for known required fields and types, but remains open for additive Microsoft fields.
+The snapshot contract has a version `1.0.0` separate from the project model. Before any business evaluation, the complete document is checked with Ajv against JSON Schema Draft 2020-12 and the date/UUID formats. The provider payload contract for Defender role definitions, role assignments and custom app scopes is strict for known required fields and types, but remains open for additive Microsoft fields. Service principals are the exception: both collectors store only a fixed list of their fields ([exporter document](export-defender-rbac-snapshot.md#what-the-collector-reads)).
 
 Only after a successful schema check does the semantics layer verify:
 

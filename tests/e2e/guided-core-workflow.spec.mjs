@@ -88,7 +88,7 @@ test("guides one continuous local journey through all six assurance phases", asy
   await expect(dialog).toBeHidden();
 
   await page.locator('[data-view="overview"]').click();
-  await expect(workflowStep(page, "import")).toHaveAttribute("data-workflow-status", "Partial state");
+  await expect(workflowStep(page, "import")).toHaveAttribute("data-workflow-status", "Not confirmed");
 
   // 2 · Data trust: the workflow opens the real six-dimension Evidence Health
   // surface and reports the project import as constrained, never authoritative.

@@ -62,7 +62,7 @@ for (let index = 0; index < SAMPLE_COUNT; index += 1) {
   assert.equal(result.valid, true, `large import sample ${index + 1} must remain valid`);
   assert.equal(result.trust.schema.status, "pass");
   assert.equal(result.trust.semantics.status, "pass");
-  assert.equal(result.trust.freshness.status, "pass");
+  assert.equal(result.trust.freshness.status, "unverified", "a local project states no capture time");
   assert.equal(result.authoritative, false, "a local file must not gain deletion authority");
 }
 

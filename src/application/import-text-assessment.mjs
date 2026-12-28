@@ -1,4 +1,5 @@
 import { validateProjectSemantics as defaultValidateProjectSemantics } from "../domain/project-semantics.mjs";
+import { hasSourceStatement, sourceCaptureTime, SOURCE_STATEMENT_BASIS, statesOnlySaveTime } from "../domain/source-statement.mjs";
 import { validateTenantSnapshotSemantics as defaultValidateTenantSnapshotSemantics } from "../domain/tenant-snapshot-semantics.mjs";
 import {
   classifyImportDocument as defaultClassifyImportDocument,
@@ -268,6 +269,21 @@ function projectCompleteness(project) {
   };
 }
 
+// A CSV names no source, and data that came from a tenant are only as complete
+// as their source said. The file itself proves neither.
+function importedProjectCompleteness(project, isCsv) {
+  const contents = projectCompleteness(project);
+  if (contents.complete !== true || !isCsv && !hasSourceStatement(project.sync)) return contents;
+  const stated = isCsv || statesOnlySaveTime(project.sync.trust) ? null : asRecord(project.sync.trust?.completeness);
+  if (Object.values(IMPORT_TRUST_STATUS).includes(stated?.status)) return structuredClone(stated);
+  return {
+    status: IMPORT_TRUST_STATUS.UNVERIFIED,
+    complete: null,
+    presentCollections: contents.presentCollections,
+    reasonCodes: ["source-states-no-completeness"]
+  };
+}
+
 function snapshotCompleteness(snapshot) {
   const status = typeof snapshot?.status === "string" ? snapshot.status : null;
   if (status === "complete") {
@@ -384,16 +400,19 @@ export function createImportTextAssessment(configuration = {}) {
       requested: options.allowDeletionAuthority === true,
       semanticReasonCodes: ["project-contract-has-no-deletion-authority"]
     });
-    const timestamp = contract === IMPORT_DOCUMENT_CONTRACTS.APP_SEED
-      ? document?.exportedAt ?? document?.createdAt ?? project?.meta?.updatedAt
-      : document?.exportedAt ?? project?.meta?.updatedAt;
+    // `exportedAt` says when the file was saved, not when the tenant data were
+    // captured. Only the source statement in the project knows the latter.
+    const isCsv = document?.sourceFormat === "text/csv";
+    const captureTime = isCsv ? null : sourceCaptureTime(project?.sync);
+    const freshness = assessFreshness(captureTime, options, diagnostics, "/project/sync/lastUpdatedAt",
+      captureTime !== null && ["stale", "failed"].includes(project.sync.status));
     const trust = {
       schema: schemaTrust(schema),
       semantics: semanticsTrust(semantics),
       integrity: notApplicableIntegrity(),
-      completeness: projectCompleteness(project),
+      completeness: importedProjectCompleteness(project, isCsv),
       authority,
-      freshness: assessFreshness(timestamp, options, diagnostics, contract === IMPORT_DOCUMENT_CONTRACTS.APP_SEED ? "/exportedAt" : "/meta/updatedAt")
+      freshness: { ...freshness, basis: SOURCE_STATEMENT_BASIS }
     };
     return createResult({
       contract,
@@ -519,7 +538,7 @@ export function createImportTextAssessment(configuration = {}) {
         requested: options.allowDeletionAuthority === true,
         semanticReasonCodes: ["graph-bundle-review-only"]
       }),
-      freshness: assessFreshness(document?.importedAt ?? document?.capturedAt, options, diagnostics, "/importedAt")
+      freshness: assessFreshness(document?.capturedAt, options, diagnostics, "/capturedAt")
     };
     return createResult({
       contract: IMPORT_DOCUMENT_CONTRACTS.GRAPH_BUNDLE,
